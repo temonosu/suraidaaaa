@@ -69,3 +69,53 @@ export class TrailPoints {
     }
   }
 }
+
+/** sampleTrail が作る表の大きさ（シェーダーの uniform の数と同じ） */
+export const TRAIL_SAMPLES = 48;
+
+/**
+ * 跡の点を、等間隔の表（横位置、重み）に並べ直す（REQ-SNOW-03。012 design「ソリの跡」）。
+ * i 番目は道に沿った距離 `from + i × step`。out[2i] が横位置、out[2i+1] が重み（0..1）。
+ * 最新の点から今の位置 (nowS, nowX) までもつなぐ（地面にいるとき）。
+ * 途切れの区間と記録のない所は重み 0。後ろの端の 25% は重みを 0 へ下げる。
+ */
+export function sampleTrail(
+  points: TrailPoints,
+  nowS: number,
+  nowX: number,
+  grounded: boolean,
+  from: number,
+  step: number,
+  out: Float32Array,
+): void {
+  const n = out.length / 2;
+  const count = points.count;
+  const taper = Math.max(step * (n - 1) * 0.25, 1e-6);
+  let seg = 0; // 調べ始める区間（点 seg と seg+1。seg = count - 1 は今の位置へのつなぎ）
+  for (let i = 0; i < n; i++) {
+    const s = from + i * step;
+    let x = 0;
+    let w = 0;
+    while (seg < count) {
+      const a = points.at(seg);
+      const last = seg === count - 1;
+      const bs = last ? nowS : points.at(seg + 1).s;
+      if (s > bs) {
+        seg += 1;
+        continue;
+      }
+      if (s >= a.s) {
+        const connected = last ? grounded && nowS > a.s : !points.at(seg + 1).brk;
+        if (connected) {
+          const bx = last ? nowX : points.at(seg + 1).x;
+          const k = bs > a.s ? (s - a.s) / (bs - a.s) : 0;
+          x = a.x + (bx - a.x) * k;
+          w = Math.min(1, (s - from) / taper);
+        }
+      }
+      break;
+    }
+    out[i * 2] = x;
+    out[i * 2 + 1] = w;
+  }
+}

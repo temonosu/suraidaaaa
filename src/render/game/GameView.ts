@@ -3,6 +3,7 @@ import {
   DirectionalLight,
   Fog,
   HemisphereLight,
+  MeshLambertMaterial,
   Scene,
   Vector3,
   type Material,
@@ -30,12 +31,12 @@ import { SnowSpray } from '../fx/SnowSpray.ts';
 import { Sparks } from '../fx/Sparks.ts';
 import { CarveSpray } from '../fx/CarveSpray.ts';
 import { carveRate } from '../fx/intensity.ts';
-import { SledTrail } from '../snow/SledTrail.ts';
+import { NearSnow } from '../snow/NearSnow.ts';
 import { SnowUniforms } from '../snow/snowCover.ts';
 import { applySnowSurface } from '../snow/snowSurface.ts';
 import { SpeedLines } from '../fx/SpeedLines.ts';
 import type { ModelFactory } from '../models/ModelFactory.ts';
-import { CourseGround, materialOf } from './CourseGround.ts';
+import { CourseGround } from './CourseGround.ts';
 import { EntityView } from './EntityView.ts';
 import { Scenery } from './Scenery.ts';
 import { SledView } from './SledView.ts';
@@ -67,7 +68,7 @@ export class GameView {
   private readonly sparks = new Sparks();
   /** 雪の表現（012） */
   private readonly snow: SnowUniforms;
-  private readonly trail: SledTrail;
+  private readonly near: NearSnow;
   private readonly carve = new CarveSpray();
   private readonly surfaces: { readonly road: Material; readonly ground: Material };
   private readonly carveOrigin = { x: 0, y: 0, z: 0 };
@@ -92,10 +93,11 @@ export class GameView {
     this.tuning = tuning;
     this.snow = snow ?? new SnowUniforms(tuning.snow);
     this.surfaces = {
-      road: applySnowSurface(materialOf(factory, 'env.road').clone(), 'road', this.snow),
-      ground: applySnowSurface(materialOf(factory, 'env.snow-ground').clone(), 'field', this.snow),
+      // 雪の地面は柔らかい陰影にする（トゥーンの段を使わない。REQ-SNOW-02）
+      road: applySnowSurface(new MeshLambertMaterial(), 'road', this.snow),
+      ground: applySnowSurface(new MeshLambertMaterial(), 'field', this.snow),
     };
-    this.trail = new SledTrail(tuning.snow);
+    this.near = new NearSnow(this.snow, tuning.snow, tuning.sled.roadHalfWidth);
     // 空とフォグ（雪の昼。天候は product.md O1 で未決のため仮）
     const sky = 0xcdd7e3;
     this.scene.background = new Color(sky);
@@ -112,7 +114,7 @@ export class GameView {
       ...this.sled.objects,
       this.spray.object,
       this.sparks.object,
-      this.trail.object,
+      this.near.object,
       this.carve.object,
     );
     this.screenFx = new ScreenFx(tuning.vfx, tuning.render.antialias ? 4 : 0);
@@ -176,7 +178,7 @@ export class GameView {
     this.sim = sim;
     resetScreenFx(this.fxState);
     this.sparks.clear();
-    this.trail.clear();
+    this.near.clear();
     this.carve.clear();
     this.follow.reset(this.target(sim, 1));
     this.render(sim, 1, 0);
@@ -185,6 +187,7 @@ export class GameView {
   /** 調整値（フォグ、雪）の変更を反映する。土手の形が変わったら地面を作り直す */
   applyTuning(): void {
     this.snow.sync();
+    this.near.sync();
     if (this.path && this.currentBankKey() !== this.bankKey) this.buildGround(this.path);
     if (this.scene.fog instanceof Fog) {
       this.scene.fog.near = this.tuning.scenery.fogNear;
@@ -277,9 +280,9 @@ export class GameView {
     const rear = path.toWorld(distance - 0.8, tgt.x, 0, this.rear);
     this.spray.update(frameDt, sprayRate(speed, sim.airborne), rear, here.heading, tgt.vx, speed);
     this.sparks.update(frameDt);
-    // ソリの跡と、曲がるときの雪煙（012）
+    // 近くの路面とソリの溝、曲がるときの雪煙（012）
     const { snow: st, sled: sledT } = this.tuning;
-    this.trail.update(path, distance, tgt.x, !sim.airborne);
+    this.near.update(path, distance, tgt.x, !sim.airborne);
     const carve = carveRate(tgt.vx, sledT.maxLateralSpeed, sim.airborne, st.carveMinRatio);
     const carveAt = path.toWorld(distance - 0.6, tgt.x, 0, this.carveOrigin);
     this.carve.update(

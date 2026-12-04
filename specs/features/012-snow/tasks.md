@@ -14,9 +14,9 @@ updated: 2026-12-04
 - [x] T-SNOW-04 `carveRate`、`CarveSpray` と GameView への接続 (REQ-SNOW-04, NFR-SNOW-01)
 - [x] T-SNOW-05 わだちと圧雪の凹凸の陰影（`snowSurface.ts`）、tuning の追加分 (REQ-SNOW-02)
 - [x] T-SNOW-06 `bank.ts`、`buildBankedGround`、GameView での地面の作り直し (REQ-SNOW-05)
-- [ ] T-SNOW-12 sampleTrail の単体テスト (REQ-SNOW-03) — 🔒 claude@claude/gallant-davinci-larg6o
-- [ ] T-SNOW-07 Lambert の雪の地面と青みの陰（`snowSurface.ts`）、tuning の追加分 (REQ-SNOW-02) — 🔒 claude@claude/gallant-davinci-larg6o
-- [ ] T-SNOW-08 `sampleTrail`、`NearSnow`（近くの路面とソリの溝）、遠くの道路の discard、`SledTrail` の削除 (REQ-SNOW-03, REQ-SNOW-06, NFR-SNOW-01) — 🔒 claude@claude/gallant-davinci-larg6o
+- [x] T-SNOW-12 sampleTrail の単体テスト (REQ-SNOW-03)
+- [x] T-SNOW-07 Lambert の雪の地面と青みの陰（`snowSurface.ts`）、tuning の追加分 (REQ-SNOW-02)
+- [x] T-SNOW-08 `sampleTrail`、`NearSnow`（近くの路面とソリの溝）、遠くの道路の discard、`SledTrail` の削除 (REQ-SNOW-03, REQ-SNOW-06, NFR-SNOW-01)
 
 ## テスト
 - [x] T-SNOW-10 snowAmount、hasSnowCover、decorate、TrailPoints、carveRate の単体テスト (REQ-SNOW-01, REQ-SNOW-03, REQ-SNOW-04)
@@ -54,3 +54,10 @@ updated: 2026-12-04
 - 道の外の雪を 0.12m 高くし、両脇に土手（高さ 0.4m ± 35%）を盛った。地面のメッシュは1つのまま（ドローコールは増えない）
 - 確認: 開発サーバーのスクリーンショットで、でこぼこ、わだち、土手の陰影が出ること、シェーダーのエラーがないことを確認。三角形は約 127k → 163k（地面の土手の分）
 - 手動検証が必要: 実機で、立体感、遠くでのちらつき、電柱や自販機の根元の埋まり方、FPS（三角形の増加分と、路面のシェーダーの重さ）
+
+### 2026-12-04 claude@claude/gallant-davinci-larg6o（参考画像の雪）
+- オーナーの参考画像「例としてこんな感じの雪の表現にして」による（REQ-SNOW-02、03 を変更、REQ-SNOW-06 を追加）
+- 完了: T-SNOW-07、T-SNOW-08、T-SNOW-12
+- 雪の地面を Lambert の柔らかい陰影にし、太陽に背いた面を青くした。ソリの近くの道路を細かい格子で実際に凹凸させ、ソリの溝（縁の盛り上がり付き）を刻んだ。色の帯の跡（SledTrail）は削除
+- 確認: スクリーンショットで、柔らかい陰影、溝、土手の青い縁、ソリの影が埋もれないこと、シェーダーのエラーがないことを確認
+- 手動検証が必要: 実機で見た目、継ぎ目、FPS（近くの路面 約1.3万頂点と、路面のシェーダーの重さ）

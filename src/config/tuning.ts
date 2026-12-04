@@ -129,7 +129,16 @@ export interface SnowTuning {
   rutDepth: number;
   lumpHeight: number;
   bumpRange: number;
-  relief: number;
+  shadeColor: number;
+  shadeStrength: number;
+  nearBack: number;
+  nearAhead: number;
+  nearRowStep: number;
+  nearColStep: number;
+  nearFade: number;
+  grooveDepth: number;
+  grooveWidth: number;
+  grooveRidge: number;
   bankHeight: number;
   bankCrest: number;
   bankWidth: number;
@@ -137,9 +146,7 @@ export interface SnowTuning {
   bankJitter: number;
   trailSpacing: number;
   trailLength: number;
-  trailWidth: number;
   runnerOffset: number;
-  trailOpacity: number;
   carveMinRatio: number;
   carveMaxRate: number;
 }
@@ -363,17 +370,24 @@ export const tuning: Tuning = {
     rutDepth: 0.06,
     lumpHeight: 0.03,
     bumpRange: 30,
-    relief: 1.5,
+    shadeColor: 0x8ea7d6,
+    shadeStrength: 0.6,
+    nearBack: 8,
+    nearAhead: 26,
+    nearRowStep: 0.15,
+    nearColStep: 0.125,
+    nearFade: 6,
+    grooveDepth: 0.09,
+    grooveWidth: 0.13,
+    grooveRidge: 0.05,
     bankHeight: 0.4,
     bankCrest: 0.35,
     bankWidth: 1.5,
     fieldHeight: 0.12,
     bankJitter: 0.35,
-    trailSpacing: 0.4,
-    trailLength: 24,
-    trailWidth: 0.12,
+    trailSpacing: 0.3,
+    trailLength: 8,
     runnerOffset: 0.3,
-    trailOpacity: 0.45,
     carveMinRatio: 0.25,
     carveMaxRate: 260,
   },

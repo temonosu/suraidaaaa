@@ -43,7 +43,11 @@ export class SnowUniforms {
   readonly uRutDepth = { value: 0 };
   readonly uLumpHeight = { value: 0 };
   readonly uBumpRange = { value: 0 };
-  readonly uRelief = { value: 0 };
+  /** 陰の色（白と shadeColor を shadeStrength で混ぜたもの） */
+  readonly uShadeTint = { value: new Color() };
+  /** 近くの路面（NearSnow）が覆う、道に沿った距離の範囲。遠くの道路はここを描かない */
+  readonly uNearFrom = { value: -1e9 };
+  readonly uNearTo = { value: -1e9 };
   private readonly t: SnowTuning;
 
   constructor(t: SnowTuning) {
@@ -69,7 +73,7 @@ export class SnowUniforms {
     this.uRutDepth.value = t.rutDepth;
     this.uLumpHeight.value = t.lumpHeight;
     this.uBumpRange.value = t.bumpRange;
-    this.uRelief.value = t.relief;
+    this.uShadeTint.value.setRGB(1, 1, 1).lerp(new Color(t.shadeColor), t.shadeStrength);
   }
 }
 
@@ -90,13 +94,17 @@ export const WORLD_POS_VERTEX = /* glsl */ `
 
 /** 値ノイズ（雪の縁やムラ用） */
 export const NOISE_GLSL = /* glsl */ `
+// 三角関数を使わない軽いハッシュ（スマホの GPU でも安い）
 float snowHash(vec2 p) {
-  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
 }
 float snowNoise(vec2 p) {
   vec2 i = floor(p);
   vec2 f = fract(p);
-  vec2 u = f * f * (3.0 - 2.0 * f);
+  // 5次の補間（傾きも滑らか。陰影に格子のマス目が出ないように）
+  vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
   float a = snowHash(i);
   float b = snowHash(i + vec2(1.0, 0.0));
   float c = snowHash(i + vec2(0.0, 1.0));
