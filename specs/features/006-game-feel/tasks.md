@@ -17,6 +17,7 @@ updated: 2026-12-04
 - [x] T-FEEL-07 `Sparks`、`EdgeGlow`、eventFeedback の scrape (REQ-FEEL-13)
 - [x] T-FEEL-08 `warmUpScene`、`GameView.warmUp`（シーンを後処理のターゲットと画面の両方で準備して実際に描く、作り直したら準備し直す） (NFR-FEEL-02)
 - [x] T-FEEL-09 ニアミスの演出の長さを 1.5 倍（調整値、NICE! の文字表示）、ニアミスの後のひと伸び（`surgeTimer`、`surgeSpeed`） (REQ-FEEL-02, REQ-FEEL-10, REQ-FEEL-11, REQ-FEEL-14)
+- [ ] T-FEEL-15 ニアミスの演出をさらに 1.8 倍、ひと伸びを一気に（保つ時間、surge イベント、視野角の一気の広がり、集中線、揺れ） (REQ-FEEL-14, REQ-CAM-03) — 🔒 claude@claude/gallant-davinci-larg6o
 
 ## テスト
 - [x] T-FEEL-10 scoring と GameSim の演出まわりの単体テスト (REQ-FEEL-01〜08)
@@ -24,6 +25,7 @@ updated: 2026-12-04
 - [x] T-FEEL-12 screenFxState と scrape の単体テスト (REQ-FEEL-11, REQ-FEEL-12, REQ-FEEL-13)
 - [x] T-FEEL-13 `warmUpScene` の単体テストと、プレイ中に新しいシェーダーを作らない E2E (NFR-FEEL-02)
 - [x] T-FEEL-14 ニアミスの後のひと伸びの単体テスト (REQ-FEEL-14)
+- [ ] T-FEEL-16 一気のひと伸び（保つ、surge イベント、kickFov、集中線）の単体テスト (REQ-FEEL-14, REQ-CAM-03) — 🔒 claude@claude/gallant-davinci-larg6o
 
 ## 手動検証（実機）
 | 項目 | 対応 | 端末 | 結果 | 日付 |
@@ -38,7 +40,7 @@ updated: 2026-12-04
 | ニアミスの演出の長さがちょうどよく、終わった後のひと伸びが気持ちいい（速すぎない） | REQ-FEEL-14 | iPhone / Android | | |
 
 ## 完了条件
-- [x] すべてのタスクが完了している
+- [ ] すべてのタスクが完了している
 - [x] 品質ゲートが通る
 - [ ] すべての受け入れ基準を検証済み
 - [ ] status を implemented にし、specs/README.md の一覧を更新した

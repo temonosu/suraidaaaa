@@ -35,6 +35,7 @@ export interface CameraRig { camX: number; fov: number; roll: number; trauma: nu
 export function createCameraRig(t: CameraTuning): CameraRig;
 export function stepCameraRig(rig: CameraRig, target: CameraTarget, dt: number, t: CameraTuning): void;
 export function addTrauma(rig: CameraRig, amount: number): void;          // 0..1 に丸める
+export function kickFov(rig: CameraRig, degrees: number): void;           // 視野角を一気に広げる（006 REQ-FEEL-14）。その後は fovTau でなめらかに戻る
 export function cameraPose(rig: CameraRig, target: CameraTarget, t: CameraTuning):
   { position: [number, number, number]; lookAt: [number, number, number]; fov: number; roll: number };
 ```
@@ -82,5 +83,6 @@ shake    = maxShake * trauma² * (sin(time*f1) + sin(time*f2 + 1.7)) / 2   // x 
 | REQ-CAM-03 | unit | 速度が上がると fov が増え、範囲内に収まる |
 | REQ-CAM-04 | unit | 右へ動くとロールが負、上限以内 |
 | REQ-CAM-05 | unit | trauma を足すと揺れ、時間で 0 に戻る |
+| REQ-CAM-03 | unit | kickFov で視野角がその場で広がり、その後なめらかに目標へ戻る |
 | REQ-CAM-06 | unit | 1/60 と 1/120 の刻みで同じ時間進めると、ほぼ同じ結果 |
 | NFR-CAM-01 | manual | 実機 |

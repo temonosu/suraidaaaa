@@ -24,7 +24,7 @@ updated: 2026-12-04
 | REQ-FEEL-10 | `render/fx/eventFeedback.ts`（純粋）、`ui/Popups.ts`、`ui/haptics.ts` |
 | REQ-FEEL-11, 12 | `render/fx/screenFxState.ts`（純粋）、`render/fx/ScreenFx.ts`（後処理）、`render/fx/screenFxShader.ts` |
 | REQ-FEEL-13 | `GameSim` の押し込みの判定（`scrape` イベント）、`render/fx/Sparks.ts`、`ui/EdgeGlow.ts` |
-| REQ-FEEL-14 | `GameSim` の `surgeTimer`、`surgeSpeed` |
+| REQ-FEEL-14 | `GameSim` の `surgeTimer`、`surgeSpeed`、`surgeHold`、`surging`、`surge` イベント、`eventFeedback`、`FollowCamera.kickFov`（003 の `kickFov`）、`speedLineIntensity` |
 | NFR-FEEL-02 | `ScreenFx.render`（効果がないときは直接描く）、`ScreenFx.warmUp`、`GameView.warmUp`、`warmUpScene` |
 
 ## 状態の追加（GameSim）
@@ -36,6 +36,7 @@ boostTime: number;                        // 残り時間（s）。0 なら非�
 timeScale: number; slowTimer: number; slowCooldown: number;
 surgeTimer: number;                       // ニアミスの後のひと伸びまでの残り時間（実時間、s）。0 なら待っていない
 surgeSpeed: number;                       // ひと伸びで上乗せして、まだ残っている速度（m/s）
+surgeHold: number;                        // ひと伸びを保つ残り時間（実時間、s）
 score: ScoreState;                        // points, combo, comboTimer, maxCombo, coins, fuels, nearMisses, tricks, smashes, crashes
 ```
 
@@ -55,9 +56,13 @@ score: ScoreState;                        // points, combo, comboTimer, maxCombo
 8. コンボの継続時間を `simDt` で減らし、0 になったらコンボを 0 にする。
 9. ニアミスの後のひと伸び（REQ-FEEL-14）：
    - ニアミスのたびに `surgeTimer = max(vfx.nearMissDuration, vfx.flashDuration)`（画面効果の長さ。実時間なので dt で減らす）。続けてのニアミスでは置き直すので、最後の画面効果が終わったときに1回だけになる
-   - `surgeTimer` が 0 になったら、ゴール前なら `add = max(feel.surgeSpeed − surgeSpeed, 0)` を `speed` と `surgeSpeed` に足す
-   - 毎ステップ、まず巡航速度へ戻る動き（002 の `stepSled`）がすでに減らした分を `surgeSpeed ×= exp(−simDt / sled.accelTau)` で差し引く（引きすぎて巡航速度を下回らないように）。そのうえで、残りを `drop = surgeSpeed × (1 − exp(−simDt / feel.surgeTau))` だけ減らし、`speed` からも同じだけ引く（`accelTau` は長いので、それとは別に短い時間で戻す）
-   - 衝突したら `surgeSpeed = 0`、`surgeTimer = 0`（減速の後に引きすぎないように）
+   - `surgeTimer` が 0 になったら、ゴール前なら、そのステップで一気に `add = max(feel.surgeSpeed − surgeSpeed, 0)` を `speed` と `surgeSpeed` に足し、`surgeHold = feel.surgeHold`、`surge` イベントを出す
+   - 毎ステップ、まず巡航速度へ戻る動き（002 の `stepSled`）がすでに減らした分を `surgeSpeed ×= exp(−simDt / sled.accelTau)` で差し引く（引きすぎて巡航速度を下回らないように）
+   - `surgeHold > 0` の間（実時間で減らす）は、減った分を足し直して上乗せを `feel.surgeSpeed` に保つ
+   - 保つ時間が終わったら、残りを `drop = surgeSpeed × (1 − exp(−simDt / feel.surgeTau))` だけ減らし、`speed` からも同じだけ引く（`accelTau` は長いので、それとは別に短い時間で戻す）
+   - `surging`（`surgeSpeed > 0`）の間は、集中線をブースト中と同じ強さにする（`speedLineIntensity(speed, boosting || surging)`。炎の色はブーストのときだけ変える）
+   - `surge` イベントの演出：文字なし、揺れ 0.2、カメラの視野角を `feel.surgeFovKick` 度だけ一気に広げる（`FollowCamera.kickFov`。その後は 003 の `fovTau` でなめらかに戻る）
+   - 衝突したら `surgeSpeed = 0`、`surgeTimer = 0`、`surgeHold = 0`（減速の後に引きすぎないように）
 
 ## 得点（`sim/scoring/scoring.ts`）
 ```
@@ -81,6 +86,7 @@ addScore(score, base, kind)：points += round(base * comboMultiplier(combo))。�
   | jump | — | 0.1 | — |
   | trick | TRICK ×回転数 +得点 | 0.35 | — |
   | boostPad | DASH! | 0.2 | — |
+  | surge | — | 0.2 | — |
 - `Popups`（DOM）：`#ui` の上部中央に文字を出し、CSS アニメーションで 0.8 秒で消す。要素は 6 個を使い回す。
 - `haptics.ts`：`navigator.vibrate` があるときだけ呼ぶ（iOS Safari にはない）。
 - ソリの見た目：`y` と `spin` を反映。002 の傾き（REQ-SLED-19）もここで掛ける。
@@ -152,7 +158,7 @@ addScore(score, base, kind)：points += round(base * comboMultiplier(combo))。�
   - 揺れ 0.12（`eventFeedback` の表に追加）。文字表示と振動はなし
   - 火花の材質は半透明（`transparent`）にする。深度を書かない粒を不透明のパスで描くと、手前から順に描くため、あとから描く道に上書きされて見えなくなる（実装時に確認）
 - 衝突の効果は、オーナーの指摘（「衝突時のエフェクトが過剰」）で弱めた（2026-12-04）。長さ 0.55 → 0.3 秒、最大の強さ 1 → 0.5（`crashStrength`）、しばらく保つのをやめてすぐ戻り始める、筋の長さ 0.18 → 0.1、版ずれ 3 → 2px。
-- ニアミス（NICE!）の文字表示は、ほかの文字表示（0.8 秒）の 1.5 倍の 1.2 秒かけて消える（`styles.css` の `.pop-nice`）。
+- ニアミス（NICE!）の文字表示は、2.16 秒かけて消える（ほかの文字表示 0.8 秒の 1.5 × 1.8 倍。`styles.css` の `.pop-nice`）。
 - 開発ビルドでは lil-gui の `vfx` フォルダーで調整値を変え、ボタンで各効果だけを出せる（`App.previewScreenFx`）。
 
 ### イベントの演出の表（追加分）
@@ -168,8 +174,8 @@ addScore(score, base, kind)：points += round(base * comboMultiplier(combo))。�
 | `feel.scrapeMinPush` | 0.3 | m | 道の端の効果を出す、端より先への操作の量 |
 | `feel.scrapeEdgeZone` | 0.25 | m | 端からこの距離以内なら「端にいる」とみなす |
 | `feel.scrapeInterval` | 0.3 | s | 道の端の効果の最短の間隔 |
-| `vfx.nearMissDuration` | 0.6 | s | データモッシュの長さ |
-| `vfx.flashDuration` | 0.675 | s | 光の閃きの長さ |
+| `vfx.nearMissDuration` | 1.08 | s | データモッシュの長さ |
+| `vfx.flashDuration` | 1.215 | s | 光の閃きの長さ |
 | `vfx.crashDuration` | 0.3 | s | リソグラフ＋ピクセルソートの長さ |
 | `vfx.crashStrength` | 0.5 | 0..1 | リソグラフ＋ピクセルソートの最大の強さ（元の映像と混ぜる割合。画面の端での値） |
 | `vfx.centerStrength` | 0.1 | 0..1 | 画面の中央での効果の倍率（データモッシュ、リソグラフ、ピクセルソート） |
@@ -191,7 +197,7 @@ addScore(score, base, kind)：points += round(base * comboMultiplier(combo))。�
 | `feel.nearMissGauge` | 0.2 | 割合 | ニアミスで増えるゲージ |
 | `feel.fuelGauge` | 0.35 | 割合 | 燃料で増えるゲージ |
 | `feel.slowScale` | 0.45 | 倍 | スロー中の時間の進み |
-| `feel.slowDuration` | 0.18 | s | スローの長さ（実時間） |
+| `feel.slowDuration` | 0.324 | s | スローの長さ（実時間） |
 | `feel.slowCooldown` | 1.0 | s | 次のスローまでの間隔 |
 | `feel.boostDuration` | 3.0 | s | ブーストの長さ |
 | `feel.boostCruiseMultiplier` | 1.35 | 倍 | ブースト中の巡航速度の倍率 |
@@ -200,8 +206,10 @@ addScore(score, base, kind)：points += round(base * comboMultiplier(combo))。�
 | `feel.gravity` | 22 | m/s² | 重力 |
 | `feel.spinSpeed` | 8 | rad/s | トリックの回転の速さ |
 | `feel.padBoost` | 12 | m/s | 加速パネルで上乗せする速度 |
-| `feel.surgeSpeed` | 6 | m/s | ニアミスの後のひと伸びで上乗せする速度 |
-| `feel.surgeTau` | 0.3 | s | ひと伸びの上乗せが戻る速さ（時定数） |
+| `feel.surgeSpeed` | 10 | m/s | ニアミスの後のひと伸びで一気に上乗せする速度 |
+| `feel.surgeHold` | 0.35 | s | ひと伸びの上乗せを保つ時間（実時間） |
+| `feel.surgeTau` | 0.25 | s | 保った後、上乗せが戻る速さ（時定数） |
+| `feel.surgeFovKick` | 8 | 度 | ひと伸びの瞬間に一気に広げる視野角 |
 | `score.coin` / `score.nearMiss` / `score.smash` / `score.trickBase` | 50 / 200 / 100 / 500 | 点 | 基本の得点 |
 | `score.comboTimeout` | 2.5 | s | コンボの継続時間 |
 | `score.comboStep` / `score.comboMaxSteps` / `score.comboStepBonus` | 5 / 4 / 0.5 | — | 倍率：5コンボごとに +0.5、最大 3.0 |
@@ -223,5 +231,5 @@ addScore(score, base, kind)：points += round(base * comboMultiplier(combo))。�
 | REQ-FEEL-11, 12 | unit | screenFxState：trigger で強さが 1 になり、実時間で 0 へ減り、active が切れる。かすめた側の判定 |
 | REQ-FEEL-13 | unit | 端へ押し込むと scrape、端にいなければ着いたときに出る、押し込みが足りない・反対へ操作したら出ない、間隔より短くは繰り返さない、速度は変わらない |
 | REQ-FEEL-10〜13 | unit | eventFeedback の scrape |
-| REQ-FEEL-14 | unit | ニアミスの画面効果が終わるまでは上乗せなし、終わると速度が上がって短い時間で戻る、続けてのニアミスで1回だけ、衝突で消える、ゴール後は出ない |
+| REQ-FEEL-14 | unit | ニアミスの画面効果が終わるまでは上乗せなし、終わるとその1ステップで速度が上がり、保つ時間の間は保ち、その後短い時間で戻る、続けてのニアミスで1回だけ、衝突で消える、ゴール後は出ない、surge イベント。eventFeedback の surge。kickFov で視野角が一気に広がり、なめらかに戻る。集中線が surging で強くなる |
 | NFR-FEEL-02 | unit / e2e / manual | unit：`warmUpScene` が後処理のターゲットと画面の両方で準備して実際に描き（隠れた見た目も）、新しいシェーダーがなければ描かず、描き先と表示の設定を元に戻す。e2e：flow.spec で、起動時の準備でコンソールエラーが出ず、プレイ中に新しいシェーダーを作らない（WebGL の linkProgram を数える）。実機の FPS と、最初の演出で止まらないこと |
