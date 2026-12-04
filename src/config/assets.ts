@@ -30,6 +30,7 @@ export const ASSET_IDS = [
   'env.curve-mirror',
   'env.wires',
   'env.snow-ground',
+  'env.tree',
 ] as const;
 
 export type AssetId = (typeof ASSET_IDS)[number];
@@ -96,6 +97,7 @@ const COLLIDERS: Readonly<Record<AssetId, Collider | null>> = {
   'env.curve-mirror': null,
   'env.wires': null,
   'env.snow-ground': null,
+  'env.tree': null,
 };
 
 const VARIABLE_LENGTH: ReadonlySet<AssetId> = new Set<AssetId>([

@@ -7,8 +7,9 @@ import { EntityView } from '../../../../src/render/game/EntityView.ts';
 import { visibleTiles } from '../../../../src/render/game/Scenery.ts';
 import {
   buildTileLayout,
+  placementHalfX,
   ROAD_MARKINGS,
-  SCENERY_HALF_WIDTH,
+  SCENERY_FOOTPRINT,
 } from '../../../../src/render/game/sceneryLayout.ts';
 import { createModelFactory } from '../../../../src/render/models/ModelFactory.ts';
 import { CoursePath, FLAT_COURSE } from '../../../../src/sim/stage/course.ts';
@@ -25,9 +26,8 @@ describe('背景の配置', () => {
     expect(layout.length).toBeGreaterThan(10);
     for (const p of layout) {
       if (ROAD_MARKINGS.has(p.id)) continue;
-      const halfW = SCENERY_HALF_WIDTH[p.id];
-      expect(halfW, p.id).toBeDefined();
-      expect(Math.abs(p.x) - (halfW as number), p.id).toBeGreaterThanOrEqual(half);
+      expect(SCENERY_FOOTPRINT[p.id], p.id).toBeDefined();
+      expect(Math.abs(p.x) - placementHalfX(p), p.id).toBeGreaterThanOrEqual(half);
       // 背景の電柱・自販機は sim に渡さないので、当たり判定は持たない
       expect(p.id.startsWith('env.') || ASSETS[p.id].category === 'obs').toBe(true);
     }

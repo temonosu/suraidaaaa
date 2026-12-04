@@ -13,12 +13,12 @@ updated: 2026-12-04
 - [x] T-STAGE-02 `generateStage`（列、隙間、取得物とギミック、ゴール） (REQ-STAGE-02〜07)
 - [x] T-STAGE-03 `stage1.json` と tuning の `stage` セクション (REQ-STAGE-01, REQ-STAGE-03)
 - [x] T-STAGE-04 背景：`sceneryLayout.ts` へ移動し、`Scenery` を作る (REQ-STAGE-08)
-- [ ] T-STAGE-05 `town.ts`、タイルの種類ごとの配置、`Scenery` の割り当て、土手の切れ目と横道の路面、`env.tree` (REQ-STAGE-09, REQ-STAGE-10, REQ-SNOW-05) — 🔒 claude@claude/gallant-davinci-larg6o
+- [x] T-STAGE-05 `town.ts`、タイルの種類ごとの配置、`Scenery` の割り当て、土手の切れ目と横道の路面、`env.tree` (REQ-STAGE-09, REQ-STAGE-10, REQ-SNOW-05)
 
 ## テスト
 - [x] T-STAGE-10 stageDef と generateStage の単体テスト (REQ-STAGE-01〜07, NFR-STAGE-01)
 - [x] T-STAGE-11 背景の配置の単体テスト (REQ-STAGE-08)
-- [ ] T-STAGE-12 交差点・横道・区画の単体テスト (REQ-STAGE-09, REQ-STAGE-10, REQ-SNOW-05) — 🔒 claude@claude/gallant-davinci-larg6o
+- [x] T-STAGE-12 交差点・横道・区画の単体テスト (REQ-STAGE-09, REQ-STAGE-10, REQ-SNOW-05)
 
 ## 手動検証（実機）
 | 項目 | 対応 | 端末 | 結果 | 日付 |
@@ -28,7 +28,7 @@ updated: 2026-12-04
 | 序盤はやさしく、終盤は密で盛り上がる | US-2 | iPhone / Android | | |
 
 ## 完了条件
-- [ ] すべてのタスクが完了している
+- [x] すべてのタスクが完了している
 - [x] 品質ゲートが通る
 - [ ] すべての受け入れ基準を検証済み
 - [ ] status を implemented にし、specs/README.md の一覧を更新した
@@ -45,3 +45,13 @@ updated: 2026-12-04
 - 長さ可変の glTF を読み込み時に長さ方向 Z・長さ 1 に揃え（001 design）、背景は部品の長さに近い区間に分けて並べるようにした（004 design の補足）。テスト: REQ-SETUP-16、REQ-STAGE-08、REQ-COURSE-05
 - 手動検証が必要: 塀が道の外側に収まり、つなぎ目が自然に見えるか（実機）。塀の部品が細かいので、背景の三角形が約 5 万から約 13 万に増えた。実機の FPS を確認する
 
+### 2026-12-04 claude@claude/gallant-davinci-larg6o（交差点と横道、区画の変化）
+- オーナーの指示「一本道ではなくあくまで街中を走ってる感を出したい（ある程度道はあるように）」と、方式の選択「見た目で街にする」による。走る道（sim のコース、障害物、当たり判定）は変えていない
+- 完了: T-STAGE-05、T-STAGE-12（REQ-STAGE-09、REQ-STAGE-10、012 REQ-SNOW-05）
+  - `town.ts`：タイル番号から十字路・T字路・横道なしと、区画（家並み、月極駐車場、公園）、アパートと自販機の位置を決める
+  - 横道：両側の塀と家並み、電柱と電線、角のカーブミラー、「止まれ」。土手と道の外の雪を横道の所で下げ、横道の路面を足した
+  - 家並みの奥にも一軒家を1列置き、街区が空いて見えないようにした。前のタイルの横道の家並みと重ならないよう、奥の列と公園の木はタイルの手前の端から 10〜13m より奥に置く
+  - 仮アセット `env.tree` を追加（assets.md）
+- テスト: tests/unit/render/game/town.test.ts（REQ-STAGE-09、REQ-STAGE-10、REQ-SNOW-05）。course.test.ts、game.test.ts は回した部品の横幅（`placementHalfX`）を使うように直した
+- 手動検証が必要: 横道のある街中を走っている感じがするか。背景の三角形が約 23 万から約 42 万に増えたので、実機の FPS を確認する
+- 気づいた仕様の問題: なし

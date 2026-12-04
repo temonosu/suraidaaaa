@@ -61,6 +61,7 @@ const C = {
   paleYellow: 0xf3e7a8,
   roofGray: 0x7d8288,
   hedgeGreen: 0x5f7d4a,
+  trunkBrown: 0x6b4f3a,
   black: 0x1a1a1a,
   snow: 0xf4f6fa,
 } as const;
@@ -191,6 +192,14 @@ export const PLACEHOLDER_SPECS: Readonly<Record<AssetId, readonly PartSpec[]>> =
     { shape: box(0.03, 0.03, 1), color: C.black, position: [0.3, 8.9, 0] },
   ],
   'env.snow-ground': [{ shape: { kind: 'plane', width: 1, depth: 1 }, color: C.snow }],
+  'env.tree': [
+    { shape: { kind: 'cylinder', radius: 0.15, height: 1.2 }, color: C.trunkBrown },
+    {
+      shape: { kind: 'cone', radius: 1.4, height: 3.6 },
+      color: C.hedgeGreen,
+      position: [0, 1.2, 0],
+    },
+  ],
 };
 
 /** 未定義の ID に使う、目立つ色の箱 */

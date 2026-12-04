@@ -3,11 +3,26 @@ import { ASSETS, type AssetId } from '../../config/assets.ts';
 import type { Tuning } from '../../config/tuning.ts';
 import { CoursePath, FLAT_COURSE, gradeAt, headingAt } from '../../sim/stage/course.ts';
 import type { InstancedModel, ModelFactory } from '../models/ModelFactory.ts';
-import { buildTileLayout, type Placement } from './sceneryLayout.ts';
+import { buildSideLayout, isTurned, type Placement } from './sceneryLayout.ts';
+import { tileKind, tileKindKey, type SideKind } from './town.ts';
 
 interface Group {
   readonly model: InstancedModel;
-  readonly placements: readonly Placement[];
+  /** スロット1つあたりのインスタンスの数（どの種類のタイルでも足りる数） */
+  readonly perSlot: number;
+}
+
+/** 片側の種類としてありうるもの（インスタンスの数を決めるのに使う） */
+function allSideKinds(): SideKind[] {
+  const out: SideKind[] = [];
+  for (const street of [false, true]) {
+    for (const lot of ['houses', 'parking', 'park'] as const) {
+      for (const apartment of [-1, 0, 1, 2, 3]) {
+        for (const vending of [-1, 8, 18, 24, 32]) out.push({ street, lot, apartment, vending });
+      }
+    }
+  }
+  return out;
 }
 
 /** 表示範囲を覆うタイル番号の範囲 [first, first + count) */
@@ -46,55 +61,87 @@ export function splitLongPlacements(
     }
     const piece = len / n;
     for (let k = 0; k < n; k++) {
-      // タイルの中では z が奥へ負。中心 p.z から手前（+）側の端を起点に並べる
-      out.push({ ...p, z: p.z + len / 2 - (k + 0.5) * piece, length: piece });
+      const offset = len / 2 - (k + 0.5) * piece;
+      // 90 度回した部品（横道沿い）は横（x）に並べる。それ以外は、タイルの中で z が奥へ負なので、
+      // 中心 p.z から手前（+）側の端を起点に並べる
+      out.push(
+        isTurned(p)
+          ? { ...p, x: p.x + offset, length: piece }
+          : { ...p, z: p.z + offset, length: piece },
+      );
     }
   }
   return out;
 }
 
 /**
- * 道の両側の住宅街（REQ-STAGE-08）。
+ * 道の両側の住宅街（REQ-STAGE-08〜10）。
  * タイルを使い回し、ソリの距離に合わせて z = -(番号 × タイルの長さ) へ並べ直す。
+ * タイルの種類（town.ts）はタイル番号で決まり、並べ直すときにその種類の配置で埋める。
  */
 export class Scenery {
   readonly objects: Object3D[] = [];
-  private readonly groups: Group[] = [];
+  private readonly groups = new Map<AssetId, Group>();
   private readonly tileCount: number;
   private readonly tuning: Tuning;
   /** タイル番号ごとに、どのスロットに置いたか（スロット = 番号 mod tileCount） */
   private readonly slotTile: number[];
+  /** 片側の種類ごとの配置（左右と種類のキー → 分けた後の配置） */
+  private readonly sideLayouts = new Map<string, Placement[]>();
+  private readonly moduleLength: (id: AssetId) => number;
   private path: CoursePath;
   private readonly p = { x: 0, y: 0, z: 0 };
   private readonly m = new Matrix4();
+  private readonly hidden = new Matrix4().makeScale(0, 0, 0);
   private readonly q = new Quaternion();
   private readonly e = new Euler();
   private readonly v = new Vector3();
   private readonly sc = new Vector3();
+  private readonly used = new Map<AssetId, number>();
 
   constructor(factory: ModelFactory, tuning: Tuning) {
     this.tuning = tuning;
-    const { scenery, sled } = tuning;
+    const { scenery } = tuning;
     this.tileCount = Math.ceil((scenery.fogFar + scenery.behind) / scenery.tileLength) + 1;
     this.slotTile = new Array<number>(this.tileCount).fill(Number.NaN);
     this.path = new CoursePath(FLAT_COURSE, -100, 100, 1);
-    const layout = splitLongPlacements(
-      buildTileLayout(scenery.tileLength, sled.roadHalfWidth * 2),
-      tuning.course.scenerySplit,
-      (id) => factory.moduleLength(id),
-    );
-    const byId = new Map<AssetId, Placement[]>();
-    for (const p of layout) byId.set(p.id, [...(byId.get(p.id) ?? []), p]);
-    for (const [id, placements] of byId) {
-      const model = factory.createInstanced(id, placements.length * this.tileCount);
+    this.moduleLength = (id) => factory.moduleLength(id);
+    // アセットごとの、スロット1つあたりの数 = 左右それぞれの種類の中で最も多い数の和
+    const perSlot = new Map<AssetId, number>();
+    for (const side of [-1, 1] as const) {
+      const most = new Map<AssetId, number>();
+      for (const k of allSideKinds()) {
+        const count = new Map<AssetId, number>();
+        for (const p of this.sideLayout(side, k)) count.set(p.id, (count.get(p.id) ?? 0) + 1);
+        for (const [id, n] of count) most.set(id, Math.max(most.get(id) ?? 0, n));
+      }
+      for (const [id, n] of most) perSlot.set(id, (perSlot.get(id) ?? 0) + n);
+    }
+    for (const [id, n] of perSlot) {
+      const model = factory.createInstanced(id, n * this.tileCount);
       this.objects.push(model.object);
-      this.groups.push({ model, placements });
-      placements.forEach((p, i) => {
-        if (p.tint === undefined) return;
-        for (let t = 0; t < this.tileCount; t++) model.setTint(t * placements.length + i, p.tint);
-      });
+      this.groups.set(id, { model, perSlot: n });
     }
     this.update(0);
+  }
+
+  /** 片側の種類の配置（長さ可変の部品は分けた後）。一度作ったら使い回す */
+  private sideLayout(side: -1 | 1, k: SideKind): Placement[] {
+    const key = `${side}:${tileKindKey({ left: k, right: k })}`;
+    let layout = this.sideLayouts.get(key);
+    if (!layout) {
+      const { scenery, sled, course } = this.tuning;
+      layout = splitLongPlacements(
+        buildSideLayout(scenery.tileLength, sled.roadHalfWidth * 2, side, k, {
+          width: scenery.streetWidth,
+          length: scenery.streetLength,
+        }),
+        course.scenerySplit,
+        this.moduleLength,
+      );
+      this.sideLayouts.set(key, layout);
+    }
+    return layout;
   }
 
   /** コースを切り替える（全部を並べ直す） */
@@ -113,29 +160,54 @@ export class Scenery {
       if (this.slotTile[slot] === tile) continue;
       this.slotTile[slot] = tile;
       changed = true;
-      const tileStart = tile * tileLength;
-      for (const { model, placements } of this.groups) {
-        placements.forEach((p, i) => {
-          // タイル内の z（奥へ負）を、道に沿った距離に直してコースに乗せる（REQ-COURSE-05）
-          const s = tileStart - p.z;
-          const world = this.path.toWorld(s, p.x, p.y ?? 0, this.p);
-          const rotY = (p.rotationY ?? 0) - headingAt(this.path.course, s);
-          const index = slot * placements.length + i;
-          if (p.length === undefined) {
-            model.setTransform(index, world, rotY);
-            return;
-          }
-          // 塀・生け垣・電線は、坂に沿って前後に傾け、つなぎ目に段差ができないようにする
-          const pitch = Math.atan(gradeAt(this.path.course, s));
-          this.m.compose(
-            this.v.set(world.x, world.y, world.z),
-            this.q.setFromEuler(this.e.set(pitch, rotY, 0, 'YXZ')),
-            this.sc.set(1, 1, p.length),
-          );
-          model.setMatrix(index, this.m);
-        });
+      this.placeTile(tile, slot);
+    }
+    if (changed) for (const { model } of this.groups.values()) model.commit();
+  }
+
+  /** タイル tile の種類の配置で、スロット slot のインスタンスを埋め、余りは隠す */
+  private placeTile(tile: number, slot: number): void {
+    const tileStart = tile * this.tuning.scenery.tileLength;
+    const kind = tileKind(tile, this.tuning.scenery);
+    this.used.clear();
+    for (const [side, k] of [
+      [-1, kind.left],
+      [1, kind.right],
+    ] as const) {
+      for (const p of this.sideLayout(side, k)) {
+        const group = this.groups.get(p.id);
+        if (!group) continue;
+        const j = this.used.get(p.id) ?? 0;
+        if (j >= group.perSlot) continue;
+        this.used.set(p.id, j + 1);
+        this.place(group.model, slot * group.perSlot + j, p, tileStart);
       }
     }
-    if (changed) for (const { model } of this.groups) model.commit();
+    for (const [id, group] of this.groups) {
+      for (let j = this.used.get(id) ?? 0; j < group.perSlot; j++) {
+        group.model.setMatrix(slot * group.perSlot + j, this.hidden);
+      }
+    }
+  }
+
+  private place(model: InstancedModel, index: number, p: Placement, tileStart: number): void {
+    // タイル内の z（奥へ負）を、道に沿った距離に直してコースに乗せる（REQ-COURSE-05）
+    const s = tileStart - p.z;
+    const world = this.path.toWorld(s, p.x, p.y ?? 0, this.p);
+    const rotY = (p.rotationY ?? 0) - headingAt(this.path.course, s);
+    if (p.tint !== undefined) model.setTint(index, p.tint);
+    if (p.length === undefined) {
+      model.setTransform(index, world, rotY);
+      return;
+    }
+    // 塀・生け垣・電線は、坂に沿って前後に傾け、つなぎ目に段差ができないようにする。
+    // 横道沿い（90 度回したもの）は道の横方向なので傾けない
+    const pitch = isTurned(p) ? 0 : Math.atan(gradeAt(this.path.course, s));
+    this.m.compose(
+      this.v.set(world.x, world.y, world.z),
+      this.q.setFromEuler(this.e.set(pitch, rotY, 0, 'YXZ')),
+      this.sc.set(1, 1, p.length),
+    );
+    model.setMatrix(index, this.m);
   }
 }

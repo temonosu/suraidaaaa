@@ -44,6 +44,24 @@ export interface CameraTuning {
   maxShake: number;
 }
 
+/** 004 design: 背景の街並みと見通し、交差点と横道（REQ-STAGE-08〜10） */
+export interface SceneryTuning {
+  tileLength: number;
+  behind: number;
+  fogNear: number;
+  fogFar: number;
+  /** タイルの片側に横道がある確率（左右それぞれ） */
+  streetRate: number;
+  /** 横道の幅（m） */
+  streetWidth: number;
+  /** 横道の路面と家並みの長さ（m。走る道の端から） */
+  streetLength: number;
+  /** 区画が月極駐車場になる確率 */
+  parkingRate: number;
+  /** 区画が小さな公園になる確率 */
+  parkRate: number;
+}
+
 export interface FeelTuning {
   nearMissGap: number;
   nearMissGauge: number;
@@ -235,12 +253,7 @@ export interface Tuning {
     coinSpacing: number;
   };
   /** 004 design: 背景の街並みと見通し */
-  scenery: {
-    tileLength: number;
-    behind: number;
-    fogNear: number;
-    fogFar: number;
-  };
+  scenery: SceneryTuning;
   /** 005 design: 当たり判定 */
   collision: {
     sledHalfLength: number;
@@ -345,6 +358,11 @@ export const tuning: Tuning = {
     behind: 20,
     fogNear: 35,
     fogFar: 120,
+    streetRate: 0.55,
+    streetWidth: 5,
+    streetLength: 48,
+    parkingRate: 0.15,
+    parkRate: 0.12,
   },
   collision: {
     sledHalfLength: 0.9,

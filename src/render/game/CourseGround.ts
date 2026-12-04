@@ -4,6 +4,7 @@ import type { CoursePath } from '../../sim/stage/course.ts';
 import type { ModelFactory } from '../models/ModelFactory.ts';
 import { bankHeight, bankJitter, bankOffsets } from '../snow/bank.ts';
 import { fieldRelief, roadRelief } from '../snow/relief.ts';
+import { streetCut, streetRange, tileKind, type TownTuning } from './town.ts';
 
 /**
  * 中心線に沿った帯状のジオメトリ（REQ-COURSE-05）。
@@ -73,6 +74,8 @@ export function buildBankedGround(
   roadHalfWidth: number,
   groundHalfWidth: number,
   t: SnowTuning,
+  /** 横道の所で土手と道の外の雪を下げる割合（004 REQ-STAGE-09）。省略時は下げない */
+  cut?: (s: number, side: -1 | 1) => number,
 ): BufferGeometry {
   const offsets = bankOffsets(t, roadHalfWidth, groundHalfWidth);
   // 左の外側から道の端へ、右の道の端から外側へ
@@ -90,11 +93,14 @@ export function buildBankedGround(
     const s = Math.min(from + i * step, to);
     const jl = bankJitter(s, -1, t.bankJitter);
     const jr = bankJitter(s, 1, t.bankJitter);
+    const keepL = cut ? 1 - cut(s, -1) : 1;
+    const keepR = cut ? 1 - cut(s, 1) : 1;
     for (let k = 0; k < n; k++) {
       const c = cols[k];
       if (!c) continue;
-      const edge = roadRelief(s, c.side * roadHalfWidth, t) * (1 - smooth01(c.d / t.bankWidth));
-      const h = bankHeight(c.d, c.side < 0 ? jl : jr, t) + edge + fieldRelief(s, c.lateral, c.d, t);
+      const edge = roadEdgeRelief(s, c.side, c.d, roadHalfWidth, t);
+      const snow = bankHeight(c.d, c.side < 0 ? jl : jr, t) + fieldRelief(s, c.lateral, c.d, t);
+      const h = snow * (c.side < 0 ? keepL : keepR) + edge;
       path.toWorld(s, c.lateral, h, p);
       const v = i * n + k;
       pos[v * 3] = p.x;
@@ -122,6 +128,76 @@ export function buildBankedGround(
   g.setAttribute('position', new BufferAttribute(pos, 3));
   g.setAttribute('uv', new BufferAttribute(uv, 2));
   g.setAttribute('track', new BufferAttribute(track, 2));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
+}
+
+/** 道の端の道路の起伏を、道の端から bankWidth かけて 0 にしたもの（地面と横道の路面で共通） */
+function roadEdgeRelief(
+  s: number,
+  side: -1 | 1,
+  d: number,
+  roadHalfWidth: number,
+  t: SnowTuning,
+): number {
+  return roadRelief(s, side * roadHalfWidth, t) * (1 - smooth01(d / t.bankWidth));
+}
+
+/** 横道の路面の、地面からの高さ（m） */
+const STREET_LIFT = 0.02;
+/** 横道の路面の、横方向の頂点の間隔（m） */
+const STREET_STEP = 2;
+
+/**
+ * 横道の路面（004 REQ-STAGE-09）。範囲 [from, to] のタイルの横道ごとに、
+ * 走る道の端から length m までの帯を作り、1つのジオメトリにまとめる。`track` 属性は buildStripGeometry と同じ
+ */
+export function buildSideStreets(
+  path: CoursePath,
+  from: number,
+  to: number,
+  roadHalfWidth: number,
+  length: number,
+  town: TownTuning,
+  t?: SnowTuning,
+): BufferGeometry {
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const track: number[] = [];
+  const index: number[] = [];
+  const p = { x: 0, y: 0, z: 0 };
+  const cols = Math.max(1, Math.ceil(length / STREET_STEP));
+  for (let n = Math.floor(from / town.tileLength); n * town.tileLength <= to; n++) {
+    const kind = tileKind(n, town);
+    const r = streetRange(n, town);
+    if (r.from < from || r.to > to) continue;
+    for (const side of [-1, 1] as const) {
+      if (!(side < 0 ? kind.left : kind.right).street) continue;
+      const base = pos.length / 3;
+      for (let i = 0; i <= cols; i++) {
+        const d = Math.min(i * STREET_STEP, length);
+        const lateral = side * (roadHalfWidth + d);
+        for (const s of [r.from, r.to]) {
+          const y = (t ? roadEdgeRelief(s, side, d, roadHalfWidth, t) : 0) + STREET_LIFT;
+          path.toWorld(s, lateral, y, p);
+          pos.push(p.x, p.y, p.z);
+          uv.push(d / length, s);
+          track.push(lateral, s);
+        }
+      }
+      for (let i = 0; i < cols; i++) {
+        const a = base + i * 2;
+        // 上から見て反時計回り（法線が上向き）になるよう、側で向きを変える
+        if (side > 0) index.push(a, a + 2, a + 1, a + 2, a + 3, a + 1);
+        else index.push(a, a + 1, a + 2, a + 2, a + 1, a + 3);
+      }
+    }
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
+  g.setAttribute('track', new BufferAttribute(new Float32Array(track), 2));
   g.setIndex(index);
   g.computeVertexNormals();
   return g;
@@ -160,10 +236,13 @@ export class CourseGround {
       step: number;
       /** 雪の土手を盛る（012 REQ-SNOW-05）。省略時は平らな地面 */
       bank?: SnowTuning;
+      /** 交差点と横道（004 REQ-STAGE-09）。省略時は横道を作らない */
+      town?: TownTuning & { readonly streetLength: number };
     },
     /** 雪の路面などに差し替えるマテリアル（012）。省略時は仮アセットのマテリアル */
     materials?: { readonly road: Material; readonly ground: Material },
   ) {
+    const town = opts.town;
     const road = new Mesh(
       buildStripGeometry(
         path,
@@ -186,11 +265,27 @@ export class CourseGround {
             opts.roadHalfWidth,
             opts.groundHalfWidth,
             opts.bank,
+            town ? (s, side) => streetCut(s, side, town) : undefined,
           )
         : buildStripGeometry(path, path.from, path.to, opts.step, opts.groundHalfWidth, -0.02),
       materials?.ground ?? materialOf(factory, 'env.snow-ground'),
     );
     this.meshes = [ground, road];
+    if (town) {
+      const streets = new Mesh(
+        buildSideStreets(
+          path,
+          path.from,
+          path.to,
+          opts.roadHalfWidth,
+          town.streetLength,
+          town,
+          opts.bank,
+        ),
+        materials?.road ?? materialOf(factory, 'env.road'),
+      );
+      this.meshes.push(streets);
+    }
     this.objects = this.meshes;
   }
 

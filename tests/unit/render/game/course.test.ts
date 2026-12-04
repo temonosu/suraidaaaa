@@ -3,7 +3,11 @@ import { tuning } from '../../../../src/config/tuning.ts';
 import { FollowCamera } from '../../../../src/render/camera/FollowCamera.ts';
 import { buildStripGeometry, CourseGround } from '../../../../src/render/game/CourseGround.ts';
 import { splitLongPlacements } from '../../../../src/render/game/Scenery.ts';
-import { buildTileLayout, SCENERY_HALF_WIDTH } from '../../../../src/render/game/sceneryLayout.ts';
+import {
+  buildTileLayout,
+  isTurned,
+  placementHalfX,
+} from '../../../../src/render/game/sceneryLayout.ts';
 import { sledPitch } from '../../../../src/render/game/sledPose.ts';
 import { createModelFactory } from '../../../../src/render/models/ModelFactory.ts';
 import { CoursePath, type CourseDef } from '../../../../src/sim/stage/course.ts';
@@ -61,8 +65,9 @@ describe('コースに沿った描画', () => {
     const sagitta = tuning.course.scenerySplit ** 2 / (8 * tuning.course.minRadius);
     const half = tuning.sled.roadHalfWidth;
     for (const p of buildTileLayout(60, half * 2)) {
-      if (p.length === undefined) continue;
-      const halfW = SCENERY_HALF_WIDTH[p.id] ?? 0;
+      // 90 度回した部品（横道沿い）は横に分けるので、道に沿ったふくらみは出ない
+      if (p.length === undefined || isTurned(p)) continue;
+      const halfW = placementHalfX(p);
       expect(Math.abs(p.x) - halfW - sagitta).toBeGreaterThan(half);
     }
   });

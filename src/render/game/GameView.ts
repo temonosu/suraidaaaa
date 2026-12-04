@@ -162,6 +162,9 @@ export class GameView {
       t.reliefLength,
       t.fieldRelief,
       t.fieldReliefLength,
+      this.tuning.scenery.streetRate,
+      this.tuning.scenery.streetWidth,
+      this.tuning.scenery.streetLength,
     ].join();
   }
 
@@ -181,6 +184,8 @@ export class GameView {
         groundHalfWidth: this.tuning.course.groundHalfWidth,
         step: this.tuning.course.roadStep,
         bank: this.tuning.snow,
+        // 交差点と横道（004 REQ-STAGE-09）
+        town: this.tuning.scenery,
       },
       this.surfaces,
     );
