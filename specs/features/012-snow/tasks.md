@@ -22,7 +22,7 @@ updated: 2026-12-04
 - [x] T-SNOW-17 `SnowField` を R・G の 512 × 512 に作り直す。NearSnow の 8bit テクスチャと行ごとの送信、近くの路面の高さの式と有限差分の法線、`texelFetch` をやめる (REQ-SNOW-03, REQ-SNOW-06, NFR-SNOW-01)
 - [x] T-SNOW-18 `snowShading.ts`、雪の地面と上向きの面の雪のシェーダーをラップディフューズ・リム光・きらめき・押し固めの青みに変える。`palette.ts` の削除、tuning の入れ替え、デバッグパネル (REQ-SNOW-07, REQ-SNOW-01, REQ-SNOW-02)
 - [x] T-SNOW-19 `look.ts`（ACES、露出、太陽の向き）、tuning の `light`、GameView の光、画面効果の後処理のトーンマッピング (REQ-SNOW-08)
-- [ ] T-SNOW-21 `relief.ts`、道路と地面のジオメトリ、近くの路面、ソリ・雪煙・障害物の高さへの起伏の反映、tuning の追加分 (REQ-SNOW-09, REQ-SNOW-05, REQ-SNOW-06) — 🔒 claude@claude/gallant-davinci-larg6o
+- [x] T-SNOW-21 `relief.ts`、道路と地面のジオメトリ、近くの路面、ソリ・雪煙・障害物の高さへの起伏の反映、tuning の追加分 (REQ-SNOW-09, REQ-SNOW-05, REQ-SNOW-06)
 
 ## テスト
 - [x] T-SNOW-10 snowAmount、hasSnowCover、decorate、TrailPoints、carveRate の単体テスト (REQ-SNOW-01, REQ-SNOW-03, REQ-SNOW-04)
@@ -31,7 +31,7 @@ updated: 2026-12-04
 - [x] T-SNOW-13 SnowField の単体テスト（TrailPoints、sampleTrail のテストを置き換える） (REQ-SNOW-03)
 - [x] T-SNOW-16 paletteAt、bandTone、snowTone の単体テスト (REQ-SNOW-07)（T-SNOW-20 で置き換え）
 - [x] T-SNOW-20 SnowField（R・G）、snowShading、look の単体テスト。palette のテストの削除 (REQ-SNOW-03, REQ-SNOW-07, REQ-SNOW-08)
-- [ ] T-SNOW-22 roadRelief、fieldRelief、起伏を乗せた地面と道路の単体テスト (REQ-SNOW-09) — 🔒 claude@claude/gallant-davinci-larg6o
+- [x] T-SNOW-22 roadRelief、fieldRelief、起伏を乗せた地面と道路の単体テスト (REQ-SNOW-09)
 
 ## 手動検証（実機）
 | 項目 | 対応 | 端末 | 結果 | 日付 |
@@ -48,7 +48,7 @@ updated: 2026-12-04
 | 雪の表現を入れても FPS が保たれる | NFR-SNOW-01 | ミドルレンジのスマホ | | |
 
 ## 完了条件
-- [ ] すべてのタスクが完了している
+- [x] すべてのタスクが完了している
 - [x] 品質ゲートが通る
 - [ ] すべての受け入れ基準を検証済み
 - [ ] status を implemented にし、specs/README.md の一覧を更新した
@@ -108,3 +108,13 @@ updated: 2026-12-04
 - 調整: 最初の値では雪が灰色がかり、溝の青が濃すぎたため、snowColor 0xf6eee1、packedColor 0x8ea2c2、packedTint 0.5、sunIntensity 1.9 にした
 - 確認: スクリーンショットで、2本の溝と縁の盛り上がり、溝の青み、白飛びしない雪、家の色が沈みすぎないことを確認。シェーダーのエラーなし
 - 手動検証が必要: 実機で、もふもふ感、溝の縁の光と陰、きらめきの量、画面効果の出入りで明るさが跳ねないか、FPS（512 × 512 の行ごとの送信、フラグメントのテクスチャ読み3回とノイズ）
+
+### 2026-12-04 claude@claude/gallant-davinci-larg6o（雪の起伏）
+- オーナーの指示「マップ中の雪にある程度起伏をつけて」による（REQ-SNOW-09 を追加）
+- 完了: T-SNOW-21、T-SNOW-22
+- `relief.ts`：道路の雪のうねり（±0.15m、長さ 14m）と横の傾き（±2%）、道の外の吹きだまり（0〜0.4m、土手の外側からなだらかに）。遠くの道路と地面のジオメトリ、近くの路面の行（高さと横の傾き）に乗せた。ソリ、障害物、取得物、雪煙、火花も起伏に合わせて描く。ソリの前後の傾きにも起伏の傾きを足した。sim は変えていない
+- 継ぎ目：近くの路面、ソリ、障害物は、遠くの道路の行（2m ごと）の値を直線でつないだ起伏を使い、高さをぴったり合わせた
+- 地面の頂点の列を左右 5 列ずつ足した（吹きだまりの形のため）。三角形は約 195k → 228k
+- 調整: 最初の値（±0.1m、16m、0.35m）ではゲームのカメラからほとんど見えなかったため、0.15m、14m、0.4m にした
+- 確認: スクリーンショットで、前方の道路のうねりの陰影、土手のうねり、コインが道路の起伏に沿うこと、継ぎ目の段差がないこと、シェーダーのエラーがないことを確認
+- 手動検証が必要: 実機で、うねりの見え方、ソリと障害物が埋もれたり浮いたりしないか、家々の間から見える吹きだまり、FPS（三角形の増加分）

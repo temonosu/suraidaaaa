@@ -162,6 +162,12 @@ export interface SnowTuning {
   fieldHeight: number;
   bankJitter: number;
   runnerOffset: number;
+  /** 雪の起伏（REQ-SNOW-09） */
+  roadRelief: number;
+  roadReliefTilt: number;
+  reliefLength: number;
+  fieldRelief: number;
+  fieldReliefLength: number;
   carveMinRatio: number;
   carveMaxRate: number;
 }
@@ -427,6 +433,11 @@ export const tuning: Tuning = {
     fieldHeight: 0.12,
     bankJitter: 0.35,
     runnerOffset: 0.3,
+    roadRelief: 0.15,
+    roadReliefTilt: 0.02,
+    reliefLength: 14,
+    fieldRelief: 0.4,
+    fieldReliefLength: 9,
     carveMinRatio: 0.25,
     carveMaxRate: 260,
   },

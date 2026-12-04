@@ -5,6 +5,7 @@ import type { GameEvent } from '../../sim/game/events.ts';
 import { headingAt, type CoursePath } from '../../sim/stage/course.ts';
 import type { Entity } from '../../sim/stage/entity.ts';
 import type { InstancedModel, ModelFactory } from '../models/ModelFactory.ts';
+import type { RoadReliefSampler } from '../snow/relief.ts';
 
 /** 取得物を浮かせる高さ（m） */
 const PICKUP_LIFT = 0.5;
@@ -40,13 +41,17 @@ export class EntityView {
   private readonly s = new Vector3(1, 1, 1);
   private readonly w = { x: 0, y: 0, z: 0 };
   private readonly path: CoursePath;
+  private readonly relief: RoadReliefSampler | null;
 
   constructor(
     factory: ModelFactory,
     entities: readonly Entity[],
     tuning: Tuning,
     path: CoursePath,
+    /** 道路の雪の起伏（012 REQ-SNOW-09）。描く高さに足す */
+    relief: RoadReliefSampler | null = null,
   ) {
+    this.relief = relief;
     this.entities = entities;
     this.tuning = tuning;
     this.path = path;
@@ -76,6 +81,10 @@ export class EntityView {
     return this.slots[e.id] as Slot;
   }
 
+  private reliefAt(s: number, x: number): number {
+    return this.relief ? this.relief.at(s, x) : 0;
+  }
+
   private baseY(e: Entity): number {
     return e.kind === 'coin' || e.kind === 'fuel' ? PICKUP_LIFT : 0;
   }
@@ -85,7 +94,7 @@ export class EntityView {
     // 道に沿った座標からコースに乗せる（REQ-COURSE-05）
     model.setTransform(
       index,
-      this.path.toWorld(e.d, e.x, this.baseY(e), this.w),
+      this.path.toWorld(e.d, e.x, this.baseY(e) + this.reliefAt(e.d, e.x), this.w),
       rotY + (e.rotY ? Math.PI / 2 : 0) - headingAt(this.path.course, e.d),
     );
     this.dirty.add(model);
@@ -149,7 +158,7 @@ export class EntityView {
     const { model, index } = this.slot(e);
     // 道に沿った座標で動かしてから、コースに乗せる
     const d = e.d + forward;
-    const w = this.path.toWorld(d, e.x + sideways, up, this.w);
+    const w = this.path.toWorld(d, e.x + sideways, up + this.reliefAt(d, e.x + sideways), this.w);
     this.p.set(w.x, w.y, w.z);
     const heading = headingAt(this.path.course, d);
     this.q.setFromEuler(

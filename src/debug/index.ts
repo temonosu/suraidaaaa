@@ -122,6 +122,12 @@ export function installDebug(opts: DebugOptions): DebugHooks {
   sn.add(st, 'bankWidth', 0.1, 5, 0.1).onChange(onSnow);
   sn.add(st, 'fieldHeight', 0, 1, 0.02).onChange(onSnow);
   sn.add(st, 'bankJitter', 0, 1, 0.05).onChange(onSnow);
+  const rel = sn.addFolder('relief');
+  rel.add(st, 'roadRelief', 0, 0.5, 0.01).onChange(onSnow);
+  rel.add(st, 'roadReliefTilt', 0, 0.1, 0.005).onChange(onSnow);
+  rel.add(st, 'reliefLength', 2, 60, 1).onChange(onSnow);
+  rel.add(st, 'fieldRelief', 0, 1.5, 0.05).onChange(onSnow);
+  rel.add(st, 'fieldReliefLength', 1, 40, 1).onChange(onSnow);
   sn.add(st, 'carveMinRatio', 0, 1, 0.05);
   sn.add(st, 'carveMaxRate', 0, 600, 10);
   const li = gui.addFolder('light');

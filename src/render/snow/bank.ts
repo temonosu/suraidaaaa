@@ -35,7 +35,20 @@ export function bankOffsets(
   const c = t.bankCrest;
   const w = Math.max(t.bankWidth, c + 1e-3);
   const far = groundHalfWidth - roadHalfWidth;
-  const out = [0, 0.35 * c, 0.7 * c, c, c + 0.45 * (w - c), w];
+  // W より外は吹きだまり（REQ-SNOW-09）の形を出すための列
+  const out = [
+    0,
+    0.35 * c,
+    0.7 * c,
+    c,
+    c + 0.45 * (w - c),
+    w,
+    w + 1.5,
+    w + 4,
+    w + 8,
+    w + 14,
+    w + 24,
+  ];
   return [...out.filter((d) => d < far), far];
 }
 

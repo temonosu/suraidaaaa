@@ -31,6 +31,7 @@ import { SnowSpray } from '../fx/SnowSpray.ts';
 import { Sparks } from '../fx/Sparks.ts';
 import { CarveSpray } from '../fx/CarveSpray.ts';
 import { applyLook, sunDirection } from '../scene/look.ts';
+import { RoadReliefSampler } from '../snow/relief.ts';
 import { carveRate } from '../fx/intensity.ts';
 import { NearSnow } from '../snow/NearSnow.ts';
 import { SnowUniforms } from '../snow/snowCover.ts';
@@ -85,6 +86,8 @@ export class GameView {
   private ground: CourseGround | null = null;
   private stage: StageDef | null = null;
   private path: CoursePath | null = null;
+  /** 道路の雪の起伏（REQ-SNOW-09）。地面を作ると決まる */
+  private relief: RoadReliefSampler | null = null;
   private clock = 0;
   private bankKey = '';
   private readonly world = { x: 0, y: 0, z: 0 };
@@ -141,11 +144,24 @@ export class GameView {
   /** コースに沿った道路と、土手のある雪の地面を作る（011、012 REQ-SNOW-05） */
   private currentBankKey(): string {
     const t = this.tuning.snow;
-    return [t.bankHeight, t.bankCrest, t.bankWidth, t.fieldHeight, t.bankJitter].join();
+    return [
+      t.bankHeight,
+      t.bankCrest,
+      t.bankWidth,
+      t.fieldHeight,
+      t.bankJitter,
+      t.roadRelief,
+      t.roadReliefTilt,
+      t.reliefLength,
+      t.fieldRelief,
+      t.fieldReliefLength,
+    ].join();
   }
 
   private buildGround(path: CoursePath): void {
     this.bankKey = this.currentBankKey();
+    // 道路の雪の起伏（REQ-SNOW-09）。遠くの道路の行と同じ所の値を直線でつなぐ
+    this.relief = new RoadReliefSampler(this.tuning.snow, path.from, this.tuning.course.roadStep);
     if (this.ground) {
       this.scene.remove(...this.ground.objects);
       this.ground.dispose();
@@ -175,7 +191,7 @@ export class GameView {
         });
       }
     }
-    this.entities = new EntityView(this.factory, sim.entities, this.tuning, path);
+    this.entities = new EntityView(this.factory, sim.entities, this.tuning, path, this.relief);
     this.scene.add(...this.entities.objects);
     this.sim = sim;
     resetScreenFx(this.fxState);
@@ -226,12 +242,17 @@ export class GameView {
     }
   }
 
+  /** 道路の雪の起伏（m） */
+  private reliefAt(s: number, x: number): number {
+    return this.relief ? this.relief.at(s, x) : 0;
+  }
+
   /** 道の端の火花（REQ-FEEL-13） */
   private scrape(sim: GameSim, side: -1 | 1): void {
     if (!this.path) return;
     const d = sim.sled.distance;
     const x = sim.sled.x + side * this.tuning.sled.halfWidth;
-    const origin = this.path.toWorld(d, x, sim.y, this.rear);
+    const origin = this.path.toWorld(d, x, sim.y + this.reliefAt(d, x), this.rear);
     const { heading } = this.path.sample(d);
     this.sparks.burst(this.tuning.vfx.sparkCount, origin, heading, side, sim.sled.speed);
   }
@@ -281,24 +302,38 @@ export class GameView {
 
     this.scenery.update(distance);
     this.entities?.update(distance, sim.time);
+    const hereRelief = this.reliefAt(distance, tgt.x);
     this.sled.update({
-      world: path.toWorld(distance, tgt.x, tgt.y, this.world),
-      ground: path.toWorld(distance, tgt.x, 0, this.floor),
+      // 道路の雪の起伏に合わせて描く（REQ-SNOW-09。sim の高さは変えない）
+      world: path.toWorld(distance, tgt.x, tgt.y + hereRelief, this.world),
+      ground: path.toWorld(distance, tgt.x, hereRelief, this.floor),
       heading: here.heading,
-      grade: here.grade,
+      // 道路の雪のうねりの傾きも足す（ソリの先が雪に刺さらないように）
+      grade:
+        here.grade + (this.reliefAt(distance + 0.5, tgt.x) - this.reliefAt(distance - 0.5, tgt.x)),
       y: tgt.y,
       vx: tgt.vx,
       spin,
     });
     this.sled.flame.update(flameScale(speed, boosting, this.clock), boosting);
-    const rear = path.toWorld(distance - 0.8, tgt.x, 0, this.rear);
+    const rear = path.toWorld(
+      distance - 0.8,
+      tgt.x,
+      this.reliefAt(distance - 0.8, tgt.x),
+      this.rear,
+    );
     this.spray.update(frameDt, sprayRate(speed, sim.airborne), rear, here.heading, tgt.vx, speed);
     this.sparks.update(frameDt);
     // 近くの路面とソリの溝、曲がるときの雪煙（012）
     const { snow: st, sled: sledT } = this.tuning;
-    this.near.update(path, distance, tgt.x, !sim.airborne, frameDt);
+    this.near.update(path, distance, tgt.x, !sim.airborne, frameDt, this.relief);
     const carve = carveRate(tgt.vx, sledT.maxLateralSpeed, sim.airborne, st.carveMinRatio);
-    const carveAt = path.toWorld(distance - 0.6, tgt.x, 0, this.carveOrigin);
+    const carveAt = path.toWorld(
+      distance - 0.6,
+      tgt.x,
+      this.reliefAt(distance - 0.6, tgt.x),
+      this.carveOrigin,
+    );
     this.carve.update(
       frameDt,
       carve,

@@ -46,10 +46,12 @@ describe('雪の厚み（土手）', () => {
     const course: CourseDef = { curves: [{ from: 20, to: 80, turn: 30 }], slopes: [] };
     const path = new CoursePath(course, 0, 100, 1);
     const half = 3.5;
-    const g = buildBankedGround(path, 0, 100, 2, half, 80, t);
+    // 起伏（REQ-SNOW-09）は別のテストで確かめる
+    const flat = { ...t, roadRelief: 0, roadReliefTilt: 0, fieldRelief: 0 };
+    const g = buildBankedGround(path, 0, 100, 2, half, 80, flat);
     const track = g.getAttribute('track');
     const pos = g.getAttribute('position');
-    const cols = bankOffsets(t, half, 80).length * 2;
+    const cols = bankOffsets(flat, half, 80).length * 2;
     expect(track.count).toBe(51 * cols);
     let maxY = 0;
     for (let i = 0; i < track.count; i++) {

@@ -19,6 +19,7 @@ import type { SnowTuning } from '../../config/tuning.ts';
 import type { CoursePath, PathSample } from '../../sim/stage/course.ts';
 import type { SnowUniforms } from './snowCover.ts';
 import { applySnowSurface } from './snowSurface.ts';
+import type { RoadReliefSampler } from './relief.ts';
 import { SnowField } from './snowField.ts';
 
 /**
@@ -43,6 +44,7 @@ export class NearSnow {
   private texture: DataTexture;
   private start = Number.NaN;
   private path: CoursePath | null = null;
+  private relief: RoadReliefSampler | null = null;
   private gridKey = '';
   private fieldKey = '';
 
@@ -181,22 +183,33 @@ export class NearSnow {
   }
 
   /** 毎フレーム呼ぶ。s と x はソリの道に沿った距離と横位置。dt は実時間（回復の速さ） */
-  update(path: CoursePath, s: number, x: number, grounded: boolean, dt: number): void {
+  update(
+    path: CoursePath,
+    s: number,
+    x: number,
+    grounded: boolean,
+    dt: number,
+    relief: RoadReliefSampler | null = null,
+  ): void {
     // 行は道に沿った距離 k × rowStep に揃える（頂点が雪の模様の上を滑らないように）
     const start = Math.floor((s - this.t.nearBack) / this.rowStep);
-    if (start !== this.start || path !== this.path) {
+    if (start !== this.start || path !== this.path || relief !== this.relief) {
       this.start = start;
       this.path = path;
+      this.relief = relief;
       const rows = this.rows;
       const p = this.sample;
       for (let r = 0; r < rows; r++) {
-        path.sample((start + r) * this.rowStep, p);
+        const rs = (start + r) * this.rowStep;
+        path.sample(rs, p);
         const o = r * 4;
         this.data[o] = p.x;
-        this.data[o + 1] = p.y;
+        // 道路の雪のうねりと横の傾き（REQ-SNOW-09）
+        this.data[o + 1] = p.y + (relief ? relief.base(rs) : 0);
         this.data[o + 2] = p.z;
         this.data[o + 3] = p.heading;
         this.data[(rows + r) * 4] = p.grade;
+        this.data[(rows + r) * 4 + 1] = relief ? relief.tilt(rs) : 0;
       }
       this.texture.needsUpdate = true;
       this.snow.uNearFrom.value = start * this.rowStep;

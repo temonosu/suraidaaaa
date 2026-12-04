@@ -68,7 +68,7 @@ function defines(kind: SnowSurfaceKind): string {
 /** 近くの路面の頂点：行ごとの中心・向き・勾配をテクスチャから読み、雪の高さだけ上下に動かす */
 const NEAR_VERTEX_PARS = /* glsl */ `
 attribute vec2 nearCell;           // (横位置 m, 行の番号)
-uniform highp sampler2D uNearRows; // 行 r の (x, y, z, 向き) と、2段目に勾配（最近傍）
+uniform highp sampler2D uNearRows; // 行 r の (x, y, z, 向き) と、2段目に (勾配, 横の傾き)（最近傍）
 uniform float uNearRowCount;
 uniform float uNearFrom;
 uniform float uNearTo;
@@ -83,18 +83,20 @@ const NEAR_NORMAL = /* glsl */ `
 // 行の中心の uv で読む（GLSL ES 1.00。texelFetch を使わない）
 float nearU = (floor(nearCell.y + 0.5) + 0.5) / uNearRowCount;
 vec4 nearRow = texture2D(uNearRows, vec2(nearU, 0.25));
-float nearGrade = texture2D(uNearRows, vec2(nearU, 0.75)).x;
+vec2 nearSlope = texture2D(uNearRows, vec2(nearU, 0.75)).xy;
+float nearGrade = nearSlope.x;
+float nearTilt = nearSlope.y; // 道路の雪の横の傾き（REQ-SNOW-09）
 float nearC = cos(nearRow.w);
 float nearS = sin(nearRow.w);
-vec3 objectNormal = normalize(vec3(-nearS * nearGrade, 1.0, nearC * nearGrade));
 // 平らなときの、横と前の向き（ワールド）。陰影の向きはこれで決める（凹ませた三角形からは求めない）
-vNearRight = vec3(nearC, 0.0, nearS);
+vNearRight = normalize(vec3(nearC, nearTilt, nearS));
 vNearFwd = normalize(vec3(nearS, nearGrade, -nearC));
+vec3 objectNormal = normalize(cross(vNearRight, vNearFwd));
 `;
 
 const NEAR_POSITION = /* glsl */ `
 vec2 nearTr = vec2(nearCell.x, uNearFrom + nearCell.y * uNearStep);
-vec3 transformed = vec3(nearRow.x + nearCell.x * nearC, nearRow.y, nearRow.z + nearCell.x * nearS);
+vec3 transformed = vec3(nearRow.x + nearCell.x * nearC, nearRow.y + nearCell.x * nearTilt, nearRow.z + nearCell.x * nearS);
 // 範囲の端（後ろ、前、道の端）では平らに戻し、遠くの道路と土手につなぐ
 float nearK = (1.0 - smoothstep(uRoadHalf - 0.45, uRoadHalf, abs(nearTr.x)))
   * smoothstep(uNearFrom, uNearFrom + 0.6, nearTr.y)

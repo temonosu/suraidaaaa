@@ -3,10 +3,12 @@ import type { SnowTuning } from '../../config/tuning.ts';
 import type { CoursePath } from '../../sim/stage/course.ts';
 import type { ModelFactory } from '../models/ModelFactory.ts';
 import { bankHeight, bankJitter, bankOffsets } from '../snow/bank.ts';
+import { fieldRelief, roadRelief } from '../snow/relief.ts';
 
 /**
  * 中心線に沿った帯状のジオメトリ（REQ-COURSE-05）。
  * 横幅は [-halfWidth, halfWidth]、`step` ごとに頂点を置く。法線は上向き。
+ * relief を渡すと、頂点の高さに足す（012 REQ-SNOW-09 の道路の雪の起伏）。
  */
 export function buildStripGeometry(
   path: CoursePath,
@@ -15,6 +17,7 @@ export function buildStripGeometry(
   step: number,
   halfWidth: number,
   yOffset: number,
+  relief?: (s: number, lateral: number) => number,
 ): BufferGeometry {
   const rows = Math.ceil((to - from) / step) + 1;
   const pos = new Float32Array(rows * 2 * 3);
@@ -28,7 +31,7 @@ export function buildStripGeometry(
       [0, -halfWidth],
       [1, halfWidth],
     ] as const) {
-      path.toWorld(s, lateral, yOffset, p);
+      path.toWorld(s, lateral, yOffset + (relief ? relief(s, lateral) : 0), p);
       const o = (i * 2 + k) * 3;
       pos[o] = p.x;
       pos[o + 1] = p.y;
@@ -59,7 +62,8 @@ export function buildStripGeometry(
 
 /**
  * 道の外の雪の地面（REQ-SNOW-05）。道幅の外側だけに作り、両脇に土手を盛る。
- * 道の端の頂点は高さ 0（道路と同じ）。`track` 属性は buildStripGeometry と同じ。
+ * 道の端の頂点は道路と同じ高さ（道路の雪の起伏を含む）。土手の外側には吹きだまりを盛る（REQ-SNOW-09）。
+ * `track` 属性は buildStripGeometry と同じ。
  */
 export function buildBankedGround(
   path: CoursePath,
@@ -89,7 +93,8 @@ export function buildBankedGround(
     for (let k = 0; k < n; k++) {
       const c = cols[k];
       if (!c) continue;
-      const h = bankHeight(c.d, c.side < 0 ? jl : jr, t);
+      const edge = roadRelief(s, c.side * roadHalfWidth, t) * (1 - smooth01(c.d / t.bankWidth));
+      const h = bankHeight(c.d, c.side < 0 ? jl : jr, t) + edge + fieldRelief(s, c.lateral, c.d, t);
       path.toWorld(s, c.lateral, h, p);
       const v = i * n + k;
       pos[v * 3] = p.x;
@@ -122,6 +127,12 @@ export function buildBankedGround(
   return g;
 }
 
+/** 0..1 の smoothstep */
+function smooth01(x: number): number {
+  const u = Math.min(Math.max(x, 0), 1);
+  return u * u * (3 - 2 * u);
+}
+
 export function materialOf(factory: ModelFactory, id: string): Material {
   let found: Material | null = null;
   factory.create(id).traverse((n) => {
@@ -129,6 +140,10 @@ export function materialOf(factory: ModelFactory, id: string): Material {
   });
   if (!found) throw new Error(`${id} のマテリアルが見つかりません`);
   return found;
+}
+
+function roadReliefOf(t: SnowTuning): (s: number, lateral: number) => number {
+  return (s, lateral) => roadRelief(s, lateral, t);
 }
 
 /** 道路と地面（それぞれメッシュ1つ。NFR-COURSE-01） */
@@ -150,7 +165,15 @@ export class CourseGround {
     materials?: { readonly road: Material; readonly ground: Material },
   ) {
     const road = new Mesh(
-      buildStripGeometry(path, path.from, path.to, opts.step, opts.roadHalfWidth, 0),
+      buildStripGeometry(
+        path,
+        path.from,
+        path.to,
+        opts.step,
+        opts.roadHalfWidth,
+        0,
+        opts.bank ? roadReliefOf(opts.bank) : undefined,
+      ),
       materials?.road ?? materialOf(factory, 'env.road'),
     );
     const ground = new Mesh(

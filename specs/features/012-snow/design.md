@@ -113,7 +113,8 @@ updated: 2026-12-04
   - 吹きだまりの形を出すため、頂点を置く距離に `bankWidth` の外側の 1.5、4、8、14、24m を足す（左右で 13 列ずつ。地面の端を含む）
 - 遠くの道路（`buildStripGeometry`）：頂点の高さに `roadRelief` を足す
 - 近くの路面：行ごとのテクスチャの y に `snow.roadRelief × u(s)` を足し、2段目の y に横の傾き `roadReliefTilt × v(s)` を入れる。頂点シェーダーで `y += 横位置 × 傾き`、法線と陰影の横の向きも傾きに合わせる（起伏は前後の端でも 0 に戻さない。遠くの道路と同じ形なので継ぎ目が出ない）
-- ソリ（体と影）、雪しぶき、曲がるときの雪煙、火花の出る位置、障害物と取得物（`EntityView`）は、描く高さに `roadRelief(s, x)` を足す
+- 近くの路面、ソリ、障害物は、遠くの道路の行（`course.roadStep` ごと）の値を直線でつないだ起伏（`RoadReliefSampler`）を使う。遠くの道路のメッシュと高さがぴったり合う
+- ソリ（体と影）、雪しぶき、曲がるときの雪煙、火花の出る位置、障害物と取得物（`EntityView`）は、描く高さに起伏を足す。ソリの前後の傾きには、起伏の前後 0.5m の差を足す（ソリの先が雪に刺さらないように）
 - 調整値を変えたら、地面と道路を作り直す（`GameView.applyTuning`。障害物は次のプレイから）
 
 ## 近くの路面の形（REQ-SNOW-06）
@@ -198,10 +199,10 @@ updated: 2026-12-04
 | `snow.fieldHeight` | 0.12 | m | 道の外の雪の高さ（道路より高い分） |
 | `snow.bankJitter` | 0.35 | 割合 | 土手の高さの不揃い（±） |
 | `snow.runnerOffset` | 0.3 | m | 滑走部の位置（ソリの中心から） |
-| `snow.roadRelief` | 0.1 | m | 道路の雪のうねりの大きさ（±） |
+| `snow.roadRelief` | 0.15 | m | 道路の雪のうねりの大きさ（±） |
 | `snow.roadReliefTilt` | 0.02 | 傾き | 道路の雪の横の傾きの大きさ（±） |
-| `snow.reliefLength` | 16 | m | 道路の雪のうねりの長さ |
-| `snow.fieldRelief` | 0.35 | m | 道の外の吹きだまりの高さ（最大） |
+| `snow.reliefLength` | 14 | m | 道路の雪のうねりの長さ |
+| `snow.fieldRelief` | 0.4 | m | 道の外の吹きだまりの高さ（最大） |
 | `snow.fieldReliefLength` | 9 | m | 道の外の吹きだまりの大きさ |
 | `snow.carveMinRatio` | 0.25 | 横の最高速度に対する割合 | 雪煙が出始める横の速さ |
 | `snow.carveMaxRate` | 260 | 粒/秒 | 雪煙の最大の量 |
