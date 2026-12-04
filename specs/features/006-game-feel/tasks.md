@@ -2,7 +2,7 @@
 id: 006-game-feel
 status: approved
 approved_by: delegated   # 人間の委任によりエージェントが承認（要レビュー）
-owner:
+owner: claude@claude/gallant-davinci-larg6o
 updated: 2026-12-04
 ---
 
