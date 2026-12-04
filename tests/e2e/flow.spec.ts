@@ -15,8 +15,22 @@ async function swipe(page: Page, dir: -1 | 1): Promise<void> {
 
 const phase = (page: Page) => page.locator('body');
 
+/** WebGL のシェーダー（プログラム）を作った回数を、その時の画面（data-phase）ごとに数える（NFR-FEEL-02） */
+function countShaderLinks(): void {
+  const counts: Record<string, number> = {};
+  (window as unknown as { __links: Record<string, number> }).__links = counts;
+  for (const proto of [WebGL2RenderingContext.prototype, WebGLRenderingContext.prototype]) {
+    const link = proto.linkProgram;
+    proto.linkProgram = function (this: WebGLRenderingContext, program: WebGLProgram) {
+      const key = document.body?.dataset['phase'] ?? 'boot';
+      counts[key] = (counts[key] ?? 0) + 1;
+      link.call(this, program);
+    };
+  }
+}
+
 test.describe('ゲームの流れ', () => {
-  test('[REQ-FLOW-01][REQ-FLOW-02][REQ-FLOW-03][REQ-FLOW-04][REQ-FLOW-06][REQ-FLOW-07][REQ-FLOW-10][NFR-FEEL-02] タイトルからリザルトまで進み、リトライとタイトルに戻れる（起動時に画面効果のシェーダーを準備してもエラーが出ない）', async ({
+  test('[REQ-FLOW-01][REQ-FLOW-02][REQ-FLOW-03][REQ-FLOW-04][REQ-FLOW-06][REQ-FLOW-07][REQ-FLOW-10][NFR-FEEL-02] タイトルからリザルトまで進み、リトライとタイトルに戻れる（起動時にシェーダーを準備してもエラーが出ず、プレイ中に新しいシェーダーを作らない）', async ({
     page,
   }, testInfo) => {
     test.skip(testInfo.project.name === 'mobile-landscape', '横向きでは案内を表示する');
@@ -26,6 +40,7 @@ test.describe('ゲームの流れ', () => {
     page.on('console', (m) => {
       if (m.type() === 'error') errors.push(m.text());
     });
+    await page.addInitScript(countShaderLinks);
     await page.goto('/?stage=test');
     await expect(phase(page)).toHaveAttribute('data-ready', 'true', { timeout: 20_000 });
 
@@ -80,5 +95,13 @@ test.describe('ゲームの流れ', () => {
     await expect(phase(page)).toHaveAttribute('data-phase', 'title');
     await expect(title).not.toContainText('BEST ―');
     expect(errors).toEqual([]);
+
+    // プレイ中（2回分）に新しいシェーダーを作っていない（NFR-FEEL-02）
+    const links = await page.evaluate(
+      () => (window as unknown as { __links: Record<string, number> }).__links,
+    );
+    expect(Object.values(links).reduce((a, b) => a + b, 0)).toBeGreaterThan(0);
+    expect(links['playing'] ?? 0).toBe(0);
+    expect(links['goal'] ?? 0).toBe(0);
   });
 });

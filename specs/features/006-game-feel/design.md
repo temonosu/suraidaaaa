@@ -24,7 +24,7 @@ updated: 2026-12-04
 | REQ-FEEL-10 | `render/fx/eventFeedback.ts`（純粋）、`ui/Popups.ts`、`ui/haptics.ts` |
 | REQ-FEEL-11, 12 | `render/fx/screenFxState.ts`（純粋）、`render/fx/ScreenFx.ts`（後処理）、`render/fx/screenFxShader.ts` |
 | REQ-FEEL-13 | `GameSim` の押し込みの判定（`scrape` イベント）、`render/fx/Sparks.ts`、`ui/EdgeGlow.ts` |
-| NFR-FEEL-02 | `ScreenFx.render`（効果がないときは直接描く）、`ScreenFx.warmUp`、`GameView.warmUp`、`compileForTargets` |
+| NFR-FEEL-02 | `ScreenFx.render`（効果がないときは直接描く）、`ScreenFx.warmUp`、`GameView.warmUp`、`warmUpScene` |
 
 ## 状態の追加（GameSim）
 ```ts
@@ -98,8 +98,11 @@ addScore(score, base, kind)：points += round(base * comboMultiplier(combo))。�
 - 履歴（前のフレームの出力）は、データモッシュの「前の映像が残る」に使う。効果の最初のフレームは履歴が古いので使わない（`uFresh`）。
 - 光の閃きは 3 の「画面へ写す」ときに足し、履歴には入れない（履歴に入れると、データモッシュで前のフレームを読むたびに明るさが積み重なり、画面が白く飛ぶ。実装時に確認）。
 - 起動時に `warmUp` でシェーダーをコンパイルし、ターゲットを確保しておく（NFR-FEEL-02）。
-- シーンのシェーダーは描き先で変わる（画面へ描くときは ACES のトーンマッピングと sRGB の出力、レンダーターゲットへ描くときはどちらもなし。three の仕様）。そのため、`GameView.warmUp` で、シーンのすべての見た目を「画面」と「後処理のターゲット」の2つの描き先で `renderer.compile` しておく（`render/scene/warmUp.ts` の `compileForTargets`。描き先は元に戻す）。`renderer.compile` は隠れている見た目（集中線、炎など）も含めて準備する。
-- `GameView` は、ステージ（道と地面）や配置物を作り直したら「準備し直す」印を付け、次の `draw` で描く前に準備する（カウントダウンの前で、プレイ中には起きない）。起動時は `main.ts` から呼ぶ。
+- シーンのシェーダーは描き先で変わる（画面へ描くときは ACES のトーンマッピングと sRGB の出力、レンダーターゲットへ描くときはどちらもなし。three の仕様）。そのため、`GameView.warmUp` で、シーンのすべての見た目を「後処理のターゲット」と「画面」の2つの描き先で準備する（`render/scene/warmUp.ts` の `warmUpScene`）。
+  - `renderer.compile` だけでは、ドライバーがシェーダーの仕上げを最初に描くときまで遅らせることがあり、three もそのとき初めて仕上がりを確かめて待つ（実測：ソフトウェア描画で、最初の画面効果のフレームが約 1.2 秒止まった）。そのため、compile の後に、隠れている見た目（集中線、炎など）を表示し、視錐台の外も省かずに、各描き先へ実際に1回描く。終わったら表示と省略の設定、描き先を元に戻す。画面へ描いた分は、同じフレームの本来の描画で上書きされる。
+  - compile で新しいシェーダーが1つもできなかったとき（同じ材質で作り直しただけのとき。リトライなど）は、描く手間を省く。
+  - 後処理のシェーダーも同じく、効果の板を履歴のターゲットへ、写す板を画面へ、実際に1回描いて仕上げる（`ScreenFx.warmUp`。準備で汚れた履歴は次の効果の最初のフレームで使わない）。
+- `GameView` は、ステージ（道と地面）や配置物を作り直したら「準備し直す」印を付け、次の `draw` で描く前に準備する（起動直後の最初の描画と、カウントダウンの最初。プレイ中には起きない）。
 - 効果の時間は描画フレームの実時間（`frameDt`）で数える。スロー（REQ-FEEL-02）で長引かない。
 
 ### 効果の強さ（`screenFxState.ts`、純粋）
@@ -209,4 +212,4 @@ addScore(score, base, kind)：points += round(base * comboMultiplier(combo))。�
 | REQ-FEEL-11, 12 | unit | screenFxState：trigger で強さが 1 になり、実時間で 0 へ減り、active が切れる。かすめた側の判定 |
 | REQ-FEEL-13 | unit | 端へ押し込むと scrape、端にいなければ着いたときに出る、押し込みが足りない・反対へ操作したら出ない、間隔より短くは繰り返さない、速度は変わらない |
 | REQ-FEEL-10〜13 | unit | eventFeedback の scrape |
-| NFR-FEEL-02 | unit / e2e / manual | unit：`compileForTargets` が画面と後処理のターゲットの両方で準備し、描き先を元に戻す。e2e：flow.spec で、起動時の準備でコンソールエラーが出ず、プレイ中に新しいシェーダーを作らない（WebGL の linkProgram を数える）。実機の FPS と、最初の演出で止まらないこと |
+| NFR-FEEL-02 | unit / e2e / manual | unit：`warmUpScene` が後処理のターゲットと画面の両方で準備して実際に描き（隠れた見た目も）、新しいシェーダーがなければ描かず、描き先と表示の設定を元に戻す。e2e：flow.spec で、起動時の準備でコンソールエラーが出ず、プレイ中に新しいシェーダーを作らない（WebGL の linkProgram を数える）。実機の FPS と、最初の演出で止まらないこと |

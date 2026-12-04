@@ -103,6 +103,11 @@ export class ScreenFx {
     this.fresh = true;
   }
 
+  /** シーンを描くレンダーターゲット（効果が出ている間の描き先。シーンの準備に使う） */
+  get target(): WebGLRenderTarget {
+    return this.sceneTarget;
+  }
+
   /** 起動時に、シェーダーのコンパイルとターゲットの確保を済ませる（NFR-FEEL-02） */
   warmUp(renderer: WebGLRenderer): void {
     this.resize(renderer);
@@ -112,10 +117,18 @@ export class ScreenFx {
       renderer.clear();
     }
     renderer.setRenderTarget(prev);
+    // 効果は履歴のターゲットへ、写すのは画面へ描くので、それぞれの描き先で実際に1回描いて仕上げる
+    // （tPrev は history[0] なので、自分自身を読みながら書かないよう history[1] へ描く）
     this.quad.material = this.fxMaterial;
-    renderer.compile(this.quadScene, this.quadCamera);
+    (this.fxMaterial.uniforms['tPrev'] as { value: unknown }).value = this.history[0].texture;
+    renderer.setRenderTarget(this.history[1]);
+    renderer.render(this.quadScene, this.quadCamera);
     this.quad.material = this.compositeMaterial;
-    renderer.compile(this.quadScene, this.quadCamera);
+    renderer.setRenderTarget(null);
+    renderer.render(this.quadScene, this.quadCamera);
+    renderer.setRenderTarget(prev);
+    // 履歴は準備で汚れたので、次の効果の最初のフレームでは使わない
+    this.fresh = true;
   }
 
   /** シーンを描く。効果が出ているときだけ後処理を通す */

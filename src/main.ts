@@ -53,8 +53,7 @@ async function boot(): Promise<void> {
   });
   const view = createRenderer(root, tuning.render);
   view.onResize((size) => app.view.setAspect(size.aspect));
-  // 画面効果のシェーダーを先に準備する（NFR-FEEL-02）
-  app.view.screenFx.warmUp(view.renderer);
+  // 画面効果とシーンのシェーダーは、最初の描画の前に GameView が準備する（NFR-FEEL-02）
 
   let debug: { frame(): void } | null = null;
   if (import.meta.env.DEV) {

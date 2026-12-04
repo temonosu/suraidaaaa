@@ -15,13 +15,13 @@ updated: 2026-12-04
 - [x] T-FEEL-05 tuning の `vfx` セクションと `feel` の追加分、GameSim の `scrape` イベント (REQ-FEEL-13)
 - [x] T-FEEL-06 `screenFxState.ts`、`screenFxShader.ts`、`ScreenFx`（後処理、warmUp）と描画への接続 (REQ-FEEL-11, REQ-FEEL-12, NFR-FEEL-02)
 - [x] T-FEEL-07 `Sparks`、`EdgeGlow`、eventFeedback の scrape (REQ-FEEL-13)
-- [ ] T-FEEL-08 `compileForTargets`、`GameView.warmUp`（シーンを画面と後処理のターゲットの両方で準備、作り直したら準備し直す） (NFR-FEEL-02) — 🔒 claude@claude/gallant-davinci-larg6o
+- [x] T-FEEL-08 `warmUpScene`、`GameView.warmUp`（シーンを後処理のターゲットと画面の両方で準備して実際に描く、作り直したら準備し直す） (NFR-FEEL-02)
 
 ## テスト
 - [x] T-FEEL-10 scoring と GameSim の演出まわりの単体テスト (REQ-FEEL-01〜08)
 - [x] T-FEEL-11 intensity と eventFeedback の単体テスト (REQ-FEEL-09, REQ-FEEL-10)
 - [x] T-FEEL-12 screenFxState と scrape の単体テスト (REQ-FEEL-11, REQ-FEEL-12, REQ-FEEL-13)
-- [ ] T-FEEL-13 `compileForTargets` の単体テストと、プレイ中に新しいシェーダーを作らない E2E (NFR-FEEL-02) — 🔒 claude@claude/gallant-davinci-larg6o
+- [x] T-FEEL-13 `warmUpScene` の単体テストと、プレイ中に新しいシェーダーを作らない E2E (NFR-FEEL-02)
 
 ## 手動検証（実機）
 | 項目 | 対応 | 端末 | 結果 | 日付 |
@@ -35,7 +35,7 @@ updated: 2026-12-04
 | 画面効果の間も FPS が落ちすぎない。最初の効果で止まらない | NFR-FEEL-02 | ミドルレンジのスマホ | | |
 
 ## 完了条件
-- [ ] すべてのタスクが完了している
+- [x] すべてのタスクが完了している
 - [x] 品質ゲートが通る
 - [ ] すべての受け入れ基準を検証済み
 - [ ] status を implemented にし、specs/README.md の一覧を更新した
@@ -61,3 +61,10 @@ updated: 2026-12-04
 - データモッシュ、リソグラフ、ピクセルソートに、画面の中心からの距離による倍率（`edgeMask`。中央 0.1 → 端 1）を掛けた。光の閃きはもともと縁だけ
 - 手動検証が必要: 実機で、中央のソリと前方が見やすく、端の効果は十分か
 
+### 2026-12-04 claude@claude/gallant-davinci-larg6o（演出の初回表示で止まる問題）
+- 完了: T-FEEL-08、T-FEEL-13（NFR-FEEL-02）
+- オーナーの指摘「各種演出が初めて表示される時画面が一瞬かたまります」による
+- 原因（開発サーバーで WebGL の呼び出しと CPU を計測）：画面効果が初めて出たとき、シーンの全シェーダー（約 15 個）を後処理のターゲット用（トーンマッピングなし）に作り、仕上がりを待っていた（ソフトウェア描画で約 1.5 秒）。集中線も初めて出たときに作っていた。compile だけでは足りず、最初に描くときの仕上げ待ちで約 1.2 秒止まっていた
+- 対応：`warmUpScene` で、隠れた見た目も含めたシーン全体を、後処理のターゲットと画面へ実際に1回描いて準備する。`ScreenFx.warmUp` も効果の板と写す板を実際に描く。道や配置物を作り直したら次の描画の前に準備し直す（新しいシェーダーがなければ描かない）
+- 確認：計測で、プレイ中のシェーダーの作成が 0 回、最初のニアミス・衝突・道の端で長いフレームが出ないこと。E2E（flow.spec）で、プレイ中に linkProgram が呼ばれないことを確かめる
+- 手動検証が必要: 実機で、最初のニアミス・衝突・ブースト・道の端の演出で止まらないこと（上の表の NFR-FEEL-02）

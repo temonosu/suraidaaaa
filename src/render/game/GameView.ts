@@ -30,6 +30,7 @@ import {
 import { SnowSpray } from '../fx/SnowSpray.ts';
 import { Sparks } from '../fx/Sparks.ts';
 import { CarveSpray } from '../fx/CarveSpray.ts';
+import { warmUpScene } from '../scene/warmUp.ts';
 import { applyLook, sunDirection } from '../scene/look.ts';
 import { RoadReliefSampler } from '../snow/relief.ts';
 import { carveRate } from '../fx/intensity.ts';
@@ -91,6 +92,8 @@ export class GameView {
   /** 道路の雪の起伏（REQ-SNOW-09）。地面を作ると決まる */
   private relief: RoadReliefSampler | null = null;
   private clock = 0;
+  /** シーンのシェーダーを準備し直す必要があるとき true（NFR-FEEL-02） */
+  private needsWarmUp = true;
   /** ソリが押し固めた雪に沈む深さ（m。なめらかに追う） */
   private sink = 0;
   private bankKey = '';
@@ -182,6 +185,7 @@ export class GameView {
       this.surfaces,
     );
     this.scene.add(...this.ground.objects);
+    this.needsWarmUp = true;
   }
 
   /** 新しいプレイ（GameSim）に切り替える。配置物を作り直し、カメラを戻す */
@@ -197,6 +201,7 @@ export class GameView {
     }
     this.entities = new EntityView(this.factory, sim.entities, this.tuning, path, this.relief);
     this.scene.add(...this.entities.objects);
+    this.needsWarmUp = true;
     this.sim = sim;
     resetScreenFx(this.fxState);
     this.sparks.clear();
@@ -269,8 +274,21 @@ export class GameView {
     else if (this.sim) this.scrape(this.sim, side);
   }
 
+  /**
+   * 演出が初めて出たときに止まらないよう、シーンのすべての見た目（隠れているものも含む）の
+   * シェーダーを、画面と画面効果のターゲットの両方の描き先で準備する（NFR-FEEL-02）
+   */
+  warmUp(renderer: WebGLRenderer): void {
+    applyLook(renderer, this.tuning.light);
+    this.screenFx.warmUp(renderer);
+    warmUpScene(renderer, this.scene, this.follow.camera, [this.screenFx.target, null]);
+    this.needsWarmUp = false;
+  }
+
   /** シーンを画面へ描く。画面効果が出ている間だけ後処理を通す（NFR-FEEL-02） */
   draw(renderer: WebGLRenderer): void {
+    // 道や配置物を作り直したら、描く前に準備し直す（プレイ中には起きない）
+    if (this.needsWarmUp) this.warmUp(renderer);
     // ACES と露出（REQ-SNOW-08）。調整値の変更もここで反映する
     applyLook(renderer, this.tuning.light);
     const levels = screenFxLevels(this.fxState, this.tuning.vfx);
