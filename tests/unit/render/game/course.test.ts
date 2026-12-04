@@ -94,7 +94,8 @@ describe('コースに沿った描画', () => {
     cam.setPath(path);
     cam.setAspect(9 / 19.5);
     const s = 150; // カーブの途中
-    const target = { x: 0, y: 0, z: -s, vx: 0, speed: 40 };
+    // ドリーズーム（003 REQ-CAM-03）で引かない速さにして、後方の距離を offsetZ で比べる
+    const target = { x: 0, y: 0, z: -s, vx: 0, speed: tuning.camera.dollySpeedLow };
     cam.reset(target);
     for (let i = 0; i < 120; i++) cam.update(target, 1 / 60);
     const sled = path.toWorld(s, 0, 0);

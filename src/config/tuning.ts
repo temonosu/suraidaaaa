@@ -32,10 +32,14 @@ export interface CameraTuning {
   lookRatio: number;
   lateralTau: number;
   heightFollow: number;
-  fovMin: number;
-  fovMax: number;
-  fovSpeedLow: number;
-  fovSpeedHigh: number;
+  /** 止まっているときの縦の視野角（度）。ドリーズームで狭める前の値 */
+  fov: number;
+  /** 最高速でカメラを遠ざける割合（0.3 なら 1.3 倍の距離） */
+  dollyPull: number;
+  dollySpeedLow: number;
+  dollySpeedHigh: number;
+  dollyTau: number;
+  /** kickFov で広げた角度が戻る速さ（s） */
   fovTau: number;
   rollPerSpeed: number;
   maxRoll: number;
@@ -347,10 +351,11 @@ export const tuning: Tuning = {
     lookRatio: 0.6,
     lateralTau: 0.18,
     heightFollow: 0.6,
-    fovMin: 62,
-    fovMax: 80,
-    fovSpeedLow: 20,
-    fovSpeedHigh: 65,
+    fov: 62,
+    dollyPull: 0.3,
+    dollySpeedLow: 20,
+    dollySpeedHigh: 65,
+    dollyTau: 0.35,
     fovTau: 0.35,
     rollPerSpeed: 0.006,
     maxRoll: 0.08,

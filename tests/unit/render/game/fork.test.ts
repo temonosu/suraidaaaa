@@ -67,7 +67,8 @@ describe('道の分岐と合流（描画）', () => {
     const cam = new FollowCamera(tuning);
     cam.setPath(path);
     const x = spread(450);
-    const target = { x, y: 0, z: -450, vx: 0, speed: 40, shift: x };
+    // ドリーズーム（003 REQ-CAM-03）で引かない速さにして、横の追従だけを見る
+    const target = { x, y: 0, z: -450, vx: 0, speed: tuning.camera.dollySpeedLow, shift: x };
     cam.reset(target);
     cam.update(target, 1 / 60);
     // 直線のコースでは、ワールドの x が横位置

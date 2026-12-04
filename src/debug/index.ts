@@ -85,6 +85,13 @@ export function installDebug(opts: DebugOptions): DebugHooks {
     };
     for (const key of Object.keys(actions) as Array<keyof typeof actions>) v.add(actions, key);
   }
+  // 速度に応じたドリーズーム（003 REQ-CAM-03）。毎フレーム読むので、変えるとすぐ効く
+  const ca = gui.addFolder('camera');
+  ca.add(tuning.camera, 'fov', 40, 90, 1);
+  ca.add(tuning.camera, 'dollyPull', 0, 1, 0.05);
+  ca.add(tuning.camera, 'dollySpeedLow', 0, 80, 1);
+  ca.add(tuning.camera, 'dollySpeedHigh', 1, 100, 1);
+  ca.add(tuning.camera, 'dollyTau', 0.05, 2, 0.05);
   const sn = gui.addFolder('snow');
   const onSnow = (): void => opts.onSnowTuningChange?.();
   const st = tuning.snow;

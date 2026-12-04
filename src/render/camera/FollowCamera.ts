@@ -22,7 +22,7 @@ export class FollowCamera {
   constructor(tuning: Tuning) {
     this.tuning = tuning;
     const { render } = tuning;
-    this.camera = new PerspectiveCamera(tuning.camera.fovMin, 1, render.near, render.far);
+    this.camera = new PerspectiveCamera(tuning.camera.fov, 1, render.near, render.far);
     this.rig = createCameraRig(tuning.camera);
   }
 
