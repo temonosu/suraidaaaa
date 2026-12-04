@@ -99,7 +99,10 @@ export function installDebug(opts: DebugOptions): DebugHooks {
   sn.add(tuning.snow, 'shadeStrength', 0, 1, 0.05).onChange(onSnow);
   sn.add(tuning.snow, 'grooveDepth', 0, 0.3, 0.005).onChange(onSnow);
   sn.add(tuning.snow, 'grooveWidth', 0.02, 0.4, 0.01).onChange(onSnow);
-  sn.add(tuning.snow, 'grooveRidge', 0, 0.2, 0.005).onChange(onSnow);
+  sn.add(tuning.snow, 'hullDepth', 0, 0.2, 0.005).onChange(onSnow);
+  sn.add(tuning.snow, 'pushRatio', 0, 1, 0.05).onChange(onSnow);
+  sn.add(tuning.snow, 'slump', 0, 20, 0.5).onChange(onSnow);
+  sn.add(tuning.snow, 'landDepth', 0, 0.4, 0.01).onChange(onSnow);
   sn.add(tuning.snow, 'nearAhead', 4, 60, 1).onChange(onSnow);
   sn.add(tuning.snow, 'nearFade', 0.5, 20, 0.5).onChange(onSnow);
   sn.add(tuning.snow, 'nearRowStep', 0.05, 0.5, 0.01).onChange(onSnow);

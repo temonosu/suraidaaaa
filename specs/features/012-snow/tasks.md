@@ -14,15 +14,15 @@ updated: 2026-12-04
 - [x] T-SNOW-04 `carveRate`、`CarveSpray` と GameView への接続 (REQ-SNOW-04, NFR-SNOW-01)
 - [x] T-SNOW-05 わだちと圧雪の凹凸の陰影（`snowSurface.ts`）、tuning の追加分 (REQ-SNOW-02)
 - [x] T-SNOW-06 `bank.ts`、`buildBankedGround`、GameView での地面の作り直し (REQ-SNOW-05)
-- [x] T-SNOW-12 sampleTrail の単体テスト (REQ-SNOW-03)（T-SNOW-13 で置き換え）
-- [ ] T-SNOW-13 SnowField の単体テスト（TrailPoints、sampleTrail のテストを置き換える） (REQ-SNOW-03) — 🔒 claude@claude/gallant-davinci-larg6o
 - [x] T-SNOW-07 Lambert の雪の地面と青みの陰（`snowSurface.ts`）、tuning の追加分 (REQ-SNOW-02)
 - [x] T-SNOW-08 `sampleTrail`、`NearSnow`（近くの路面とソリの溝）、遠くの道路の discard、`SledTrail` の削除 (REQ-SNOW-03, REQ-SNOW-06, NFR-SNOW-01)
-- [ ] T-SNOW-09 `SnowField`（動的なハイトマップ）と、NearSnow での書き込み・テクスチャ・シェーダーへの接続。`TrailPoints`、`sampleTrail` の削除 (REQ-SNOW-03, REQ-SNOW-06) — 🔒 claude@claude/gallant-davinci-larg6o
+- [x] T-SNOW-09 `SnowField`（動的なハイトマップ）と、NearSnow での書き込み・テクスチャ・シェーダーへの接続。`TrailPoints`、`sampleTrail` の削除 (REQ-SNOW-03, REQ-SNOW-06)
 
 ## テスト
 - [x] T-SNOW-10 snowAmount、hasSnowCover、decorate、TrailPoints、carveRate の単体テスト (REQ-SNOW-01, REQ-SNOW-03, REQ-SNOW-04)
 - [x] T-SNOW-11 bankHeight、bankJitter、buildBankedGround の単体テスト (REQ-SNOW-05)
+- [x] T-SNOW-12 sampleTrail の単体テスト (REQ-SNOW-03)（T-SNOW-13 で置き換え）
+- [x] T-SNOW-13 SnowField の単体テスト（TrailPoints、sampleTrail のテストを置き換える） (REQ-SNOW-03)
 
 ## 手動検証（実機）
 | 項目 | 対応 | 端末 | 結果 | 日付 |
@@ -36,7 +36,7 @@ updated: 2026-12-04
 | 雪の表現を入れても FPS が保たれる | NFR-SNOW-01 | ミドルレンジのスマホ | | |
 
 ## 完了条件
-- [ ] すべてのタスクが完了している
+- [x] すべてのタスクが完了している
 - [x] 品質ゲートが通る
 - [ ] すべての受け入れ基準を検証済み
 - [ ] status を implemented にし、specs/README.md の一覧を更新した
@@ -63,3 +63,11 @@ updated: 2026-12-04
 - 雪の地面を Lambert の柔らかい陰影にし、太陽に背いた面を青くした。ソリの近くの道路を細かい格子で実際に凹凸させ、ソリの溝（縁の盛り上がり付き）を刻んだ。色の帯の跡（SledTrail）は削除
 - 確認: スクリーンショットで、柔らかい陰影、溝、土手の青い縁、ソリの影が埋もれないこと、シェーダーのエラーがないことを確認
 - 手動検証が必要: 実機で見た目、継ぎ目、FPS（近くの路面 約1.3万頂点と、路面のシェーダーの重さ）
+
+### 2026-12-04 claude@claude/gallant-davinci-larg6o（動的なハイトマップ）
+- オーナーの指示「動的なハイトマップを使ってゆきのもふもふ感を実現して」による（REQ-SNOW-03 を変更）
+- 完了: T-SNOW-09、T-SNOW-13
+- `SnowField`（道に沿った輪のハイトマップ、96 × 128 マス）に、ソリの底と滑走部で毎フレーム押し固めを書き込み、押しのけた雪を溝の外側に塊として積み、積もった雪だけを少しずつ崩す。着地で凹みを付ける。R16F のテクスチャで近くの路面に渡す。`TrailPoints`、`sampleTrail` は削除
+- 確認: スクリーンショットで、ソリの後ろの2本の溝、押し固めた底、明るく盛り上がった縁を確認。シェーダーのエラーなし
+- 気づいたこと: ソフトウェア描画（約 5FPS）では1フレームに 5m 以上進むため、跡をつなぐ上限を 10m にした
+- 手動検証が必要: 実機で、跡と縁のもふもふ感、着地の凹み、横に滑ったときの削れ方、ソリの影の端が縁に少し隠れないか、FPS（毎フレームのハイトマップの書き込みと送信）

@@ -282,7 +282,7 @@ export class GameView {
     this.sparks.update(frameDt);
     // 近くの路面とソリの溝、曲がるときの雪煙（012）
     const { snow: st, sled: sledT } = this.tuning;
-    this.near.update(path, distance, tgt.x, !sim.airborne);
+    this.near.update(path, distance, tgt.x, !sim.airborne, frameDt);
     const carve = carveRate(tgt.vx, sledT.maxLateralSpeed, sim.airborne, st.carveMinRatio);
     const carveAt = path.toWorld(distance - 0.6, tgt.x, 0, this.carveOrigin);
     this.carve.update(

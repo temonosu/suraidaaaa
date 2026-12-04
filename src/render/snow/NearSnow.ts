@@ -1,33 +1,42 @@
 import {
   BufferAttribute,
   BufferGeometry,
+  ClampToEdgeWrapping,
   DataTexture,
+  DataUtils,
   FloatType,
+  HalfFloatType,
   type IUniform,
+  LinearFilter,
   MeshLambertMaterial,
   Mesh,
   NearestFilter,
+  RedFormat,
+  RepeatWrapping,
   RGBAFormat,
   Vector2,
+  Vector4,
 } from 'three';
 import type { SnowTuning } from '../../config/tuning.ts';
 import type { CoursePath, PathSample } from '../../sim/stage/course.ts';
 import type { SnowUniforms } from './snowCover.ts';
 import { applySnowSurface } from './snowSurface.ts';
-import { sampleTrail, TRAIL_SAMPLES, TrailPoints } from './trail.ts';
+import { SnowField } from './snowField.ts';
 
 /**
- * 近くの路面（REQ-SNOW-06）とソリの溝（REQ-SNOW-03）。012 design「近くの路面の形」「ソリの跡」。
+ * 近くの路面（REQ-SNOW-06）とソリの跡（REQ-SNOW-03）。012 design「近くの路面の形」「ソリの跡：動的なハイトマップ」。
  * ソリの後ろから前方までの道路を細かい格子で覆い、頂点シェーダーで雪の高さだけ動かす。
  * 頂点の属性は変えず、行ごとの中心・向き・勾配をテクスチャで渡す。
+ * ソリの跡は SnowField（動的なハイトマップ）に毎フレーム書き込み、半精度のテクスチャで渡す。
  */
 export class NearSnow {
   readonly object: Mesh;
   private readonly t: SnowTuning;
   private readonly snow: SnowUniforms;
   private readonly roadHalfWidth: number;
-  private readonly trail: TrailPoints;
-  private readonly trailBuf = new Float32Array(TRAIL_SAMPLES * 2);
+  private field: SnowField;
+  private fieldTex: DataTexture;
+  private fieldHalf = new Uint16Array(4);
   private readonly sample: PathSample = { x: 0, y: 0, z: 0, heading: 0, grade: 0 };
   private readonly uniforms: Record<string, IUniform>;
   private rows = 0;
@@ -37,26 +46,24 @@ export class NearSnow {
   private start = Number.NaN;
   private path: CoursePath | null = null;
   private gridKey = '';
+  private fieldKey = '';
 
   constructor(snow: SnowUniforms, t: SnowTuning, roadHalfWidth: number) {
     this.snow = snow;
     this.t = t;
     this.roadHalfWidth = roadHalfWidth;
-    this.trail = new TrailPoints(t.trailSpacing, t.trailLength);
+    this.field = new SnowField(roadHalfWidth, t);
     this.texture = new DataTexture(this.data, 1, 1);
+    this.fieldTex = new DataTexture(this.fieldHalf, 1, 1);
     this.uniforms = {
       uNearRows: { value: this.texture },
       uNearStep: { value: 0 },
       uNearFade: { value: 0 },
       uRoadHalf: { value: roadHalfWidth },
-      uTrail: { value: this.trailBuf },
-      uTrailFrom: { value: -1e9 },
-      uTrailStep: { value: 1 },
+      uSnowField: { value: this.fieldTex },
+      uFieldInfo: { value: new Vector4() },
+      uFieldWindow: { value: new Vector2(1, 0) },
       uSledPos: { value: new Vector2(-1e9, 0) },
-      uGrooveDepth: { value: 0 },
-      uGrooveWidth: { value: 0 },
-      uGrooveRidge: { value: 0 },
-      uRunnerOffset: { value: 0 },
     };
     const material = applySnowSurface(new MeshLambertMaterial(), 'near', snow, this.uniforms);
     this.object = new Mesh(new BufferGeometry(), material);
@@ -70,12 +77,54 @@ export class NearSnow {
     const t = this.t;
     const u = this.uniforms;
     (u.uNearFade as IUniform<number>).value = t.nearFade;
-    (u.uGrooveDepth as IUniform<number>).value = t.grooveDepth;
-    (u.uGrooveWidth as IUniform<number>).value = t.grooveWidth;
-    (u.uGrooveRidge as IUniform<number>).value = t.grooveRidge;
-    (u.uRunnerOffset as IUniform<number>).value = t.runnerOffset;
     const key = [t.nearBack, t.nearAhead, t.nearRowStep, t.nearColStep].join();
     if (key !== this.gridKey) this.build(key);
+    const fieldKey = [t.fieldCols, t.fieldRows, t.fieldCellS].join();
+    if (fieldKey !== this.fieldKey) this.buildField(fieldKey);
+  }
+
+  /** ハイトマップと、そのテクスチャ（R16F、線形補間、縦は繰り返し）を作る */
+  private buildField(key: string): void {
+    this.fieldKey = key;
+    const f = new SnowField(this.roadHalfWidth, this.t);
+    this.field = f;
+    this.fieldTex.dispose();
+    this.fieldHalf = new Uint16Array(f.cols * f.rows);
+    const tex = new DataTexture(this.fieldHalf, f.cols, f.rows, RedFormat, HalfFloatType);
+    tex.minFilter = LinearFilter;
+    tex.magFilter = LinearFilter;
+    tex.wrapS = ClampToEdgeWrapping;
+    tex.wrapT = RepeatWrapping;
+    tex.generateMipmaps = false;
+    tex.needsUpdate = true;
+    this.fieldTex = tex;
+    (this.uniforms.uSnowField as IUniform<DataTexture>).value = tex;
+    (this.uniforms.uFieldInfo as IUniform<Vector4>).value.set(
+      this.roadHalfWidth,
+      f.rows * f.cellS,
+      f.cellX,
+      f.cellS,
+    );
+  }
+
+  /** ハイトマップの書き換えた行を半精度に直して送る */
+  private uploadField(): void {
+    const f = this.field;
+    if (f.dirtyFrom > f.dirtyTo) return;
+    const all =
+      !Number.isFinite(f.dirtyFrom) ||
+      !Number.isFinite(f.dirtyTo) ||
+      f.dirtyTo - f.dirtyFrom + 1 >= f.rows;
+    const from = all ? 0 : f.dirtyFrom;
+    const to = all ? f.rows - 1 : f.dirtyTo;
+    for (let abs = from; abs <= to; abs++) {
+      const o = (all ? abs : f.ringRow(abs)) * f.cols;
+      for (let c = 0; c < f.cols; c++) {
+        this.fieldHalf[o + c] = DataUtils.toHalfFloat(f.data[o + c] as number);
+      }
+    }
+    f.markClean();
+    this.fieldTex.needsUpdate = true;
   }
 
   private build(key: string): void {
@@ -124,13 +173,14 @@ export class NearSnow {
     this.start = Number.NaN;
   }
 
-  /** 新しいプレイで、ソリの溝を消す */
+  /** 新しいプレイで、ソリの跡を消す */
   clear(): void {
-    this.trail.clear();
+    this.field.clear();
+    this.uploadField();
   }
 
-  /** 毎フレーム呼ぶ。s と x はソリの道に沿った距離と横位置 */
-  update(path: CoursePath, s: number, x: number, grounded: boolean): void {
+  /** 毎フレーム呼ぶ。s と x はソリの道に沿った距離と横位置。dt は実時間（崩れの速さ） */
+  update(path: CoursePath, s: number, x: number, grounded: boolean, dt: number): void {
     // 行は道に沿った距離 k × rowStep に揃える（頂点が雪の模様の上を滑らないように）
     const start = Math.floor((s - this.t.nearBack) / this.rowStep);
     if (start !== this.start || path !== this.path) {
@@ -152,13 +202,14 @@ export class NearSnow {
       this.snow.uNearTo.value = (start + rows - 1) * this.rowStep;
     }
 
-    // ソリの溝の表
-    const len = this.t.trailLength;
-    this.trail.update(s, x, grounded);
-    const step = len / (TRAIL_SAMPLES - 1);
-    sampleTrail(this.trail, s, x, grounded, s - len, step, this.trailBuf);
-    (this.uniforms.uTrailFrom as IUniform<number>).value = s - len;
-    (this.uniforms.uTrailStep as IUniform<number>).value = step;
+    // ソリの跡：ハイトマップに書き込んで送る
+    this.field.update(dt, s, x, grounded);
+    this.uploadField();
+    const win = this.field.window();
+    (this.uniforms.uFieldWindow as IUniform<Vector2>).value.set(
+      win ? win.from : 1,
+      win ? win.to : 0,
+    );
     (this.uniforms.uSledPos as IUniform<Vector2>).value.set(s, x);
   }
 
@@ -166,5 +217,6 @@ export class NearSnow {
     this.object.geometry.dispose();
     (this.object.material as MeshLambertMaterial).dispose();
     this.texture.dispose();
+    this.fieldTex.dispose();
   }
 }

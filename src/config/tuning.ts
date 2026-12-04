@@ -138,14 +138,20 @@ export interface SnowTuning {
   nearFade: number;
   grooveDepth: number;
   grooveWidth: number;
-  grooveRidge: number;
+  hullDepth: number;
+  hullWidth: number;
+  pushRatio: number;
+  slump: number;
+  landDepth: number;
+  stampOffset: number;
+  fieldCols: number;
+  fieldRows: number;
+  fieldCellS: number;
   bankHeight: number;
   bankCrest: number;
   bankWidth: number;
   fieldHeight: number;
   bankJitter: number;
-  trailSpacing: number;
-  trailLength: number;
   runnerOffset: number;
   carveMinRatio: number;
   carveMaxRate: number;
@@ -375,18 +381,24 @@ export const tuning: Tuning = {
     nearBack: 8,
     nearAhead: 26,
     nearRowStep: 0.15,
-    nearColStep: 0.125,
+    nearColStep: 0.1,
     nearFade: 6,
     grooveDepth: 0.09,
     grooveWidth: 0.13,
-    grooveRidge: 0.05,
+    hullDepth: 0.025,
+    hullWidth: 0.35,
+    pushRatio: 0.85,
+    slump: 2,
+    landDepth: 0.1,
+    stampOffset: -0.5,
+    fieldCols: 96,
+    fieldRows: 128,
+    fieldCellS: 0.08,
     bankHeight: 0.4,
     bankCrest: 0.35,
     bankWidth: 1.5,
     fieldHeight: 0.12,
     bankJitter: 0.35,
-    trailSpacing: 0.3,
-    trailLength: 8,
     runnerOffset: 0.3,
     carveMinRatio: 0.25,
     carveMaxRate: 260,

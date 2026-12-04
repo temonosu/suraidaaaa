@@ -1,6 +1,5 @@
 import type { IUniform, Material, WebGLProgramParametersWithUniforms } from 'three';
 import { NOISE_GLSL, type SnowUniforms, WORLD_POS_PARS, WORLD_POS_VERTEX } from './snowCover.ts';
-import { TRAIL_SAMPLES } from './trail.ts';
 
 /** road：遠くの道路（圧雪）、field：道の外（新雪）、near：近くの路面（形も動かす。REQ-SNOW-06） */
 export type SnowSurfaceKind = 'road' | 'field' | 'near';
@@ -40,38 +39,17 @@ float snowLump(vec2 tr) {
 }
 
 #ifdef SNOW_NEAR
-uniform vec2 uTrail[${TRAIL_SAMPLES}];
-uniform float uTrailFrom;
-uniform float uTrailStep;
-uniform vec2 uSledPos;       // (道に沿った距離, 横位置)
-uniform float uGrooveDepth;
-uniform float uGrooveWidth;
-uniform float uGrooveRidge;
-uniform float uRunnerOffset;
+uniform sampler2D uSnowField;  // 動的なハイトマップ（REQ-SNOW-03）。縦は繰り返し
+uniform vec4 uFieldInfo;       // (道幅の半分, 輪の長さ m, 横の1マス m, 縦の1マス m)
+uniform vec2 uFieldWindow;     // 値を描いてよい、道に沿った距離の範囲
+uniform vec2 uSledPos;         // (道に沿った距離, 横位置)
 
-// ソリの溝と、押しのけた雪の縁（REQ-SNOW-03）
-float snowTrench(vec2 tr) {
-  float f = (tr.y - uTrailFrom) / uTrailStep;
-  if (f < 0.0 || f > float(${TRAIL_SAMPLES - 1})) return 0.0;
-  int i = int(floor(f));
-  int j = min(i + 1, ${TRAIL_SAMPLES - 1});
-  float k = f - float(i);
-  vec2 a = uTrail[i];
-  vec2 b = uTrail[j];
-  float w = mix(a.y, b.y, k);
-  if (w <= 0.0) return 0.0;
-  float xs = mix(a.x, b.x, k);
-  float gw = max(uGrooveWidth, 0.01);
-  float h = 0.0;
-  for (int r = 0; r < 2; r++) {
-    float d = tr.x - xs + (r == 0 ? uRunnerOffset : -uRunnerOffset);
-    float groove = exp(-pow(d / gw, 2.0));
-    float ridge = exp(-pow((abs(d) - gw * 1.7) / (gw * 0.8), 2.0));
-    float chunk = 0.55 + 0.9 * snowNoise(tr * vec2(4.0, 2.5) + float(r) * 17.0);
-    h += -uGrooveDepth * groove + uGrooveRidge * ridge * chunk;
-  }
-  // ソリの後ろから掘れ始める（ソリと影が溝の縁に埋もれないように）
-  return h * w * smoothstep(uSledPos.x - 0.3, uSledPos.x - 1.4, tr.y);
+// ハイトマップの値（m）。範囲の外は 0、古い端は薄くする
+float snowFieldAt(vec2 tr) {
+  if (tr.y < uFieldWindow.x || tr.y > uFieldWindow.y) return 0.0;
+  float fade = smoothstep(uFieldWindow.x, uFieldWindow.x + 1.0, tr.y);
+  vec2 uv = vec2((tr.x + uFieldInfo.x) / (2.0 * uFieldInfo.x), tr.y / uFieldInfo.y);
+  return texture2D(uSnowField, uv).r * fade;
 }
 // ソリの真下で 0（平らにならす）、離れると 1
 float snowFlatten(vec2 tr) {
@@ -80,16 +58,20 @@ float snowFlatten(vec2 tr) {
 }
 #endif
 
-float snowHeight(vec2 tr, float lumpK, float rutK) {
+// でこぼことわだち（手続きで作る高さ）。packed は押し固めた割合（固めた所は滑らか）
+float snowProcHeight(vec2 tr, float lumpK, float rutK, float packed) {
   float h = lumpK * snowLump(tr);
   #ifdef SNOW_ROAD
     float rutVar = 0.6 + 0.4 * snowNoise(vec2(tr.y * 0.4, tr.x * 3.0));
     h += rutK * rutVar * snowRutShape(tr.x, snowRutWob(tr.y));
   #endif
   #ifdef SNOW_NEAR
-    h = h * snowFlatten(tr) + snowTrench(tr);
+    h *= snowFlatten(tr) * (1.0 - packed);
   #endif
   return h;
+}
+float snowPacked(float field) {
+  return clamp(-field / 0.03, 0.0, 1.0);
 }
 `;
 
@@ -130,7 +112,9 @@ vec3 transformed = vec3(nearRow.x + nearCell.x * nearC, nearRow.y, nearRow.z + n
 float nearK = (1.0 - smoothstep(uRoadHalf - 0.45, uRoadHalf, abs(nearTr.x)))
   * smoothstep(uNearFrom, uNearFrom + 0.6, nearTr.y)
   * (1.0 - smoothstep(uNearTo - uNearFade, uNearTo, nearTr.y));
-transformed.y += snowHeight(nearTr, uLumpHeight, uRutDepth) * nearK;
+float nearField = snowFieldAt(nearTr);
+float nearH = snowProcHeight(nearTr, uLumpHeight, uRutDepth, snowPacked(nearField)) + nearField;
+transformed.y += nearH * nearK;
 vSnowTrack = nearTr;
 vSnowWorld = transformed; // メッシュはワールド座標のまま置く
 `;
@@ -250,9 +234,21 @@ if (vSnowTrack.y > uNearFrom + 0.05 && vSnowTrack.y < uNearTo - 0.05) discard;`
   if (bumpy) {
     vec2 tr = vSnowTrack;
     const float e = 0.03;
-    float h0 = snowHeight(tr, lumpK, rutK);
-    float hx = (snowHeight(tr + vec2(e, 0.0), lumpK, rutK) - h0) / e;
-    float hs = (snowHeight(tr + vec2(0.0, e), lumpK, rutK) - h0) / e;
+    #ifdef SNOW_NEAR
+      // ハイトマップの傾きは1マスずらした差で、でこぼこの傾きは 3cm の差で求める
+      float field = snowFieldAt(tr);
+      float packed = snowPacked(field);
+      vec2 fc = uFieldInfo.zw;
+      float hxF = (snowFieldAt(tr + vec2(fc.x, 0.0)) - snowFieldAt(tr - vec2(fc.x, 0.0))) / (2.0 * fc.x);
+      float hsF = (snowFieldAt(tr + vec2(0.0, fc.y)) - snowFieldAt(tr - vec2(0.0, fc.y))) / (2.0 * fc.y);
+    #else
+      float packed = 0.0;
+      float hxF = 0.0;
+      float hsF = 0.0;
+    #endif
+    float h0 = snowProcHeight(tr, lumpK, rutK, packed);
+    float hx = (snowProcHeight(tr + vec2(e, 0.0), lumpK, rutK, packed) - h0) / e + hxF;
+    float hs = (snowProcHeight(tr + vec2(0.0, e), lumpK, rutK, packed) - h0) / e + hsF;
     #ifdef SNOW_NEAR
       // 近くの路面は形を動かしているので、平らなときの向きを使う
       vec3 nx = normalize((viewMatrix * vec4(vNearRight, 0.0)).xyz);
