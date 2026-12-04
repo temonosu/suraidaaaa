@@ -12,12 +12,12 @@ updated: 2026-12-04
 - [x] T-SNOW-02 `snowSurface.ts` と `CourseGround` への適用 (REQ-SNOW-02)
 - [x] T-SNOW-03 `TrailPoints`、`SledTrail` (REQ-SNOW-03)
 - [x] T-SNOW-04 `carveRate`、`CarveSpray` と GameView への接続 (REQ-SNOW-04, NFR-SNOW-01)
-- [ ] T-SNOW-05 わだちと圧雪の凹凸の陰影（`snowSurface.ts`）、tuning の追加分 (REQ-SNOW-02) — 🔒 claude@claude/gallant-davinci-larg6o
-- [ ] T-SNOW-06 `bank.ts`、`buildBankedGround`、GameView での地面の作り直し (REQ-SNOW-05) — 🔒 claude@claude/gallant-davinci-larg6o
+- [x] T-SNOW-05 わだちと圧雪の凹凸の陰影（`snowSurface.ts`）、tuning の追加分 (REQ-SNOW-02)
+- [x] T-SNOW-06 `bank.ts`、`buildBankedGround`、GameView での地面の作り直し (REQ-SNOW-05)
 
 ## テスト
 - [x] T-SNOW-10 snowAmount、hasSnowCover、decorate、TrailPoints、carveRate の単体テスト (REQ-SNOW-01, REQ-SNOW-03, REQ-SNOW-04)
-- [ ] T-SNOW-11 bankHeight、bankJitter、buildBankedGround の単体テスト (REQ-SNOW-05) — 🔒 claude@claude/gallant-davinci-larg6o
+- [x] T-SNOW-11 bankHeight、bankJitter、buildBankedGround の単体テスト (REQ-SNOW-05)
 
 ## 手動検証（実機）
 | 項目 | 対応 | 端末 | 結果 | 日付 |
@@ -30,7 +30,7 @@ updated: 2026-12-04
 | 雪の表現を入れても FPS が保たれる | NFR-SNOW-01 | ミドルレンジのスマホ | | |
 
 ## 完了条件
-- [ ] すべてのタスクが完了している
+- [x] すべてのタスクが完了している
 - [x] 品質ゲートが通る
 - [ ] すべての受け入れ基準を検証済み
 - [ ] status を implemented にし、specs/README.md の一覧を更新した
@@ -42,3 +42,11 @@ updated: 2026-12-04
 - 確認: 開発サーバーでスクリーンショットを撮り、塀の上の雪、圧雪の道路（わだち、まだら）と道の外の新雪の境目、ソリの跡、雪煙が出ること、シェーダーのエラーが出ないことを確認（ソフトウェア描画のため FPS と動きは未確認）
 - 追加した描画: ソリの跡と雪煙の2つ（ドローコール +2）。雪の積もりと路面は既存のマテリアルへのシェーダー差し込みなので増えない
 - 次にやること: 実機での手動検証（上の表）。屋根の雪はカメラの高さからはほとんど見えないため、見え方を実機で確認する
+
+### 2026-12-04 claude@claude/gallant-davinci-larg6o（雪の厚みと凹凸）
+- オーナーの指示「路面の雪は少し厚みのある雪に。立体感を出して欲しい」による（REQ-SNOW-02 を変更、REQ-SNOW-05 を追加）
+- 完了: T-SNOW-05、T-SNOW-06、T-SNOW-11
+- わだちの溝と縁、圧雪のでこぼこ、道の外の吹きだまりを、法線を傾けて陰影にした。トゥーンの3段の陰影に埋もれるため、滑らかな明暗（`snow.relief`）も足した
+- 道の外の雪を 0.12m 高くし、両脇に土手（高さ 0.4m ± 35%）を盛った。地面のメッシュは1つのまま（ドローコールは増えない）
+- 確認: 開発サーバーのスクリーンショットで、でこぼこ、わだち、土手の陰影が出ること、シェーダーのエラーがないことを確認。三角形は約 127k → 163k（地面の土手の分）
+- 手動検証が必要: 実機で、立体感、遠くでのちらつき、電柱や自販機の根元の埋まり方、FPS（三角形の増加分と、路面のシェーダーの重さ）

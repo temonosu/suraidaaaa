@@ -65,7 +65,7 @@ async function boot(): Promise<void> {
       onRenderTuningChange: () => view.refresh(),
       onSceneTuningChange: () => app.applyTuning(),
       previewScreenFx: (kind, side) => app.previewScreenFx(kind, side),
-      onSnowTuningChange: () => snow.sync(),
+      onSnowTuningChange: () => app.applyTuning(),
     });
     // 見た目の確認用（開発ビルドだけ）。例：__app.previewScreenFx('crash', 1)
     (window as unknown as { __app: App }).__app = app;

@@ -82,6 +82,7 @@ export class GameView {
   private stage: StageDef | null = null;
   private path: CoursePath | null = null;
   private clock = 0;
+  private bankKey = '';
   private readonly world = { x: 0, y: 0, z: 0 };
   private readonly floor = { x: 0, y: 0, z: 0 };
   private readonly rear = { x: 0, y: 0, z: 0 };
@@ -127,6 +128,20 @@ export class GameView {
     this.stage = stage;
     const path = createCoursePath(stage, this.tuning.course.pathStep);
     this.path = path;
+    this.buildGround(path);
+    this.scenery.setPath(path);
+    this.follow.setPath(path);
+    return path;
+  }
+
+  /** コースに沿った道路と、土手のある雪の地面を作る（011、012 REQ-SNOW-05） */
+  private currentBankKey(): string {
+    const t = this.tuning.snow;
+    return [t.bankHeight, t.bankCrest, t.bankWidth, t.fieldHeight, t.bankJitter].join();
+  }
+
+  private buildGround(path: CoursePath): void {
+    this.bankKey = this.currentBankKey();
     if (this.ground) {
       this.scene.remove(...this.ground.objects);
       this.ground.dispose();
@@ -138,13 +153,11 @@ export class GameView {
         roadHalfWidth: this.tuning.sled.roadHalfWidth,
         groundHalfWidth: this.tuning.course.groundHalfWidth,
         step: this.tuning.course.roadStep,
+        bank: this.tuning.snow,
       },
       this.surfaces,
     );
     this.scene.add(...this.ground.objects);
-    this.scenery.setPath(path);
-    this.follow.setPath(path);
-    return path;
   }
 
   /** 新しいプレイ（GameSim）に切り替える。配置物を作り直し、カメラを戻す */
@@ -169,9 +182,10 @@ export class GameView {
     this.render(sim, 1, 0);
   }
 
-  /** 調整値（フォグ）の変更を反映する */
+  /** 調整値（フォグ、雪）の変更を反映する。土手の形が変わったら地面を作り直す */
   applyTuning(): void {
     this.snow.sync();
+    if (this.path && this.currentBankKey() !== this.bankKey) this.buildGround(this.path);
     if (this.scene.fog instanceof Fog) {
       this.scene.fog.near = this.tuning.scenery.fogNear;
       this.scene.fog.far = this.tuning.scenery.fogFar;

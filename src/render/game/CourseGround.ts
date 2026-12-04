@@ -1,6 +1,8 @@
 import { BufferAttribute, BufferGeometry, Mesh, type Material, type Object3D } from 'three';
+import type { SnowTuning } from '../../config/tuning.ts';
 import type { CoursePath } from '../../sim/stage/course.ts';
 import type { ModelFactory } from '../models/ModelFactory.ts';
+import { bankHeight, bankJitter, bankOffsets } from '../snow/bank.ts';
 
 /**
  * 中心線に沿った帯状のジオメトリ（REQ-COURSE-05）。
@@ -55,6 +57,71 @@ export function buildStripGeometry(
   return g;
 }
 
+/**
+ * 道の外の雪の地面（REQ-SNOW-05）。道幅の外側だけに作り、両脇に土手を盛る。
+ * 道の端の頂点は高さ 0（道路と同じ）。`track` 属性は buildStripGeometry と同じ。
+ */
+export function buildBankedGround(
+  path: CoursePath,
+  from: number,
+  to: number,
+  step: number,
+  roadHalfWidth: number,
+  groundHalfWidth: number,
+  t: SnowTuning,
+): BufferGeometry {
+  const offsets = bankOffsets(t, roadHalfWidth, groundHalfWidth);
+  // 左の外側から道の端へ、右の道の端から外側へ
+  const cols: { lateral: number; d: number; side: -1 | 1 }[] = [
+    ...offsets.map((d) => ({ lateral: -(roadHalfWidth + d), d, side: -1 as const })).reverse(),
+    ...offsets.map((d) => ({ lateral: roadHalfWidth + d, d, side: 1 as const })),
+  ];
+  const n = cols.length;
+  const rows = Math.ceil((to - from) / step) + 1;
+  const pos = new Float32Array(rows * n * 3);
+  const uv = new Float32Array(rows * n * 2);
+  const track = new Float32Array(rows * n * 2);
+  const p = { x: 0, y: 0, z: 0 };
+  for (let i = 0; i < rows; i++) {
+    const s = Math.min(from + i * step, to);
+    const jl = bankJitter(s, -1, t.bankJitter);
+    const jr = bankJitter(s, 1, t.bankJitter);
+    for (let k = 0; k < n; k++) {
+      const c = cols[k];
+      if (!c) continue;
+      const h = bankHeight(c.d, c.side < 0 ? jl : jr, t);
+      path.toWorld(s, c.lateral, h, p);
+      const v = i * n + k;
+      pos[v * 3] = p.x;
+      pos[v * 3 + 1] = p.y;
+      pos[v * 3 + 2] = p.z;
+      uv[v * 2] = k / (n - 1);
+      uv[v * 2 + 1] = s;
+      track[v * 2] = c.lateral;
+      track[v * 2 + 1] = s;
+    }
+  }
+  const index: number[] = [];
+  const half = n / 2;
+  for (let i = 0; i < rows - 1; i++) {
+    for (let k = 0; k < n - 1; k++) {
+      if (k === half - 1) continue; // 道幅の内側（左の道の端から右の道の端）は作らない
+      const a = i * n + k;
+      const b = a + 1;
+      const c = a + n;
+      const d = c + 1;
+      index.push(a, b, c, b, d, c);
+    }
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(pos, 3));
+  g.setAttribute('uv', new BufferAttribute(uv, 2));
+  g.setAttribute('track', new BufferAttribute(track, 2));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
+}
+
 export function materialOf(factory: ModelFactory, id: string): Material {
   let found: Material | null = null;
   factory.create(id).traverse((n) => {
@@ -72,7 +139,13 @@ export class CourseGround {
   constructor(
     factory: ModelFactory,
     path: CoursePath,
-    opts: { roadHalfWidth: number; groundHalfWidth: number; step: number },
+    opts: {
+      roadHalfWidth: number;
+      groundHalfWidth: number;
+      step: number;
+      /** 雪の土手を盛る（012 REQ-SNOW-05）。省略時は平らな地面 */
+      bank?: SnowTuning;
+    },
     /** 雪の路面などに差し替えるマテリアル（012）。省略時は仮アセットのマテリアル */
     materials?: { readonly road: Material; readonly ground: Material },
   ) {
@@ -81,7 +154,17 @@ export class CourseGround {
       materials?.road ?? materialOf(factory, 'env.road'),
     );
     const ground = new Mesh(
-      buildStripGeometry(path, path.from, path.to, opts.step, opts.groundHalfWidth, -0.02),
+      opts.bank
+        ? buildBankedGround(
+            path,
+            path.from,
+            path.to,
+            opts.step,
+            opts.roadHalfWidth,
+            opts.groundHalfWidth,
+            opts.bank,
+          )
+        : buildStripGeometry(path, path.from, path.to, opts.step, opts.groundHalfWidth, -0.02),
       materials?.ground ?? materialOf(factory, 'env.snow-ground'),
     );
     this.meshes = [ground, road];

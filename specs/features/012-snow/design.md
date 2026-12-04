@@ -47,6 +47,7 @@ updated: 2026-12-04
   - 道路：わだちの溝（深さ `snow.rutDepth` m、わだちの中心で最も深い）と、溝の両側の盛り上がり（深さの 0.45 倍）、圧雪のでこぼこ（値ノイズ2段、高さ `snow.lumpHeight` m）
   - 道の外：ゆるい吹きだまりのうねり（でこぼこの 1.5 倍の高さ、長い波長）
   - 傾き：`h` を 3cm ずらして2回差を取る。道に沿った座標の向きは、画面上の微分（`dFdx`、`dFdy`）から求める
+  - トゥーンの陰影は3段なので、小さな傾きは段に埋もれて見えない。そこで、傾けた法線と元の法線の太陽の向きとの内積の差 `relief` を求め、光の計算のあとの色に `1 + snow.relief × relief` を掛けて、滑らかな明暗を足す
   - 遠くのちらつきを防ぐため、でこぼこはカメラから `snow.bumpRange` m、わだちは その2倍で消す
   - わだちの暗さ（`snow.rutDarken`）は、溝の深さの割合で付ける
 
@@ -59,7 +60,7 @@ updated: 2026-12-04
   c < d < W：F + (H − F) × (1 − smoothstep(c, W, d))   // 頂上からなだらかに下がる
   d ≥ W：F
   ```
-- 頂点を置く距離（`bankOffsets`）：0、0.2c、0.45c、0.7c、c、c＋0.3(W−c)、c＋0.6(W−c)、W、W＋2.5、地面の端
+- 頂点を置く距離（`bankOffsets`）：0、0.35c、0.7c、c、c＋0.45(W−c)、W、地面の端（左右で14列。三角形の増加を抑える）
 - 不揃い：`bankJitter(s, side, snow.bankJitter)` = 1 ± bankJitter。道に沿った距離 s の1次元の値ノイズ2段で、左右で別の値にする（同じコースなら毎回同じ形）
 - 地面の行の間隔は今と同じ `course.roadStep`。法線は頂点から求める（`computeVertexNormals`）
 - 調整値を変えたら、地面だけを作り直す（`GameView.applyTuning`）
@@ -97,10 +98,11 @@ updated: 2026-12-04
 | `snow.rutDarken` | 0.09 | 明るさ | わだちの暗さ |
 | `snow.sparkle` | 0.6 | 明るさ | きらめきの明るさ |
 | `snow.sparkleRange` | 22 | m | きらめきを出す距離 |
-| `snow.rutDepth` | 0.04 | m | わだちの溝の深さ（陰影の強さ） |
-| `snow.lumpHeight` | 0.015 | m | 圧雪のでこぼこの高さ |
+| `snow.rutDepth` | 0.06 | m | わだちの溝の深さ（陰影の強さ） |
+| `snow.lumpHeight` | 0.03 | m | 圧雪のでこぼこの高さ |
 | `snow.bumpRange` | 30 | m | でこぼこの陰影を出す距離（わだちはその2倍） |
-| `snow.bankHeight` | 0.32 | m | 土手の頂上の高さ |
+| `snow.relief` | 1.5 | 倍 | 凹凸に足す滑らかな明暗の強さ |
+| `snow.bankHeight` | 0.4 | m | 土手の頂上の高さ |
 | `snow.bankCrest` | 0.35 | m | 道の端から土手の頂上までの距離 |
 | `snow.bankWidth` | 1.5 | m | 道の端から、土手が道の外の高さに下がるまでの距離 |
 | `snow.fieldHeight` | 0.12 | m | 道の外の雪の高さ（道路より高い分） |

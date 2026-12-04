@@ -40,6 +40,10 @@ export class SnowUniforms {
   readonly uRutDarken = { value: 0 };
   readonly uSparkle = { value: 0 };
   readonly uSparkleRange = { value: 0 };
+  readonly uRutDepth = { value: 0 };
+  readonly uLumpHeight = { value: 0 };
+  readonly uBumpRange = { value: 0 };
+  readonly uRelief = { value: 0 };
   private readonly t: SnowTuning;
 
   constructor(t: SnowTuning) {
@@ -62,6 +66,10 @@ export class SnowUniforms {
     this.uRutDarken.value = t.rutDarken;
     this.uSparkle.value = t.sparkle;
     this.uSparkleRange.value = t.sparkleRange;
+    this.uRutDepth.value = t.rutDepth;
+    this.uLumpHeight.value = t.lumpHeight;
+    this.uBumpRange.value = t.bumpRange;
+    this.uRelief.value = t.relief;
   }
 }
 

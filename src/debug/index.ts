@@ -92,6 +92,15 @@ export function installDebug(opts: DebugOptions): DebugHooks {
   sn.add(tuning.snow, 'rutDarken', 0, 0.4, 0.01).onChange(onSnow);
   sn.add(tuning.snow, 'sparkle', 0, 2, 0.05).onChange(onSnow);
   sn.add(tuning.snow, 'sparkleRange', 0, 60, 1).onChange(onSnow);
+  sn.add(tuning.snow, 'rutDepth', 0, 0.2, 0.005).onChange(onSnow);
+  sn.add(tuning.snow, 'lumpHeight', 0, 0.08, 0.002).onChange(onSnow);
+  sn.add(tuning.snow, 'bumpRange', 0, 100, 1).onChange(onSnow);
+  sn.add(tuning.snow, 'relief', 0, 5, 0.1).onChange(onSnow);
+  sn.add(tuning.snow, 'bankHeight', 0, 1.5, 0.02).onChange(onSnow);
+  sn.add(tuning.snow, 'bankCrest', 0.05, 2, 0.05).onChange(onSnow);
+  sn.add(tuning.snow, 'bankWidth', 0.1, 5, 0.1).onChange(onSnow);
+  sn.add(tuning.snow, 'fieldHeight', 0, 1, 0.02).onChange(onSnow);
+  sn.add(tuning.snow, 'bankJitter', 0, 1, 0.05).onChange(onSnow);
   sn.add(tuning.snow, 'trailOpacity', 0, 1, 0.05);
   sn.add(tuning.snow, 'carveMinRatio', 0, 1, 0.05);
   sn.add(tuning.snow, 'carveMaxRate', 0, 600, 10);

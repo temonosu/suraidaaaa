@@ -126,6 +126,15 @@ export interface SnowTuning {
   rutDarken: number;
   sparkle: number;
   sparkleRange: number;
+  rutDepth: number;
+  lumpHeight: number;
+  bumpRange: number;
+  relief: number;
+  bankHeight: number;
+  bankCrest: number;
+  bankWidth: number;
+  fieldHeight: number;
+  bankJitter: number;
   trailSpacing: number;
   trailLength: number;
   trailWidth: number;
@@ -351,6 +360,15 @@ export const tuning: Tuning = {
     rutDarken: 0.09,
     sparkle: 0.6,
     sparkleRange: 22,
+    rutDepth: 0.06,
+    lumpHeight: 0.03,
+    bumpRange: 30,
+    relief: 1.5,
+    bankHeight: 0.4,
+    bankCrest: 0.35,
+    bankWidth: 1.5,
+    fieldHeight: 0.12,
+    bankJitter: 0.35,
     trailSpacing: 0.4,
     trailLength: 24,
     trailWidth: 0.12,
