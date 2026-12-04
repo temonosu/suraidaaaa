@@ -8,6 +8,8 @@ export interface CameraTarget {
   readonly z: number;
   readonly vx: number;
   readonly speed: number;
+  /** 路面の横の傾きに合わせてカメラを傾ける角度（rad。011 REQ-COURSE-10）。省略時は 0 */
+  readonly bank?: number;
 }
 
 /** 追従カメラの状態（003 design）。three に依存しない */

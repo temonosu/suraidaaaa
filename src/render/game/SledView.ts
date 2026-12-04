@@ -19,6 +19,8 @@ export interface SledPose {
   readonly vx: number;
   /** トリックの回転角（rad） */
   readonly spin: number;
+  /** 路面の横の傾き（m/m。カーブのバンク。011 REQ-COURSE-10）。省略時は 0 */
+  readonly tilt?: number;
 }
 
 /** ソリ・乗り手・ジェット・炎・足元の影（REQ-SLED-19, REQ-FEEL-06, 07） */
@@ -55,11 +57,12 @@ export class SledView {
     const { roll, yaw } = sledTilt(p.vx, this.tuning.sledView);
     const pitch = sledPitch(p.grade);
     this.body.position.set(p.world.x, p.world.y, p.world.z);
-    this.body.rotation.set(pitch, yaw + p.spin - p.heading, roll, 'YXZ');
+    const bank = Math.atan(p.tilt ?? 0);
+    this.body.rotation.set(pitch, yaw + p.spin - p.heading, roll + bank, 'YXZ');
     // 影は地面に残し、高く跳ぶほど薄く小さくする
     const k = 1 / (1 + p.y * 0.35);
     this.shadow.position.set(p.ground.x, p.ground.y + 0.02, p.ground.z);
-    this.shadow.rotation.set(pitch, -p.heading, 0, 'YXZ');
+    this.shadow.rotation.set(pitch, -p.heading, bank, 'YXZ');
     this.shadow.scale.set(k, 1, 1.4 * k);
     (this.shadow.material as MeshBasicMaterial).opacity = 0.25 * k;
   }

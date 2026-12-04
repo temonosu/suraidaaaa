@@ -76,6 +76,8 @@ export function buildBankedGround(
   t: SnowTuning,
   /** 横道の所で土手と道の外の雪を下げる割合（004 REQ-STAGE-09）。省略時は下げない */
   cut?: (s: number, side: -1 | 1) => number,
+  /** カーブのバンクの横の傾き（m/m。011 REQ-COURSE-10）。省略時は傾けない */
+  roll?: (s: number) => number,
 ): BufferGeometry {
   const offsets = bankOffsets(t, roadHalfWidth, groundHalfWidth);
   // 左の外側から道の端へ、右の道の端から外側へ
@@ -98,7 +100,7 @@ export function buildBankedGround(
     for (let k = 0; k < n; k++) {
       const c = cols[k];
       if (!c) continue;
-      const edge = roadEdgeRelief(s, c.side, c.d, roadHalfWidth, t);
+      const edge = roadEdgeRelief(s, c.side, c.d, roadHalfWidth, t, roll);
       const snow = bankHeight(c.d, c.side < 0 ? jl : jr, t) + fieldRelief(s, c.lateral, c.d, t);
       const h = snow * (c.side < 0 ? keepL : keepR) + edge;
       path.toWorld(s, c.lateral, h, p);
@@ -133,15 +135,34 @@ export function buildBankedGround(
   return g;
 }
 
-/** 道の端の道路の起伏を、道の端から bankWidth かけて 0 にしたもの（地面と横道の路面で共通） */
-function roadEdgeRelief(
+/**
+ * 道の端の道路の起伏（バンクを含む）を、道の端から bankWidth かけて 0 にしたもの
+ * （地面、横道の路面、道の端の背景で共通）
+ */
+export function roadEdgeRelief(
   s: number,
   side: -1 | 1,
   d: number,
   roadHalfWidth: number,
   t: SnowTuning,
+  roll?: (s: number) => number,
 ): number {
-  return roadRelief(s, side * roadHalfWidth, t) * (1 - smooth01(d / t.bankWidth));
+  const x = side * roadHalfWidth;
+  const edge = roadRelief(s, x, t) + (roll ? roll(s) * x : 0);
+  return edge * (1 - smooth01(d / t.bankWidth));
+}
+
+/** 横位置 lateral の、道の外の地面の起伏（雪の土手を除く。道幅の中は 0）。道の端の背景を地面に合わせるのに使う */
+export function edgeGroundShift(
+  s: number,
+  lateral: number,
+  roadHalfWidth: number,
+  t: SnowTuning,
+  roll?: (s: number) => number,
+): number {
+  const d = Math.abs(lateral) - roadHalfWidth;
+  if (d < 0 || d >= t.bankWidth) return 0;
+  return roadEdgeRelief(s, lateral < 0 ? -1 : 1, d, roadHalfWidth, t, roll);
 }
 
 /** 横道の路面の、地面からの高さ（m） */
@@ -161,6 +182,7 @@ export function buildSideStreets(
   length: number,
   town: TownTuning,
   t?: SnowTuning,
+  roll?: (s: number) => number,
 ): BufferGeometry {
   const pos: number[] = [];
   const uv: number[] = [];
@@ -179,7 +201,7 @@ export function buildSideStreets(
         const d = Math.min(i * STREET_STEP, length);
         const lateral = side * (roadHalfWidth + d);
         for (const s of [r.from, r.to]) {
-          const y = (t ? roadEdgeRelief(s, side, d, roadHalfWidth, t) : 0) + STREET_LIFT;
+          const y = (t ? roadEdgeRelief(s, side, d, roadHalfWidth, t, roll) : 0) + STREET_LIFT;
           path.toWorld(s, lateral, y, p);
           pos.push(p.x, p.y, p.z);
           uv.push(d / length, s);
@@ -218,8 +240,11 @@ export function materialOf(factory: ModelFactory, id: string): Material {
   return found;
 }
 
-function roadReliefOf(t: SnowTuning): (s: number, lateral: number) => number {
-  return (s, lateral) => roadRelief(s, lateral, t);
+function roadReliefOf(
+  t: SnowTuning,
+  roll?: (s: number) => number,
+): (s: number, lateral: number) => number {
+  return (s, lateral) => roadRelief(s, lateral, t) + (roll ? roll(s) * lateral : 0);
 }
 
 /** 道路と地面（それぞれメッシュ1つ。NFR-COURSE-01） */
@@ -238,6 +263,8 @@ export class CourseGround {
       bank?: SnowTuning;
       /** 交差点と横道（004 REQ-STAGE-09）。省略時は横道を作らない */
       town?: TownTuning & { readonly streetLength: number };
+      /** カーブのバンクの横の傾き（011 REQ-COURSE-10）。bank（雪の土手）があるときだけ使う */
+      roll?: (s: number) => number;
     },
     /** 雪の路面などに差し替えるマテリアル（012）。省略時は仮アセットのマテリアル */
     materials?: { readonly road: Material; readonly ground: Material },
@@ -251,7 +278,7 @@ export class CourseGround {
         opts.step,
         opts.roadHalfWidth,
         0,
-        opts.bank ? roadReliefOf(opts.bank) : undefined,
+        opts.bank ? roadReliefOf(opts.bank, opts.roll) : undefined,
       ),
       materials?.road ?? materialOf(factory, 'env.road'),
     );
@@ -266,6 +293,7 @@ export class CourseGround {
             opts.groundHalfWidth,
             opts.bank,
             town ? (s, side) => streetCut(s, side, town) : undefined,
+            opts.roll,
           )
         : buildStripGeometry(path, path.from, path.to, opts.step, opts.groundHalfWidth, -0.02),
       materials?.ground ?? materialOf(factory, 'env.snow-ground'),
@@ -281,6 +309,7 @@ export class CourseGround {
           town.streetLength,
           town,
           opts.bank,
+          opts.roll,
         ),
         materials?.road ?? materialOf(factory, 'env.road'),
       );

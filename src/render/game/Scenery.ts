@@ -90,6 +90,8 @@ export class Scenery {
   private readonly sideLayouts = new Map<string, Placement[]>();
   private readonly moduleLength: (id: AssetId) => number;
   private path: CoursePath;
+  /** 横位置 x の道の外の地面の起伏（m。道の端の背景を地面に合わせる。011 REQ-COURSE-10） */
+  private shift: (s: number, x: number) => number = () => 0;
   private readonly p = { x: 0, y: 0, z: 0 };
   private readonly m = new Matrix4();
   private readonly q = new Quaternion();
@@ -146,8 +148,9 @@ export class Scenery {
   }
 
   /** コースを切り替える（全部を並べ直す） */
-  setPath(path: CoursePath): void {
+  setPath(path: CoursePath, shift: (s: number, x: number) => number = () => 0): void {
     this.path = path;
+    this.shift = shift;
     this.slotTile.fill(Number.NaN);
   }
 
@@ -208,7 +211,7 @@ export class Scenery {
   ): void {
     // タイル内の z（奥へ負）を、道に沿った距離に直してコースに乗せる（REQ-COURSE-05）
     const s = tileStart - p.z;
-    const world = this.path.toWorld(s, p.x, p.y ?? 0, this.p);
+    const world = this.path.toWorld(s, p.x, (p.y ?? 0) + this.shift(s, p.x), this.p);
     const rotY = (p.rotationY ?? 0) - headingAt(this.path.course, s);
     if (tinted && p.tint !== undefined) model.setTint(index, p.tint);
     if (p.length === undefined) {

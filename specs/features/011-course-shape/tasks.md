@@ -15,7 +15,7 @@ updated: 2026-12-04
 - [x] T-COURSE-04 stage1.json に course を入れ、試走で基準タイムとランクのしきい値を合わせ直す (REQ-COURSE-08)
 - [x] T-COURSE-05 坂の頂上で浮く：`curvatureAt`、`GameSim` の `checkHop`・`stepAir`、イベント `hop`、`course.hopMinAccel`・`maxGrade` (REQ-COURSE-09)
 - [x] T-COURSE-06 stage1.json を 7100m にし、大きな坂とうねりを入れ、試走で基準タイムとランクのしきい値を合わせ直す (REQ-COURSE-08)
-- [ ] T-COURSE-07 カーブのバンク (REQ-COURSE-10)
+- [x] T-COURSE-07 カーブのバンク：`turnRateAt`・`bankAt`、道路の起伏の横の傾きに足す、ソリ・カメラ・道の端の背景 (REQ-COURSE-10)
 - [ ] T-COURSE-08 陸橋と立体交差 (REQ-COURSE-11)
 - [ ] T-COURSE-09 道の分岐と合流 (REQ-COURSE-12)
 
@@ -23,6 +23,7 @@ updated: 2026-12-04
 - [x] T-COURSE-10 course と GameSim の坂の単体テスト (REQ-COURSE-01〜04, REQ-COURSE-08, NFR-COURSE-01)
 - [x] T-COURSE-11 描画の配置計算（toWorld、背景の分割、カメラ、ソリの傾き）の単体テスト (REQ-COURSE-05〜07)
 - [x] T-COURSE-12 坂の頂上で浮くことと、新しい stage1 の単体テスト (REQ-COURSE-08, REQ-COURSE-09)
+- [x] T-COURSE-13 バンクの単体テスト (REQ-COURSE-10)
 
 ## 手動検証（実機）
 | 項目 | 対応 | 端末 | 結果 | 日付 |
@@ -31,6 +32,7 @@ updated: 2026-12-04
 | 下り坂の加速が気持ちいい／上り坂で失速しすぎない | REQ-COURSE-03 | iPhone / Android | | |
 | 坂でソリの傾きが自然 | REQ-COURSE-07 | iPhone / Android | | |
 | 坂の頂上でふわっと浮くのが気持ちいい | REQ-COURSE-09 | iPhone / Android | | |
+| カーブで道が傾き、傾いた道を走る感じがする（酔わない） | REQ-COURSE-10 | iPhone / Android | | |
 | 2分半のステージが長すぎず、飽きない | REQ-COURSE-08 | iPhone / Android | | |
 | FPS とドローコールが保たれる | NFR-COURSE-01 | ミドルレンジのスマホ | | |
 
@@ -54,3 +56,9 @@ updated: 2026-12-04
 - テスト: tests/unit/sim/game/hop.test.ts、course.test.ts、stage.test.ts
 - 手動検証が必要: 頂上で浮く感じ、2分半のステージの長さと難易度の流れ、基準タイムとランクのしきい値
 - 次にやること: T-COURSE-07〜09（バンク、陸橋と立体交差、分岐と合流）。design は 011 design に追記してから実装する
+
+### 2026-12-04 claude@claude/gallant-davinci-larg6o（カーブのバンク）
+- オーナーの選択「道の横の傾き（バンク）」による（ADR 0007）
+- 完了: T-COURSE-07、T-COURSE-13（REQ-COURSE-10）
+- テスト: tests/unit/render/game/bank.test.ts
+- 手動検証が必要: カーブでの傾きの大きさ（`course.bankGain`、`maxBank`）とカメラの傾き（`cameraBankRatio`）。酔わないか

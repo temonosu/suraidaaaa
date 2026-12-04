@@ -12,7 +12,7 @@ import {
 import type { Tuning } from '../../config/tuning.ts';
 import type { GameEvent } from '../../sim/game/events.ts';
 import type { GameSim } from '../../sim/game/GameSim.ts';
-import { CoursePath } from '../../sim/stage/course.ts';
+import { bankAt, CoursePath } from '../../sim/stage/course.ts';
 import type { StageDef } from '../../sim/stage/stageDef.ts';
 import type { CameraTarget } from '../camera/cameraRig.ts';
 import { FollowCamera } from '../camera/FollowCamera.ts';
@@ -33,6 +33,7 @@ import { CarveSpray } from '../fx/CarveSpray.ts';
 import { warmUpScene } from '../scene/warmUp.ts';
 import { applyLook, sunDirection } from '../scene/look.ts';
 import { RoadReliefSampler } from '../snow/relief.ts';
+import { edgeGroundShift } from './CourseGround.ts';
 import { carveRate } from '../fx/intensity.ts';
 import { NearSnow } from '../snow/NearSnow.ts';
 import { SnowUniforms } from '../snow/snowCover.ts';
@@ -143,9 +144,17 @@ export class GameView {
     const path = createCoursePath(stage, this.tuning.course.pathStep);
     this.path = path;
     this.buildGround(path);
-    this.scenery.setPath(path);
+    // 道の端の背景（電柱など）は、バンクで上下する道の外の地面に合わせる（011 REQ-COURSE-10）
+    const roll = this.rollOf(path);
+    const half = this.tuning.sled.roadHalfWidth;
+    this.scenery.setPath(path, (s, x) => edgeGroundShift(s, x, half, this.tuning.snow, roll));
     this.follow.setPath(path);
     return path;
+  }
+
+  /** カーブのバンクの横の傾き（m/m。011 REQ-COURSE-10） */
+  private rollOf(path: CoursePath): (s: number) => number {
+    return (s) => bankAt(path.course, s, this.tuning.course);
   }
 
   /** コースに沿った道路と、土手のある雪の地面を作る（011、012 REQ-SNOW-05） */
@@ -165,13 +174,21 @@ export class GameView {
       this.tuning.scenery.streetRate,
       this.tuning.scenery.streetWidth,
       this.tuning.scenery.streetLength,
+      this.tuning.course.bankGain,
+      this.tuning.course.maxBank,
     ].join();
   }
 
   private buildGround(path: CoursePath): void {
     this.bankKey = this.currentBankKey();
     // 道路の雪の起伏（REQ-SNOW-09）。遠くの道路の行と同じ所の値を直線でつなぐ
-    this.relief = new RoadReliefSampler(this.tuning.snow, path.from, this.tuning.course.roadStep);
+    const roll = this.rollOf(path);
+    this.relief = new RoadReliefSampler(
+      this.tuning.snow,
+      path.from,
+      this.tuning.course.roadStep,
+      roll,
+    );
     if (this.ground) {
       this.scene.remove(...this.ground.objects);
       this.ground.dispose();
@@ -186,6 +203,8 @@ export class GameView {
         bank: this.tuning.snow,
         // 交差点と横道（004 REQ-STAGE-09）
         town: this.tuning.scenery,
+        // カーブのバンク（011 REQ-COURSE-10）
+        roll,
       },
       this.surfaces,
     );
@@ -316,6 +335,16 @@ export class GameView {
       z: -lerp(prevSled.distance, sled.distance, alpha),
       vx: sled.vx,
       speed: sled.speed,
+      // カメラもバンクに合わせて少し傾ける（011 REQ-COURSE-10）
+      bank: this.path
+        ? Math.atan(
+            bankAt(
+              this.path.course,
+              lerp(prevSled.distance, sled.distance, alpha),
+              this.tuning.course,
+            ),
+          ) * this.tuning.course.cameraBankRatio
+        : 0,
     };
   }
 
@@ -348,6 +377,7 @@ export class GameView {
       y: tgt.y,
       vx: tgt.vx,
       spin,
+      tilt: this.relief ? this.relief.tilt(distance) : 0,
     });
     this.sled.flame.update(flameScale(speed, boosting, this.clock), boosting);
     const rear = path.toWorld(

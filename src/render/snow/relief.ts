@@ -94,11 +94,14 @@ export class RoadReliefSampler {
   private readonly t: ReliefTuning;
   private readonly from: number;
   private readonly step: number;
+  private readonly bank: (s: number) => number;
 
-  constructor(t: ReliefTuning, from: number, step: number) {
+  /** bank はカーブのバンクの横の傾き（m/m。011 REQ-COURSE-10）。横の傾きに足す */
+  constructor(t: ReliefTuning, from: number, step: number, bank: (s: number) => number = () => 0) {
     this.t = t;
     this.from = from;
     this.step = step;
+    this.bank = bank;
   }
 
   private lerp(s: number, f: (s: number, t: ReliefTuning) => number): number {
@@ -117,7 +120,7 @@ export class RoadReliefSampler {
 
   /** 横の傾き（m/m） */
   tilt(s: number): number {
-    return this.lerp(s, roadReliefTilt);
+    return this.lerp(s, (q, t) => roadReliefTilt(q, t) + this.bank(q));
   }
 
   /** 横位置 x の起伏（m） */

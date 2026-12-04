@@ -126,6 +126,29 @@ export function gradeAt(c: CourseDef, s: number): number {
   return g;
 }
 
+/** 道の向きの変わる速さ（rad/m）。正なら右へ曲がっている */
+export function turnRateAt(c: CourseDef, s: number): number {
+  let r = 0;
+  for (const k of c.curves) {
+    if (s <= k.from || s >= k.to) continue;
+    r += (k.turn * DEG * smoothSlope(progress(s, k.from, k.to))) / (k.to - k.from);
+  }
+  return r;
+}
+
+/**
+ * カーブのバンク（REQ-COURSE-10）：道路の横の傾き（m/m。横位置 x で高さ += 傾き × x）。
+ * 曲がる速さに比例して内側を下げる。見た目だけで、sim は使わない
+ */
+export function bankAt(
+  c: CourseDef,
+  s: number,
+  t: Pick<CourseTuning, 'bankGain' | 'maxBank'>,
+): number {
+  const angle = clamp(t.bankGain * turnRateAt(c, s), -t.maxBank, t.maxBank);
+  return -Math.tan(angle);
+}
+
 /** 地面の高さの曲がり具合（高さの2階微分、1/m）。負なら坂の頂上のように上に凸（REQ-COURSE-09） */
 export function curvatureAt(c: CourseDef, s: number): number {
   let k = 0;

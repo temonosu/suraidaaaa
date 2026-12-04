@@ -31,6 +31,7 @@ sim（道に沿った座標）          render（ワールド座標）
 | REQ-COURSE-07 | `SledView`（`pitch = atan(勾配)`） |
 | REQ-COURSE-08 | `stage1.json` の `course` |
 | REQ-COURSE-09 | `course.ts` の `curvatureAt`、`GameSim` の `checkHop`・`stepAir` |
+| REQ-COURSE-10 | `course.ts` の `turnRateAt`・`bankAt`、`RoadReliefSampler`（横の傾きに足す）、`CourseGround`（`roll`）、`SledView`（`tilt`）、`FollowCamera`（`bank`）、`Scenery`（道の端の地面に合わせる） |
 | NFR-COURSE-01 | `CoursePath` の事前計算と線形補間、道路・地面のメッシュ各1つ |
 
 ## データ構造
@@ -78,6 +79,18 @@ f = clamp(1 − gradeAt(s) × slopeCruiseGain, minCruiseFactor, maxCruiseFactor)
 - 浮いている間は空中として扱う（低い障害物を越えられる、ジャンプ台とブースト板には触れない）。
 - 例：長さ 60m・高さ 5m の上りと下りの組（頂上の曲がり具合 約 −0.0083）では、時速約 200km（55m/s）より速いと浮く。
 
+## カーブのバンク（REQ-COURSE-10。2026-12-04 追加）
+- 曲がる速さ `turnRateAt(s)` = 向きの傾き（rad/m） = `Σ turn_i[rad] × 6u_i(1 − u_i) / (to_i − from_i)`。カーブの入口と出口で 0。
+- バンクの角度 `clamp(course.bankGain × turnRateAt(s), ±course.maxBank)`。横の傾き `bankAt(s) = −tan(角度)`（m/m。横位置 x の高さに `bankAt(s) × x` を足す）。右カーブでは右（内側）が下がる。
+- sim は使わない（ソリの動き、衝突、配置は変えない。REQ-COURSE-04）。描画で、道路の雪の起伏（012 REQ-SNOW-09）の横の傾きに足す：
+  - 道路のメッシュ：`roadRelief(s, x) + bankAt(s) × x`
+  - 近くの路面・ソリ・配置物・雪しぶき：`RoadReliefSampler` に `bankAt` を渡し、`tilt(s)` に足す（行の間は直線でつなぐ。道路のメッシュと同じ）
+  - 道の外の地面・横道の路面：道の端の値（バンクを含む）を、道の端から `bankWidth` かけて 0 に戻す（`roadEdgeRelief`）。家並みは動かさない
+  - 道の端の背景（電柱、塀、自販機、カーブミラー）：その横位置の地面の起伏（`edgeGroundShift`）だけ上下させる
+  - ソリ：路面の横の傾きの角度だけ横に傾ける（影も）
+  - カメラ：バンクの角度 × `course.cameraBankRatio` だけ傾ける（道路が少し水平に近く見え、傾いた道を走る感じを出す）
+- 例：35 度・200m のカーブの真ん中で、曲がる速さ 約 0.0046 rad/m、バンク 約 7.9 度（道幅 7m で端の高さの差 約 1m）。
+
 ## CoursePath（sim/stage/course.ts。three に依存しない）
 - `new CoursePath(course, from, to, step)`：`[from, to]` を `step`（1m）ごとに、中心線の位置（x, z）、向き、高さを事前に計算する。位置は向きを中点で積分する：`x += sin θ·ds`、`z −= cos θ·ds`。
 - `sample(s)`：前後の点を線形補間する。範囲外は端の向きでまっすぐ伸ばす。
@@ -119,6 +132,9 @@ f = clamp(1 − gradeAt(s) × slopeCruiseGain, minCruiseFactor, maxCruiseFactor)
 | `course.groundHalfWidth` | 80 | m | 地面の帯の片側の幅 |
 | `course.scenerySplit` | 10 | m | 長さ可変の背景を分ける長さの上限 |
 | `course.hopMinAccel` | 3 | m/s² | 坂の頂上で浮くのに要る、遠心力が重力を超える分（REQ-COURSE-09） |
+| `course.bankGain` | 30 | m（rad ÷ rad/m） | バンクの角度 = bankGain × 曲がる速さ（REQ-COURSE-10） |
+| `course.maxBank` | 0.17 | rad | バンクの角度の上限（約 10 度） |
+| `course.cameraBankRatio` | 0.6 | 倍 | カメラをバンクに合わせて傾ける割合 |
 
 ## 最初のステージ（stage1.json の course）
 - カーブ：左右交互に 8 か所（20〜35 度、長さ 150〜200m）。

@@ -70,7 +70,7 @@ export class FollowCamera {
     const [lx, ly, lz] = pose.lookAt;
     const look = this.path.toWorld(-lz, lx, ly, this.p);
     cam.lookAt(look.x, look.y, look.z);
-    cam.rotateZ(pose.roll);
+    cam.rotateZ(pose.roll + (target.bank ?? 0));
     if (Math.abs(cam.fov - pose.fov) > 0.01) {
       cam.fov = pose.fov;
       cam.updateProjectionMatrix();
