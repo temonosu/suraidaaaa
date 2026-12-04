@@ -1,0 +1,9 @@
+{
+  // sim と config は DOM に依存してはいけない（ADR 0003）。DOM の型を外して検査する。
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2023"],
+    "types": []
+  },
+  "include": ["src/sim", "src/config"]
+}

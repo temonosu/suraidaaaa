@@ -1,0 +1,4 @@
+# ビルドされた JS / CSS はファイル名にハッシュが付くので、長期間キャッシュする（001 design「デプロイ」）
+# 注意：public/assets/models/*.glb はハッシュが付かない。本番アセットを入れる段階（009）で見直す
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

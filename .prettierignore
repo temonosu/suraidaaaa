@@ -1,0 +1,9 @@
+# 仕様書の表が整形で崩れないよう、Markdown は対象外にする
+*.md
+dist/
+node_modules/
+.wrangler/
+test-results/
+playwright-report/
+coverage/
+package-lock.json

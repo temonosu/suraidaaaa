@@ -1,0 +1,86 @@
+import GUI from 'lil-gui';
+import type { WebGLRenderer } from 'three';
+import type { Tuning } from '../config/tuning.ts';
+
+export interface DebugHooks {
+  /** 毎フレーム、描画のあとに呼ぶ */
+  frame(): void;
+}
+
+export interface DebugOptions {
+  readonly renderer: WebGLRenderer;
+  readonly tuning: Tuning;
+  /** 描画関連の調整値（ピクセル比など）が変わったとき */
+  readonly onRenderTuningChange: () => void;
+  /** シーン関連の調整値（フォグ、カメラ）が変わったとき */
+  readonly onSceneTuningChange: () => void;
+}
+
+/**
+ * 開発ビルドだけで使うデバッグ表示（REQ-SETUP-18）。
+ * main.ts から import.meta.env.DEV の分岐の中で動的 import するので、本番のバンドルには入らない。
+ */
+export function installDebug(opts: DebugOptions): DebugHooks {
+  const { renderer, tuning } = opts;
+
+  // FPS とドローコール数
+  const stats = document.createElement('div');
+  stats.style.cssText = [
+    'position:fixed',
+    'left:calc(env(safe-area-inset-left) + 4px)',
+    'top:calc(env(safe-area-inset-top) + 4px)',
+    'z-index:50',
+    'padding:2px 6px',
+    'font:12px/1.4 ui-monospace,monospace',
+    'color:#0f0',
+    'background:rgba(0,0,0,.55)',
+    'pointer-events:none',
+    'white-space:pre',
+  ].join(';');
+  document.body.append(stats);
+
+  let frames = 0;
+  let windowStart = performance.now();
+
+  // 調整用パネル
+  const gui = new GUI({ title: 'tuning' });
+  gui.close();
+  const r = gui.addFolder('render');
+  r.add(tuning.render, 'maxPixelRatio', 0.5, 3, 0.25).onChange(opts.onRenderTuningChange);
+  r.add(tuning.render, 'fov', 30, 100, 1).onChange(opts.onSceneTuningChange);
+  const d = gui.addFolder('demo');
+  d.add(tuning.demo, 'scrollSpeed', 0, 80, 1);
+  d.add(tuning.demo, 'fogNear', 0, 150, 1).onChange(opts.onSceneTuningChange);
+  d.add(tuning.demo, 'fogFar', 10, 300, 1).onChange(opts.onSceneTuningChange);
+  const cam = d.addFolder('camera');
+  const axes = [
+    ['0', 'x'],
+    ['1', 'y'],
+    ['2', 'z'],
+  ] as const;
+  for (const [key, axis] of axes) {
+    cam
+      .add(tuning.demo.cameraOffset, key, -20, 20, 0.1)
+      .name(`offset.${axis}`)
+      .onChange(opts.onSceneTuningChange);
+    cam
+      .add(tuning.demo.lookAt, key, -50, 50, 0.5)
+      .name(`lookAt.${axis}`)
+      .onChange(opts.onSceneTuningChange);
+  }
+
+  return {
+    frame() {
+      frames++;
+      const now = performance.now();
+      const elapsed = now - windowStart;
+      if (elapsed >= 500) {
+        const fps = (frames * 1000) / elapsed;
+        const info = renderer.info.render;
+        stats.textContent = `FPS ${fps.toFixed(0)}\ncalls ${info.calls}  tris ${info.triangles}`;
+        frames = 0;
+        windowStart = now;
+      }
+    },
+  };
+}
