@@ -1,6 +1,7 @@
 ---
 id: 002-sled-control
 status: draft
+owner:               # 執筆中の担当（例：claude@claude/002-design）。空なら誰も作業していない
 updated: 2026-12-04
 ---
 

@@ -58,4 +58,4 @@ updated: 2026-12-04
 3. `npm run test`
 4. `npm run build`
 
-正確なコマンドは001で確定し、[CLAUDE.md](../../CLAUDE.md) に書く。
+正確なコマンドは001で確定し、[AGENTS.md](../../AGENTS.md) に書く。

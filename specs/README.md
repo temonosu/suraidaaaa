@@ -1,6 +1,7 @@
 # specs — 仕様書
 
 このプロジェクトは **仕様駆動開発（Spec-Driven Development）** で進める。
+複数のエージェントが並行して作業するときのルール（担当の宣言、ブランチ、引き継ぎ）は [AGENTS.md](../AGENTS.md) にある。
 コードより先に仕様を書き、仕様に合意してから実装する。仕様が「正」であり、コードは仕様の実装にすぎない。
 
 ---
@@ -58,9 +59,12 @@ requirements.md ──合意──▶ design.md ──合意──▶ tasks.md �
 ---
 id: 002-sled-control
 status: draft        # draft | approved | implemented | deprecated
+owner:               # 執筆中の担当。空なら誰も作業していない（AGENTS.md「着手の宣言」）
 updated: 2026-12-04
 ---
 ```
+
+**`approved` にできるのは人間（プロジェクトオーナー）だけ。** エージェントは `draft` まで書いてレビューを依頼する。
 
 | status | 意味 |
 |---|---|

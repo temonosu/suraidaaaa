@@ -8,7 +8,9 @@ updated: 2026-12-04
 ## リポジトリ構成
 ```
 /
-├─ CLAUDE.md                # AIエージェント向けの開発ルール
+├─ AGENTS.md                # 全エージェント共通の開発ルール（正本）
+├─ CLAUDE.md / GEMINI.md    # AGENTS.md を読み込むだけ
+├─ .github/copilot-instructions.md  # AGENTS.md への案内
 ├─ specs/                   # 仕様（→ specs/README.md）
 ├─ index.html
 ├─ src/
