@@ -17,7 +17,7 @@ updated: 2026-12-04
 - [x] T-SNOW-07 Lambert の雪の地面と青みの陰（`snowSurface.ts`）、tuning の追加分 (REQ-SNOW-02)
 - [x] T-SNOW-08 `sampleTrail`、`NearSnow`（近くの路面とソリの溝）、遠くの道路の discard、`SledTrail` の削除 (REQ-SNOW-03, REQ-SNOW-06, NFR-SNOW-01)
 - [x] T-SNOW-09 `SnowField`（動的なハイトマップ）と、NearSnow での書き込み・テクスチャ・シェーダーへの接続。`TrailPoints`、`sampleTrail` の削除 (REQ-SNOW-03, REQ-SNOW-06)
-- [ ] T-SNOW-14 車のわだち（`snow.rut*`、シェーダーの rut）を外す (REQ-SNOW-02) — 🔒 claude@claude/gallant-davinci-larg6o
+- [x] T-SNOW-14 車のわだち（`snow.rut*`、シェーダーの rut）を外す (REQ-SNOW-02)
 
 ## テスト
 - [x] T-SNOW-10 snowAmount、hasSnowCover、decorate、TrailPoints、carveRate の単体テスト (REQ-SNOW-01, REQ-SNOW-03, REQ-SNOW-04)
@@ -37,7 +37,7 @@ updated: 2026-12-04
 | 雪の表現を入れても FPS が保たれる | NFR-SNOW-01 | ミドルレンジのスマホ | | |
 
 ## 完了条件
-- [ ] すべてのタスクが完了している
+- [x] すべてのタスクが完了している
 - [x] 品質ゲートが通る
 - [ ] すべての受け入れ基準を検証済み
 - [ ] status を implemented にし、specs/README.md の一覧を更新した
@@ -72,3 +72,9 @@ updated: 2026-12-04
 - 確認: スクリーンショットで、ソリの後ろの2本の溝、押し固めた底、明るく盛り上がった縁を確認。シェーダーのエラーなし
 - 気づいたこと: ソフトウェア描画（約 5FPS）では1フレームに 5m 以上進むため、跡をつなぐ上限を 10m にした
 - 手動検証が必要: 実機で、跡と縁のもふもふ感、着地の凹み、横に滑ったときの削れ方、ソリの影の端が縁に少し隠れないか、FPS（毎フレームのハイトマップの書き込みと送信）
+
+### 2026-12-04 claude@claude/gallant-davinci-larg6o（わだちを外す）
+- オーナーの指示「道の真ん中に最初から跡なくていいや」による（REQ-SNOW-02 を変更）
+- 完了: T-SNOW-14。車のわだち（シェーダー、`snow.rutOffset`、`rutWidth`、`rutDarken`、`rutDepth`）を削除。道に残る跡はソリの跡だけ
+- 確認: スクリーンショットで、前方の道路に跡がなく、ソリの後ろだけに溝が残ることを確認。三角形は約 195k（近くの路面の頂点を細かくした分を含む）
+- 手動検証が必要: 実機での FPS

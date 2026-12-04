@@ -87,12 +87,8 @@ export function installDebug(opts: DebugOptions): DebugHooks {
   sn.addColor(tuning.snow, 'roadColor').onChange(onSnow);
   sn.addColor(tuning.snow, 'fieldColor').onChange(onSnow);
   sn.add(tuning.snow, 'roadMottle', 0, 0.3, 0.01).onChange(onSnow);
-  sn.add(tuning.snow, 'rutOffset', 0, 3, 0.05).onChange(onSnow);
-  sn.add(tuning.snow, 'rutWidth', 0, 2, 0.05).onChange(onSnow);
-  sn.add(tuning.snow, 'rutDarken', 0, 0.4, 0.01).onChange(onSnow);
   sn.add(tuning.snow, 'sparkle', 0, 2, 0.05).onChange(onSnow);
   sn.add(tuning.snow, 'sparkleRange', 0, 60, 1).onChange(onSnow);
-  sn.add(tuning.snow, 'rutDepth', 0, 0.2, 0.005).onChange(onSnow);
   sn.add(tuning.snow, 'lumpHeight', 0, 0.08, 0.002).onChange(onSnow);
   sn.add(tuning.snow, 'bumpRange', 0, 100, 1).onChange(onSnow);
   sn.addColor(tuning.snow, 'shadeColor').onChange(onSnow);

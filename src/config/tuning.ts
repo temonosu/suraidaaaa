@@ -121,12 +121,8 @@ export interface SnowTuning {
   roadColor: number;
   fieldColor: number;
   roadMottle: number;
-  rutOffset: number;
-  rutWidth: number;
-  rutDarken: number;
   sparkle: number;
   sparkleRange: number;
-  rutDepth: number;
   lumpHeight: number;
   bumpRange: number;
   shadeColor: number;
@@ -368,12 +364,8 @@ export const tuning: Tuning = {
     roadColor: 0xdde3ec,
     fieldColor: 0xf6f8fc,
     roadMottle: 0.05,
-    rutOffset: 0.8,
-    rutWidth: 0.45,
-    rutDarken: 0.09,
     sparkle: 0.6,
     sparkleRange: 22,
-    rutDepth: 0.06,
     lumpHeight: 0.03,
     bumpRange: 30,
     shadeColor: 0x8ea7d6,

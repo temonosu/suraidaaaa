@@ -6,23 +6,8 @@ export type SnowSurfaceKind = 'road' | 'field' | 'near';
 
 /** 頂点とフラグメントの両方で使う、雪の高さ（m）。tr は道に沿った座標（横位置 m、距離 m） */
 const HEIGHT_GLSL = /* glsl */ `
-uniform float uRutOffset;
-uniform float uRutWidth;
-uniform float uRutDepth;
 uniform float uLumpHeight;
 
-// わだちを道に沿ってゆるく揺らす量（横位置 m）
-float snowRutWob(float s) {
-  return 0.18 * sin(s * 0.045) + 0.25 * (snowNoise(vec2(s * 0.06, 3.0)) - 0.5);
-}
-// わだちの中心で -1、溝の両側の盛り上がりで +0.45
-float snowRutShape(float x, float wob) {
-  float d = abs(abs(x - wob) - uRutOffset);
-  float w = max(uRutWidth, 0.01);
-  float groove = exp(-pow(d / (w * 0.3), 2.0));
-  float ridge = exp(-pow((d - w * 0.62) / (w * 0.2), 2.0));
-  return ridge * 0.45 - groove;
-}
 // -0.75..0.75
 float snowLump(vec2 tr) {
   #ifdef SNOW_ROAD
@@ -58,13 +43,9 @@ float snowFlatten(vec2 tr) {
 }
 #endif
 
-// でこぼことわだち（手続きで作る高さ）。packed は押し固めた割合（固めた所は滑らか）
-float snowProcHeight(vec2 tr, float lumpK, float rutK, float packed) {
+// でこぼこ（手続きで作る高さ）。packed は押し固めた割合（固めた所は滑らか）
+float snowProcHeight(vec2 tr, float lumpK, float packed) {
   float h = lumpK * snowLump(tr);
-  #ifdef SNOW_ROAD
-    float rutVar = 0.6 + 0.4 * snowNoise(vec2(tr.y * 0.4, tr.x * 3.0));
-    h += rutK * rutVar * snowRutShape(tr.x, snowRutWob(tr.y));
-  #endif
   #ifdef SNOW_NEAR
     h *= snowFlatten(tr) * (1.0 - packed);
   #endif
@@ -113,7 +94,7 @@ float nearK = (1.0 - smoothstep(uRoadHalf - 0.45, uRoadHalf, abs(nearTr.x)))
   * smoothstep(uNearFrom, uNearFrom + 0.6, nearTr.y)
   * (1.0 - smoothstep(uNearTo - uNearFade, uNearTo, nearTr.y));
 float nearField = snowFieldAt(nearTr);
-float nearH = snowProcHeight(nearTr, uLumpHeight, uRutDepth, snowPacked(nearField)) + nearField;
+float nearH = snowProcHeight(nearTr, uLumpHeight, snowPacked(nearField)) + nearField;
 transformed.y += nearH * nearK;
 vSnowTrack = nearTr;
 vSnowWorld = transformed; // メッシュはワールド座標のまま置く
@@ -136,12 +117,8 @@ export function applySnowSurface(
       uRoadColor: u.uRoadColor,
       uFieldColor: u.uFieldColor,
       uRoadMottle: u.uRoadMottle,
-      uRutOffset: u.uRutOffset,
-      uRutWidth: u.uRutWidth,
-      uRutDarken: u.uRutDarken,
       uSparkle: u.uSparkle,
       uSparkleRange: u.uSparkleRange,
-      uRutDepth: u.uRutDepth,
       uLumpHeight: u.uLumpHeight,
       uBumpRange: u.uBumpRange,
       uShadeTint: u.uShadeTint,
@@ -174,7 +151,6 @@ ${common}
 uniform vec3 uRoadColor;
 uniform vec3 uFieldColor;
 uniform float uRoadMottle;
-uniform float uRutDarken;
 uniform float uSparkle;
 uniform float uSparkleRange;
 uniform float uBumpRange;
@@ -204,10 +180,6 @@ if (vSnowTrack.y > uNearFrom + 0.05 && vSnowTrack.y < uNearTo - 0.05) discard;`
   float n = snowNoise(tr * vec2(0.6, 0.12)) + 0.5 * snowNoise(tr * vec2(2.3, 0.8)) - 0.75;
   #ifdef SNOW_ROAD
     vec3 c = uRoadColor * (1.0 + n * uRoadMottle * 2.0);
-    // 車のわだち：溝の深いところほど暗く、少し青く
-    float rut = max(-snowRutShape(tr.x, snowRutWob(tr.y)), 0.0);
-    rut *= 0.6 + 0.4 * snowNoise(vec2(tr.y * 0.4, tr.x * 3.0));
-    c = mix(c, c * vec3(0.9, 0.94, 1.0) - uRutDarken, rut);
   #else
     vec3 c = uFieldColor * (1.0 + n * uRoadMottle);
   #endif
@@ -221,15 +193,10 @@ if (vSnowTrack.y > uNearFrom + 0.05 && vSnowTrack.y < uNearTo - 0.05) discard;`
   // 凹凸の陰影：高さ h の傾きで法線を傾ける。遠くは消す（ちらつき防止）
   float dist = length(vSnowWorld - cameraPosition);
   float lumpK = uLumpHeight * (1.0 - smoothstep(uBumpRange * 0.5, uBumpRange, dist));
-  #ifdef SNOW_ROAD
-    float rutK = uRutDepth * (1.0 - smoothstep(uBumpRange, uBumpRange * 2.0, dist));
-  #else
-    float rutK = 0.0;
-  #endif
   #ifdef SNOW_NEAR
     bool bumpy = true;
   #else
-    bool bumpy = lumpK + rutK > 0.0;
+    bool bumpy = lumpK > 0.0;
   #endif
   if (bumpy) {
     vec2 tr = vSnowTrack;
@@ -246,9 +213,9 @@ if (vSnowTrack.y > uNearFrom + 0.05 && vSnowTrack.y < uNearTo - 0.05) discard;`
       float hxF = 0.0;
       float hsF = 0.0;
     #endif
-    float h0 = snowProcHeight(tr, lumpK, rutK, packed);
-    float hx = (snowProcHeight(tr + vec2(e, 0.0), lumpK, rutK, packed) - h0) / e + hxF;
-    float hs = (snowProcHeight(tr + vec2(0.0, e), lumpK, rutK, packed) - h0) / e + hsF;
+    float h0 = snowProcHeight(tr, lumpK, packed);
+    float hx = (snowProcHeight(tr + vec2(e, 0.0), lumpK, packed) - h0) / e + hxF;
+    float hs = (snowProcHeight(tr + vec2(0.0, e), lumpK, packed) - h0) / e + hsF;
     #ifdef SNOW_NEAR
       // 近くの路面は形を動かしているので、平らなときの向きを使う
       vec3 nx = normalize((viewMatrix * vec4(vNearRight, 0.0)).xyz);

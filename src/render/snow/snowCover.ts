@@ -35,12 +35,8 @@ export class SnowUniforms {
   readonly uRoadColor = { value: new Color() };
   readonly uFieldColor = { value: new Color() };
   readonly uRoadMottle = { value: 0 };
-  readonly uRutOffset = { value: 0 };
-  readonly uRutWidth = { value: 0 };
-  readonly uRutDarken = { value: 0 };
   readonly uSparkle = { value: 0 };
   readonly uSparkleRange = { value: 0 };
-  readonly uRutDepth = { value: 0 };
   readonly uLumpHeight = { value: 0 };
   readonly uBumpRange = { value: 0 };
   /** 陰の色（白と shadeColor を shadeStrength で混ぜたもの） */
@@ -65,12 +61,8 @@ export class SnowUniforms {
     this.uRoadColor.value.setHex(t.roadColor);
     this.uFieldColor.value.setHex(t.fieldColor);
     this.uRoadMottle.value = t.roadMottle;
-    this.uRutOffset.value = t.rutOffset;
-    this.uRutWidth.value = t.rutWidth;
-    this.uRutDarken.value = t.rutDarken;
     this.uSparkle.value = t.sparkle;
     this.uSparkleRange.value = t.sparkleRange;
-    this.uRutDepth.value = t.rutDepth;
     this.uLumpHeight.value = t.lumpHeight;
     this.uBumpRange.value = t.bumpRange;
     this.uShadeTint.value.setRGB(1, 1, 1).lerp(new Color(t.shadeColor), t.shadeStrength);
