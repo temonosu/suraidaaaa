@@ -98,6 +98,10 @@ d = length → ゴールゲート（x=0）
 - `reachFactor` = 0.5（安全側。実機で調整する）。
 - 抜け道の検査関数 `freeIntervals(row, roadHalfWidth)`：列の障害物で塞がれていない区間を返す。テストで「各列に gapHalf*2 以上の区間がある」ことを確かめる。
 
+## 011 による拡張
+- ステージ定義に任意の `course`（カーブと坂）が加わった。形と検証は [011 design](../011-course-shape/design.md) を参照。
+- 配置の生成は道に沿った座標のままで、カーブの影響を受けない。列の間に横へ動ける距離は、坂で変わる巡航速度（`cruiseSpeed × cruiseFactor`）で計算する。
+
 ## 背景（REQ-STAGE-08）
 - 001 の `buildTileLayout` を `render/game/sceneryLayout.ts` に移し、デモシーンとゲーム画面の両方から使う。
 - 道幅は `sled.roadHalfWidth` に合わせる。電柱・塀・家・自販機は、道幅の外側に置く（自販機を道路側にはみ出させるのはステージの障害物で行う）。

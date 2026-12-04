@@ -1,0 +1,127 @@
+---
+id: 011-course-shape
+status: approved
+approved_by: delegated   # 人間の委任によりエージェントが承認（要レビュー）
+owner:
+updated: 2026-12-04
+---
+
+# 011 コースの起伏とカーブ — 設計
+
+## 概要
+sim はこれまでどおり **道に沿った座標**（距離 `s` = distance、道の中心からの横位置 `x`、地面からの高さ `y`）で計算する。カーブは sim に一切入れない（REQ-COURSE-04）。
+坂は、sim が `gradeAt(s)`（勾配）だけを読み、速さを変える（REQ-COURSE-03）。
+描画は、道に沿った座標をワールド座標に変換する `CoursePath` を通して、道路・地面・背景・配置物・ソリ・カメラを置く（REQ-COURSE-05〜07）。
+
+```
+sim（道に沿った座標）          render（ワールド座標）
+ s, x, y ──────────────▶ CoursePath.toWorld(s, x, y) = 中心線(s) + x·右向き(s) + (高さ(s) + y)·上
+ gradeAt(s) → 速さ              heading(s) → 物の向き、pitch(s) → ソリの前後の傾き
+```
+
+## 対応する要件
+| REQ | 対応箇所 |
+|---|---|
+| REQ-COURSE-01 | `sim/stage/course.ts` の `parseCourse`（`parseStageDef` から呼ぶ） |
+| REQ-COURSE-02 | `course.ts` の `smoothstep` による向き・高さの変化 |
+| REQ-COURSE-03 | `GameSim.step` の坂の処理、`course.ts` の `cruiseFactor` |
+| REQ-COURSE-04 | sim が `heading` を使わないこと。`generateStage` と当たり判定は道に沿った座標のまま |
+| REQ-COURSE-05 | `CoursePath`、`render/game/CourseGround.ts`、`Scenery`、`EntityView`、`SledView` |
+| REQ-COURSE-06 | `FollowCamera`（cameraRig の結果を `CoursePath` で変換する） |
+| REQ-COURSE-07 | `SledView`（`pitch = atan(勾配)`） |
+| REQ-COURSE-08 | `stage1.json` の `course` |
+| NFR-COURSE-01 | `CoursePath` の事前計算と線形補間、道路・地面のメッシュ各1つ |
+
+## データ構造
+ステージ定義（004）に、任意の `course` を加える。
+```jsonc
+"course": {
+  "curves": [{ "from": 200, "to": 380, "turn": 25 }],   // turn：曲がる角度（度）。正なら右
+  "slopes": [{ "from": 300, "to": 450, "rise": -10 }]    // rise：上る高さ（m）。負なら下り
+}
+```
+- `curves` どうし、`slopes` どうしは重ならないこと（カーブと坂は重なってよい：曲がりながら下る坂）。
+- 区間は 0 以上、ステージの長さ以下。`from < to`。
+- 上限：最大勾配 `1.5 × |rise| / (to − from) ≤ course.maxGrade`、最小半径 `(to − from) / (1.5 × |turn(rad)|) ≥ course.minRadius`。
+
+```ts
+export interface CurveDef { from: number; to: number; turn: number }   // turn は度
+export interface SlopeDef { from: number; to: number; rise: number }
+export interface CourseDef { curves: CurveDef[]; slopes: SlopeDef[] }   // StageDef.course（省略時は空）
+```
+
+## なめらかな形（REQ-COURSE-02）
+区間内の進み具合 `u = clamp((s − from) / (to − from), 0, 1)` に、`S(u) = 3u² − 2u³`（smoothstep）を掛ける。
+```
+heading(s) = Σ turn_i[rad] × S(u_i)                      // 道の向き。0 で −Z 方向、正で右へ曲がる
+height(s)  = Σ rise_i × S(u_i)
+gradeAt(s) = Σ rise_i × 6u_i(1 − u_i) / (to_i − from_i)   // height の傾き。区間の両端で 0
+```
+向き・高さ・勾配・曲がり具合がすべて連続になり、折れ目ができない。
+
+## 坂と速さ（REQ-COURSE-03）
+```
+f = clamp(1 − gradeAt(s) × slopeCruiseGain, minCruiseFactor, maxCruiseFactor)
+巡航速度 = 区間の cruiseSpeed × f（× ブースト倍率）
+速度    += −slopeAccel × gradeAt(s) × dt        // 坂を下る・上る直接の加減速
+上りでは、002 の minSpeed（それより遅ければその速度）を下回らない
+```
+- 例：勾配 −10% の下りで、巡航速度は 1.25 倍。平らに戻ると、002 の加速カーブで元の巡航速度へ戻る。
+- 配置の生成（004 REQ-STAGE-04）の「列の間に横へ動ける距離」は、坂で速くなった巡航速度 `cruiseSpeed × cruiseFactor(s)` で計算する（下り坂でも抜け道に届くように）。
+
+## CoursePath（sim/stage/course.ts。three に依存しない）
+- `new CoursePath(course, from, to, step)`：`[from, to]` を `step`（1m）ごとに、中心線の位置（x, z）、向き、高さを事前に計算する。位置は向きを中点で積分する：`x += sin θ·ds`、`z −= cos θ·ds`。
+- `sample(s)`：前後の点を線形補間する。範囲外は端の向きでまっすぐ伸ばす。
+- `toWorld(s, x, y, out)`：`中心線(s) + x·(cos θ, 0, sin θ) + (height(s) + y)·(0, 1, 0)`。
+- 物の向き：`rotationY = −θ`。ソリの前後の傾き：`pitch = atan(gradeAt(s))`。
+- 範囲：ステージの `−100m` から `長さ + 300m`（スタートの後ろとゴールの先も描くため）。
+
+## 描画
+| 対象 | 方法 |
+|---|---|
+| 道路・地面（`CourseGround`） | 中心線に沿った帯状のメッシュを、道路（幅 = 道幅）と地面（片側 `groundHalfWidth`）で1つずつ作る。`roadStep`（2m）ごとに頂点を置く。マテリアルは仮アセット（`env.road`、`env.snow-ground`）のものを使う |
+| 背景（`Scenery`） | 各配置を、その距離 `s_p` と横位置で `toWorld` に通し、`rotationY − θ(s_p)` に向ける。長さ可変のもの（塀・生け垣・電線）は `scenerySplit`（10m）以下に分けて置く（カーブでも道にはみ出さない） |
+| 配置物（`EntityView`） | 位置を `toWorld(d, x, 浮かせる高さ)`、向きを `−θ(d)` にする。跳ね飛ばしは、道に沿った座標で計算してから変換する |
+| ソリ（`SledView`） | 位置を `toWorld(s, x, y)`。向きは `−θ(s)` + 002 の傾き + 006 の回転、前後の傾きは `pitch`。影は地面（y = 0）に置く |
+| 雪しぶき | 出す位置をワールド座標で求め、後ろ向き（道の向きの反対）に飛ばす。粒ごとに出したときの地面の高さを覚え、それより下で消す |
+| カメラ（`FollowCamera`） | cameraRig（003）は道に沿った座標のまま計算し、位置と注視点を `toWorld` で変換する（高さはその地点の地面からの高さとして扱う）。注視点は道の 12m 先なので、カーブや坂の先を向く |
+- カーブは緩やか（最小半径 100m 以上）なので、背景のタイルの考え方（004）はそのまま使える。
+- フォグの範囲（120m）より遠くは描かないので、地面の帯の外側は空の色に溶ける。
+
+## 調整値（tuning の `course` セクション）
+| キー | 初期値 | 単位 | 説明 |
+|---|---|---|---|
+| `course.slopeAccel` | 8 | m/s²（勾配 1 あたり） | 坂を下る・上る直接の加減速。勾配 10% で 0.8 m/s² |
+| `course.slopeCruiseGain` | 2.5 | 倍（勾配 1 あたり） | 勾配による巡航速度の変化。勾配 −10% で +25% |
+| `course.minCruiseFactor` / `course.maxCruiseFactor` | 0.75 / 1.35 | 倍 | 坂による巡航速度の倍率の範囲 |
+| `course.maxGrade` | 0.12 | 割合 | ステージ定義で許す最大勾配（12%） |
+| `course.minRadius` | 100 | m | ステージ定義で許すカーブの最小半径 |
+| `course.pathStep` | 1 | m | 中心線を事前計算する間隔 |
+| `course.roadStep` | 2 | m | 道路・地面のメッシュの頂点の間隔 |
+| `course.groundHalfWidth` | 80 | m | 地面の帯の片側の幅 |
+| `course.scenerySplit` | 10 | m | 長さ可変の背景を分ける長さの上限 |
+
+## 最初のステージ（stage1.json の course）
+- カーブ：左右交互に 8 か所（20〜35 度、長さ 150〜200m）。
+- 坂：下り 5 か所（高さ 10〜20m、勾配 最大 10〜12%）、上り 2 か所（8〜9m）。終盤ほど長い下り坂にして、クライマックスで最高速に近づける。
+- クリアタイムを試走で確かめ、基準タイム（parTime）とランクのしきい値を合わせ直す。
+
+## テスト方針
+| REQ | 種類 | 内容 |
+|---|---|---|
+| REQ-COURSE-01 | unit | course を読める。省略時は平らな直線。重なり、範囲外、勾配・半径の上限超えはエラー |
+| REQ-COURSE-02 | unit | 向き・高さ・勾配が、区間の境目の前後で連続している |
+| REQ-COURSE-03 | unit | 下り坂で巡航速度を超える／上り坂で減速し minSpeed を下回らない／平らに戻ると巡航速度へ戻る／決定的 |
+| REQ-COURSE-04 | unit | カーブの有無で、同じ入力に対するソリの状態・衝突・配置が同じ |
+| REQ-COURSE-05 | unit | toWorld の横方向が中心線に垂直で、距離が横位置と等しい。分けた背景の長さが上限以内 |
+| REQ-COURSE-06 | unit | カメラがソリの後方（コースに沿って）にあり、注視点がカーブの先にある |
+| REQ-COURSE-07 | unit | 下り坂でソリが前に傾く（pitch が負） |
+| REQ-COURSE-08 | unit | stage1 にカーブと上り・下りの坂があり、自動操作の試走で約 60 秒（50〜70 秒） |
+| NFR-COURSE-01 | unit | `sample` の計算時間 |
+
+## 却下した案
+| 案 | 却下した理由 |
+|---|---|
+| sim をワールド座標で計算し、カーブで横に押す | オーナーが「カーブは見た目だけ」を選んだ。sim を変えると当たり判定・生成・テストの作り直しが大きい |
+| ベジェ曲線や制御点でコースを描く | JSON で調整しにくい。「どこからどこまで、何度曲がる・何 m 下る」の区間の方が直感的 |
+| 坂を描画だけにする | オーナーが「下りで加速・上りで減速」を選んだ |
