@@ -1,6 +1,6 @@
 # AGENTS.md
 
-このリポジトリで作業する **すべての AI エージェント**（Claude Code、Codex、Cursor、GitHub Copilot、Gemini CLI など）と人間の開発者に向けた共通ルール。
+このリポジトリで作業する **すべての AI エージェント**（Claude Code、Antigravity、Codex、Cursor、GitHub Copilot など）と人間の開発者に向けた共通ルール。
 ツール固有の設定ファイル（CLAUDE.md など）は、このファイルを参照するだけにする。**ルールはここにだけ書く。**
 
 ---

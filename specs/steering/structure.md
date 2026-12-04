@@ -9,7 +9,7 @@ updated: 2026-12-04
 ```
 /
 ├─ AGENTS.md                # 全エージェント共通の開発ルール（正本）
-├─ CLAUDE.md / GEMINI.md    # AGENTS.md を読み込むだけ
+├─ CLAUDE.md                # AGENTS.md を読み込むだけ（Antigravity・Codex などは AGENTS.md を直接読む）
 ├─ .github/copilot-instructions.md  # AGENTS.md への案内
 ├─ specs/                   # 仕様（→ specs/README.md）
 ├─ index.html
