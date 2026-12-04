@@ -16,14 +16,14 @@ updated: 2026-12-04
 - [x] T-FEEL-06 `screenFxState.ts`、`screenFxShader.ts`、`ScreenFx`（後処理、warmUp）と描画への接続 (REQ-FEEL-11, REQ-FEEL-12, NFR-FEEL-02)
 - [x] T-FEEL-07 `Sparks`、`EdgeGlow`、eventFeedback の scrape (REQ-FEEL-13)
 - [x] T-FEEL-08 `warmUpScene`、`GameView.warmUp`（シーンを後処理のターゲットと画面の両方で準備して実際に描く、作り直したら準備し直す） (NFR-FEEL-02)
-- [ ] T-FEEL-09 ニアミスの演出の長さを 1.5 倍（調整値、NICE! の文字表示）、ニアミスの後のひと伸び（`surgeTimer`、`surgeSpeed`） (REQ-FEEL-02, REQ-FEEL-10, REQ-FEEL-11, REQ-FEEL-14) — 🔒 claude@claude/gallant-davinci-larg6o
+- [x] T-FEEL-09 ニアミスの演出の長さを 1.5 倍（調整値、NICE! の文字表示）、ニアミスの後のひと伸び（`surgeTimer`、`surgeSpeed`） (REQ-FEEL-02, REQ-FEEL-10, REQ-FEEL-11, REQ-FEEL-14)
 
 ## テスト
 - [x] T-FEEL-10 scoring と GameSim の演出まわりの単体テスト (REQ-FEEL-01〜08)
 - [x] T-FEEL-11 intensity と eventFeedback の単体テスト (REQ-FEEL-09, REQ-FEEL-10)
 - [x] T-FEEL-12 screenFxState と scrape の単体テスト (REQ-FEEL-11, REQ-FEEL-12, REQ-FEEL-13)
 - [x] T-FEEL-13 `warmUpScene` の単体テストと、プレイ中に新しいシェーダーを作らない E2E (NFR-FEEL-02)
-- [ ] T-FEEL-14 ニアミスの後のひと伸びの単体テスト (REQ-FEEL-14) — 🔒 claude@claude/gallant-davinci-larg6o
+- [x] T-FEEL-14 ニアミスの後のひと伸びの単体テスト (REQ-FEEL-14)
 
 ## 手動検証（実機）
 | 項目 | 対応 | 端末 | 結果 | 日付 |
@@ -38,7 +38,7 @@ updated: 2026-12-04
 | ニアミスの演出の長さがちょうどよく、終わった後のひと伸びが気持ちいい（速すぎない） | REQ-FEEL-14 | iPhone / Android | | |
 
 ## 完了条件
-- [ ] すべてのタスクが完了している
+- [x] すべてのタスクが完了している
 - [x] 品質ゲートが通る
 - [ ] すべての受け入れ基準を検証済み
 - [ ] status を implemented にし、specs/README.md の一覧を更新した
@@ -71,3 +71,11 @@ updated: 2026-12-04
 - 対応：`warmUpScene` で、隠れた見た目も含めたシーン全体を、後処理のターゲットと画面へ実際に1回描いて準備する。`ScreenFx.warmUp` も効果の板と写す板を実際に描く。道や配置物を作り直したら次の描画の前に準備し直す（新しいシェーダーがなければ描かない）
 - 確認：計測で、プレイ中のシェーダーの作成が 0 回、最初のニアミス・衝突・道の端で長いフレームが出ないこと。E2E（flow.spec）で、プレイ中に linkProgram が呼ばれないことを確かめる
 - 手動検証が必要: 実機で、最初のニアミス・衝突・ブースト・道の端の演出で止まらないこと（上の表の NFR-FEEL-02）
+
+### 2026-12-04 claude@claude/gallant-davinci-larg6o（ニアミスの演出 1.5 倍とひと伸び）
+- 完了: T-FEEL-09、T-FEEL-14（REQ-FEEL-02、10、11、14）
+- オーナーの指示「Niceのときの演出時間を1.5倍に。Niceをすると演出終了後、一瞬だけ一時的に少し加速するように」による
+- 演出の長さ 1.5 倍：slowDuration 0.12 → 0.18、nearMissDuration 0.4 → 0.6、flashDuration 0.45 → 0.675、NICE! の文字表示 0.8 → 1.2 秒（`.pop-nice`）
+- ひと伸び：画面効果が終わったとき（ニアミスから 0.675 秒、実時間）に +6 m/s（surgeSpeed）、時定数 0.3 秒（surgeTau）で戻る。続けてのニアミスでは最後の後に1回、衝突で消える、ゴール後は出ない。巡航速度へ戻る動きが減らした分は差し引く（巡航速度を下回らない）
+- 調整パネルの vfx に slowDuration、surgeSpeed、surgeTau を追加
+- 手動検証が必要: 実機で、演出の長さとひと伸びの気持ちよさ（強すぎ・弱すぎ）

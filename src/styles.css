@@ -345,6 +345,11 @@ body {
   color: #6fffe9;
 }
 
+/* ニアミス（NICE!）はほかの文字表示の 1.5 倍の長さで消える（006 design） */
+.pop-nice.popup--show {
+  animation-duration: 1.2s;
+}
+
 .pop-smash {
   color: #ffa040;
 }

@@ -56,6 +56,12 @@ export class GameSim {
   slowTimer = 0;
   slowCooldown = 0;
 
+  // ニアミスの後のひと伸び（REQ-FEEL-14）
+  /** ひと伸びまでの残り時間（実時間、s）。0 なら待っていない */
+  surgeTimer = 0;
+  /** ひと伸びで上乗せして、まだ残っている速度（m/s） */
+  surgeSpeed = 0;
+
   // 道の端への押し込み（REQ-FEEL-13）
   pushSide: -1 | 0 | 1 = 0;
   pushAmount = 0;
@@ -150,6 +156,40 @@ export class GameSim {
 
     // 8. コンボの継続時間
     tickCombo(this.score, simDt);
+
+    // 9. ニアミスの後のひと伸び
+    this.stepSurge(dt, simDt);
+  }
+
+  /** ニアミスの画面効果が終わったら一瞬だけ加速し、上乗せ分を短い時間で戻す（REQ-FEEL-14） */
+  private stepSurge(dt: number, simDt: number): void {
+    const { feel } = this.t;
+    if (this.surgeTimer > 0) {
+      this.surgeTimer -= dt;
+      if (this.surgeTimer <= 0) {
+        this.surgeTimer = 0;
+        if (!this.finished) {
+          const add = Math.max(feel.surgeSpeed - this.surgeSpeed, 0);
+          this.sled.speed += add;
+          this.surgeSpeed += add;
+          return;
+        }
+      }
+    }
+    if (this.surgeSpeed > 0) {
+      // 巡航速度へ戻る動き（stepSled）が、このステップで上乗せの一部をすでに減らしている
+      this.surgeSpeed *= Math.exp(-simDt / this.t.sled.accelTau);
+      const drop =
+        feel.surgeTau > 0
+          ? this.surgeSpeed * (1 - Math.exp(-simDt / feel.surgeTau))
+          : this.surgeSpeed;
+      this.surgeSpeed -= drop;
+      this.sled.speed -= drop;
+      if (this.surgeSpeed < 1e-4) {
+        this.sled.speed -= this.surgeSpeed;
+        this.surgeSpeed = 0;
+      }
+    }
   }
 
   /** この入力をそのまま足した目標横位置（端で切る前）が、端を超えた量を溜める */
@@ -347,6 +387,9 @@ export class GameSim {
       this.events.push({ type: 'smash', entityId: e.id, speedBefore, points });
     } else {
       applyCrash(this.sled, this.t.sled);
+      // 減速の後に引きすぎないよう、ひと伸びは消す（REQ-FEEL-14）
+      this.surgeSpeed = 0;
+      this.surgeTimer = 0;
       breakCombo(this.score);
       this.score.crashes += 1;
       this.events.push({ type: 'crash', entityId: e.id, speedBefore });
@@ -362,6 +405,9 @@ export class GameSim {
       this.timeScale = feel.slowScale;
       this.slowTimer = feel.slowDuration;
     }
+    // 画面効果（データモッシュと光の閃き）が終わったら、ひと伸びする（REQ-FEEL-14）
+    const { vfx } = this.t;
+    this.surgeTimer = Math.max(vfx.nearMissDuration, vfx.flashDuration);
     this.events.push({ type: 'nearMiss', entityId: e.id, points });
   }
 }

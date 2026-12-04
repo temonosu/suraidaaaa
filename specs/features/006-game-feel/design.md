@@ -56,7 +56,7 @@ score: ScoreState;                        // points, combo, comboTimer, maxCombo
 9. ニアミスの後のひと伸び（REQ-FEEL-14）：
    - ニアミスのたびに `surgeTimer = max(vfx.nearMissDuration, vfx.flashDuration)`（画面効果の長さ。実時間なので dt で減らす）。続けてのニアミスでは置き直すので、最後の画面効果が終わったときに1回だけになる
    - `surgeTimer` が 0 になったら、ゴール前なら `add = max(feel.surgeSpeed − surgeSpeed, 0)` を `speed` と `surgeSpeed` に足す
-   - 毎ステップ、残りを `drop = surgeSpeed × (1 − exp(−simDt / feel.surgeTau))` だけ減らし、`speed` からも同じだけ引く（巡航速度へ戻る 002 の `accelTau` は長いので、それとは別に短い時間で戻す）
+   - 毎ステップ、まず巡航速度へ戻る動き（002 の `stepSled`）がすでに減らした分を `surgeSpeed ×= exp(−simDt / sled.accelTau)` で差し引く（引きすぎて巡航速度を下回らないように）。そのうえで、残りを `drop = surgeSpeed × (1 − exp(−simDt / feel.surgeTau))` だけ減らし、`speed` からも同じだけ引く（`accelTau` は長いので、それとは別に短い時間で戻す）
    - 衝突したら `surgeSpeed = 0`、`surgeTimer = 0`（減速の後に引きすぎないように）
 
 ## 得点（`sim/scoring/scoring.ts`）

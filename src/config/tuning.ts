@@ -58,6 +58,10 @@ export interface FeelTuning {
   gravity: number;
   spinSpeed: number;
   padBoost: number;
+  /** ニアミスの後のひと伸びで上乗せする速度（m/s。REQ-FEEL-14） */
+  surgeSpeed: number;
+  /** ひと伸びの上乗せが戻る時定数（s） */
+  surgeTau: number;
   scrapeMinPush: number;
   scrapeEdgeZone: number;
   scrapeInterval: number;
@@ -362,7 +366,7 @@ export const tuning: Tuning = {
     nearMissGauge: 0.2,
     fuelGauge: 0.35,
     slowScale: 0.45,
-    slowDuration: 0.12,
+    slowDuration: 0.18,
     slowCooldown: 1.0,
     boostDuration: 3.0,
     boostCruiseMultiplier: 1.35,
@@ -371,13 +375,15 @@ export const tuning: Tuning = {
     gravity: 22,
     spinSpeed: 8,
     padBoost: 12,
+    surgeSpeed: 6,
+    surgeTau: 0.3,
     scrapeMinPush: 0.3,
     scrapeEdgeZone: 0.25,
     scrapeInterval: 0.3,
   },
   vfx: {
-    nearMissDuration: 0.4,
-    flashDuration: 0.45,
+    nearMissDuration: 0.6,
+    flashDuration: 0.675,
     crashDuration: 0.3,
     crashStrength: 0.5,
     centerStrength: 0.1,
