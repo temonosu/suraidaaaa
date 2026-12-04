@@ -15,7 +15,8 @@ updated: 2026-12-04
 ├─ src/
 │  ├─ main.ts               # エントリポイント。各モジュールを組み立てる
 │  ├─ config/
-│  │  └─ tuning.ts          # 調整値（design.md の表と一致させる）
+│  │  ├─ tuning.ts          # 調整値（design.md の表と一致させる）
+│  │  └─ assets.ts          # アセットID、カテゴリ、当たり判定（assets.md と一致させる。sim からも使う）
 │  ├─ core/                 # ゲームループ、固定ステップ、状態遷移、時間（スロー対応）
 │  ├─ input/                # Pointer Eventsを抽象的な入力（ステア量、フリック）に変換する
 │  ├─ sim/                  # ★ 純粋ロジック。Three.jsとDOMに依存しない

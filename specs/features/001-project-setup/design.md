@@ -1,6 +1,6 @@
 ---
 id: 001-project-setup
-status: draft
+status: approved
 owner:               # 執筆中の担当（例：claude@claude/002-design）。空なら誰も作業していない
 updated: 2026-12-04
 ---
@@ -14,8 +14,8 @@ Vite、TypeScript、Three.js の静的サイトとして組み、`dist/` を Clo
 
 ---
 
-## 要件への変更提案（承認待ち）
-設計中に、要件の不足を見つけた。**この設計の承認と同時に、要件の変更も承認してほしい。** 承認されたら、requirements.md を更新し、変更履歴に記録する。
+## 要件への変更（2026-12-04 承認・反映済み）
+設計中に見つけた要件の不足。設計と同時に承認され、requirements.md と structure.md に反映した。
 
 | # | 対象 | 問題 | 提案 |
 |---|---|---|---|
@@ -48,7 +48,7 @@ Vite、TypeScript、Three.js の静的サイトとして組み、`dist/` を Clo
 | REQ-SETUP-18 | `src/debug/`（開発ビルドのときだけ動的 import する） |
 | NFR-SETUP-01 | three の個別 import、デバッグコードの除外 |
 | NFR-SETUP-02 | インスタンシング、マテリアル共有、影なし |
-| C2（提案） | `src/styles.css` の `#app` のレイアウト |
+| REQ-SETUP-19 | `src/styles.css` の `#app` のレイアウト |
 
 ---
 
@@ -246,14 +246,14 @@ export function findUntested(reqs: ReqEntry[], referenced: Set<string>): ReqEntr
 ### セーフエリア（REQ-SETUP-11）
 `#ui` に `padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)` を指定する。canvas はセーフエリアを無視して全面に描く（背景は端まで見せる）。
 
-### 表示領域と向き（REQ-SETUP-09、REQ-SETUP-12、C2）
+### 表示領域と向き（REQ-SETUP-09、REQ-SETUP-12、REQ-SETUP-19）
 ```css
 #app { position: fixed; inset: 0; }
-/* PC など、タッチ主体でない端末で横長なら、縦長の領域を中央に置く（C2） */
+/* PC など、タッチ主体でない端末で横長なら、縦長の領域を中央に置く（REQ-SETUP-19） */
 @media (pointer: fine) and (min-aspect-ratio: 9/19.5) {
   #app { inset: 0 auto; left: 50%; transform: translateX(-50%); height: 100dvh; aspect-ratio: 9 / 19.5; }
 }
-/* タッチ主体の端末が横向きなら案内を出す（REQ-SETUP-12 + C1） */
+/* タッチ主体の端末が横向きなら案内を出す（REQ-SETUP-12） */
 #rotate-overlay { display: none; }
 @media (pointer: coarse) and (orientation: landscape) { #rotate-overlay { display: flex; } }
 ```
@@ -387,7 +387,7 @@ if (import.meta.env.DEV) {
 |---|---|---|
 | `mobile-portrait` | 390×844 | `isMobile: true`、`hasTouch: true`、`deviceScaleFactor: 3` |
 | `mobile-landscape` | 844×390 | 同上（横向きの案内の検証用） |
-| `desktop-wide` | 1280×800 | 通常（C2 のレイアウトの検証用） |
+| `desktop-wide` | 1280×800 | 通常（REQ-SETUP-19 の検証用） |
 
 - `webServer` は `npm run build && npm run preview`。**ビルド成果物に対してテストする**（REQ-SETUP-02 の検証を兼ねる）。
 - ヘッドレス Chromium で WebGL を使うため、`--use-angle=swiftshader` と `--enable-unsafe-swiftshader` を付ける。
@@ -433,7 +433,7 @@ if (import.meta.env.DEV) {
 | `render.antialias` | true | — | — | MSAA。重ければ 009 で見直す |
 | `render.fov` | 60 | 度 | 45–90 | 縦の視野角。003 で速度に応じて変える |
 | `render.near` / `render.far` | 0.1 / 150 | m | — | カメラの描画範囲 |
-| `layout.desktopAspect` | 9/19.5 | — | — | PC で縦長表示にするときの縦横比（C2） |
+| `layout.desktopAspect` | 9/19.5 | — | — | PC で縦長表示にするときの縦横比（REQ-SETUP-19） |
 | `demo.scrollSpeed` | 20 | m/s | 0–80 | 景色を流す速さ（時速 72km） |
 | `demo.tileLength` | 60 | m | 30–120 | 景色のタイル1枚の長さ |
 | `demo.roadWidth` | 6 | m | 4–10 | デモ用の道幅。本来の値は 002 の design で決める |
@@ -478,7 +478,7 @@ if (import.meta.env.DEV) {
 | REQ-SETUP-18 | manual | 開発ビルドで FPS と lil-gui が出る。本番の `dist/` に `lil-gui` が含まれない |
 | NFR-SETUP-01 | manual | `vite build` の出力で、gzip 後の合計が 1MB 以下 |
 | NFR-SETUP-02 | manual | 実機のデバッグ表示で 60fps、ドローコール 100 以下 |
-| C2（提案） | e2e | `desktop-wide` で `#app` の縦横比が 9:19.5 になり、中央に置かれる |
+| REQ-SETUP-19 | e2e | `desktop-wide` で `#app` の縦横比が 9:19.5 になり、中央に置かれる |
 
 ---
 
