@@ -18,7 +18,7 @@ updated: YYYY-MM-DD
 ## 実装
 - [ ] T-AREA-01 … (REQ-AREA-01)
 - [ ] T-AREA-02 … (REQ-AREA-02)
-<!-- 例：- [ ] T-AREA-03 … (REQ-AREA-03) — 🔒 codex@codex/NNN-topic -->
+<!-- 例：- [ ] T-AREA-03 … (REQ-AREA-03) — 🔒 antigravity@antigravity/NNN-topic -->
 
 ## テスト
 - [ ] T-AREA-10 … のテストを書く (REQ-AREA-01)

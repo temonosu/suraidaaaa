@@ -58,7 +58,7 @@ Three.js、TypeScript、Viteで作り、Cloudflare Workers（Static Assets）で
 
 ### ブランチ
 - 実行環境からブランチを指定されている場合は、そのブランチを使う。
-- 指定がない場合は `<エージェント名>/<NNN>-<内容>` にする（例：`codex/002-flick-detection`）。
+- 指定がない場合は `<エージェント名>/<NNN>-<内容>` にする（例：`antigravity/002-flick-detection`）。
 - 1ブランチでは1つの作業単位だけを扱う。複数の機能を混ぜない。
 - `main` へ直接 push しない。プルリクエストを作り、人間がマージする。
 - 作業中はこまめに `main` を取り込む。他人のブランチの履歴を書き換えない（force push しない）。
