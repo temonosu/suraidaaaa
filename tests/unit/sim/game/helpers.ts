@@ -2,6 +2,7 @@ import { tuning, type Tuning } from '../../../../src/config/tuning.ts';
 import type { AssetId } from '../../../../src/config/assets.ts';
 import { GameSim } from '../../../../src/sim/game/GameSim.ts';
 import { createEntity, type Entity, type EntityKind } from '../../../../src/sim/stage/entity.ts';
+import { FLAT_COURSE } from '../../../../src/sim/stage/course.ts';
 import type { StageDef } from '../../../../src/sim/stage/stageDef.ts';
 import { NO_INPUT, type InputFrame } from '../../../../src/sim/types.ts';
 
@@ -30,6 +31,7 @@ export const FLAT_STAGE: StageDef = {
       boostPadChance: 0,
     },
   ],
+  course: FLAT_COURSE,
 };
 
 export type Spec = [kind: EntityKind, asset: AssetId, x: number, d: number, rotY?: 0 | 1];

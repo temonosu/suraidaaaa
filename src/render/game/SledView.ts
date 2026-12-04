@@ -2,14 +2,20 @@ import { CircleGeometry, Group, Mesh, MeshBasicMaterial, type Object3D } from 't
 import type { Tuning } from '../../config/tuning.ts';
 import { JetFlame } from '../fx/JetFlame.ts';
 import type { ModelFactory } from '../models/ModelFactory.ts';
-import { sledTilt } from './sledPose.ts';
+import { sledPitch, sledTilt } from './sledPose.ts';
 
-/** 描画するソリの状態（sim の値を補間したもの） */
+/** 描画するソリの状態（sim の値を補間し、コースに乗せたもの） */
 export interface SledPose {
-  readonly x: number;
+  /** ソリのワールド座標 */
+  readonly world: { readonly x: number; readonly y: number; readonly z: number };
+  /** 真下の地面のワールド座標 */
+  readonly ground: { readonly x: number; readonly y: number; readonly z: number };
+  /** 道の向き（011） */
+  readonly heading: number;
+  /** 勾配（011） */
+  readonly grade: number;
+  /** 地面からの高さ */
   readonly y: number;
-  /** ワールド z */
-  readonly z: number;
   readonly vx: number;
   /** トリックの回転角（rad） */
   readonly spin: number;
@@ -47,11 +53,13 @@ export class SledView {
 
   update(p: SledPose): void {
     const { roll, yaw } = sledTilt(p.vx, this.tuning.sledView);
-    this.body.position.set(p.x, p.y, p.z);
-    this.body.rotation.set(0, yaw + p.spin, roll, 'YXZ');
+    const pitch = sledPitch(p.grade);
+    this.body.position.set(p.world.x, p.world.y, p.world.z);
+    this.body.rotation.set(pitch, yaw + p.spin - p.heading, roll, 'YXZ');
     // 影は地面に残し、高く跳ぶほど薄く小さくする
     const k = 1 / (1 + p.y * 0.35);
-    this.shadow.position.set(p.x, 0.02, p.z);
+    this.shadow.position.set(p.ground.x, p.ground.y + 0.02, p.ground.z);
+    this.shadow.rotation.set(pitch, -p.heading, 0, 'YXZ');
     this.shadow.scale.set(k, 1, 1.4 * k);
     (this.shadow.material as MeshBasicMaterial).opacity = 0.25 * k;
   }

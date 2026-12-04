@@ -1,0 +1,213 @@
+import type { CourseTuning } from '../../config/tuning.ts';
+
+/** カーブの区間（011 design）。turn は曲がる角度（度）。正なら右 */
+export interface CurveDef {
+  readonly from: number;
+  readonly to: number;
+  readonly turn: number;
+}
+
+/** 坂の区間。rise は上る高さ（m）。負なら下り */
+export interface SlopeDef {
+  readonly from: number;
+  readonly to: number;
+  readonly rise: number;
+}
+
+export interface CourseDef {
+  readonly curves: readonly CurveDef[];
+  readonly slopes: readonly SlopeDef[];
+}
+
+export const FLAT_COURSE: CourseDef = { curves: [], slopes: [] };
+
+export class CourseDefError extends Error {}
+
+/** 検証に使う上限（tuning の course の一部） */
+export type CourseLimits = Pick<CourseTuning, 'maxGrade' | 'minRadius'>;
+
+const DEG = Math.PI / 180;
+const clamp = (v: number, lo: number, hi: number): number => Math.min(Math.max(v, lo), hi);
+
+/** 区間の進み具合 0..1 */
+const progress = (s: number, from: number, to: number): number =>
+  clamp((s - from) / (to - from), 0, 1);
+/** smoothstep：両端で傾きが 0（REQ-COURSE-02） */
+const smooth = (u: number): number => u * u * (3 - 2 * u);
+/** smoothstep の傾き（u について） */
+const smoothSlope = (u: number): number => 6 * u * (1 - u);
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+function readSpans<K extends 'turn' | 'rise'>(
+  raw: unknown,
+  name: string,
+  key: K,
+  length: number,
+): { from: number; to: number; value: number }[] {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw)) throw new CourseDefError(`course.${name} は配列で指定してください`);
+  const spans = raw.map((r: unknown, i) => {
+    const path = `course.${name}[${i}]`;
+    if (!isObj(r)) throw new CourseDefError(`${path} はオブジェクトで指定してください`);
+    const from = r['from'];
+    const to = r['to'];
+    const value = r[key];
+    if (typeof from !== 'number' || typeof to !== 'number' || typeof value !== 'number') {
+      throw new CourseDefError(`${path} の from・to・${key} は数値で指定してください`);
+    }
+    if (!(from >= 0 && to > from && to <= length)) {
+      throw new CourseDefError(
+        `${path} は 0 ≤ from < to ≤ ステージの長さ（${length}m）にしてください`,
+      );
+    }
+    return { from, to, value };
+  });
+  for (let i = 1; i < spans.length; i++) {
+    const prev = spans[i - 1] as (typeof spans)[number];
+    const cur = spans[i] as (typeof spans)[number];
+    if (cur.from < prev.to) {
+      throw new CourseDefError(`course.${name}[${i}] が前の区間と重なっているか、順番が逆です`);
+    }
+  }
+  return spans;
+}
+
+/** ステージ定義の course を検証して読む（REQ-COURSE-01）。省略時は平らな直線 */
+export function parseCourse(raw: unknown, length: number, limits: CourseLimits): CourseDef {
+  if (raw === undefined) return FLAT_COURSE;
+  if (!isObj(raw)) throw new CourseDefError('course はオブジェクトで指定してください');
+  const curves = readSpans(raw['curves'], 'curves', 'turn', length).map(
+    ({ from, to, value }, i) => {
+      const turn = Math.abs(value) * DEG;
+      if (turn > 0 && (to - from) / (1.5 * turn) < limits.minRadius) {
+        throw new CourseDefError(
+          `course.curves[${i}] が急すぎます（最小半径 ${limits.minRadius}m。区間を長くするか角度を小さくしてください）`,
+        );
+      }
+      return { from, to, turn: value };
+    },
+  );
+  const slopes = readSpans(raw['slopes'], 'slopes', 'rise', length).map(
+    ({ from, to, value }, i) => {
+      if ((1.5 * Math.abs(value)) / (to - from) > limits.maxGrade) {
+        throw new CourseDefError(
+          `course.slopes[${i}] が急すぎます（最大勾配 ${limits.maxGrade * 100}%。区間を長くするか高さを小さくしてください）`,
+        );
+      }
+      return { from, to, rise: value };
+    },
+  );
+  return { curves, slopes };
+}
+
+/** 道の向き（rad）。0 で −Z 方向、正で右へ曲がる */
+export function headingAt(c: CourseDef, s: number): number {
+  let h = 0;
+  for (const k of c.curves) h += k.turn * DEG * smooth(progress(s, k.from, k.to));
+  return h;
+}
+
+/** 地面の高さ（m） */
+export function heightAt(c: CourseDef, s: number): number {
+  let h = 0;
+  for (const k of c.slopes) h += k.rise * smooth(progress(s, k.from, k.to));
+  return h;
+}
+
+/** 勾配（高さの傾き）。正なら上り */
+export function gradeAt(c: CourseDef, s: number): number {
+  let g = 0;
+  for (const k of c.slopes) {
+    if (s <= k.from || s >= k.to) continue;
+    g += (k.rise * smoothSlope(progress(s, k.from, k.to))) / (k.to - k.from);
+  }
+  return g;
+}
+
+/** 坂による巡航速度の倍率（REQ-COURSE-03） */
+export function cruiseFactor(grade: number, t: CourseTuning): number {
+  return clamp(1 - grade * t.slopeCruiseGain, t.minCruiseFactor, t.maxCruiseFactor);
+}
+
+/** 道に沿った座標の、ワールドでの姿勢 */
+export interface PathSample {
+  /** 中心線の位置 */
+  x: number;
+  z: number;
+  /** 地面の高さ */
+  y: number;
+  heading: number;
+  grade: number;
+}
+
+/**
+ * 道に沿った座標（距離 s、横位置、高さ）をワールド座標に変換する（011 design）。
+ * 中心線を事前に計算しておき、線形補間する。three に依存しない。
+ */
+export class CoursePath {
+  readonly course: CourseDef;
+  readonly from: number;
+  readonly to: number;
+  private readonly step: number;
+  private readonly xs: Float64Array;
+  private readonly zs: Float64Array;
+
+  constructor(course: CourseDef, from: number, to: number, step: number) {
+    this.course = course;
+    this.from = from;
+    this.to = to;
+    this.step = step;
+    const n = Math.ceil((to - from) / step) + 1;
+    this.xs = new Float64Array(n);
+    this.zs = new Float64Array(n);
+    // s = 0 の中心線が原点になるよう、0 から前後へ積分する
+    const i0 = Math.round((0 - from) / step);
+    for (let i = i0 + 1; i < n; i++) {
+      const mid = headingAt(course, from + (i - 0.5) * step);
+      this.xs[i] = (this.xs[i - 1] as number) + Math.sin(mid) * step;
+      this.zs[i] = (this.zs[i - 1] as number) - Math.cos(mid) * step;
+    }
+    for (let i = i0 - 1; i >= 0; i--) {
+      const mid = headingAt(course, from + (i + 0.5) * step);
+      this.xs[i] = (this.xs[i + 1] as number) - Math.sin(mid) * step;
+      this.zs[i] = (this.zs[i + 1] as number) + Math.cos(mid) * step;
+    }
+  }
+
+  /** 中心線の位置・高さ・向き・勾配 */
+  sample(s: number, out: PathSample = { x: 0, z: 0, y: 0, heading: 0, grade: 0 }): PathSample {
+    const n = this.xs.length;
+    const f = (s - this.from) / this.step;
+    const i = clamp(Math.floor(f), 0, n - 2);
+    const k = f - i;
+    const x0 = this.xs[i] as number;
+    const z0 = this.zs[i] as number;
+    const x1 = this.xs[i + 1] as number;
+    const z1 = this.zs[i + 1] as number;
+    // 範囲外は、端の区間をそのまま伸ばす（k が 0..1 の外になる）
+    out.x = x0 + (x1 - x0) * k;
+    out.z = z0 + (z1 - z0) * k;
+    out.y = heightAt(this.course, s);
+    out.heading = headingAt(this.course, s);
+    out.grade = gradeAt(this.course, s);
+    return out;
+  }
+
+  /** 道に沿った座標 → ワールド座標。右向きは (cos θ, 0, sin θ) */
+  toWorld(
+    s: number,
+    lateral: number,
+    up: number,
+    out: { x: number; y: number; z: number } = { x: 0, y: 0, z: 0 },
+  ): { x: number; y: number; z: number } {
+    const p = this.sample(s, scratch);
+    out.x = p.x + lateral * Math.cos(p.heading);
+    out.y = p.y + up;
+    out.z = p.z + lateral * Math.sin(p.heading);
+    return out;
+  }
+}
+
+const scratch: PathSample = { x: 0, z: 0, y: 0, heading: 0, grade: 0 };

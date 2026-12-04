@@ -13,6 +13,7 @@ import { applyCrash, stepSled } from '../sled/sledPhysics.ts';
 import { copySledState, createSledState, type SledState } from '../sled/sledState.ts';
 import type { Entity } from '../stage/entity.ts';
 import { footprint, type Footprint } from '../stage/footprint.ts';
+import { cruiseFactor, gradeAt } from '../stage/course.ts';
 import { generateStage } from '../stage/generateStage.ts';
 import { segmentAt, type StageDef } from '../stage/stageDef.ts';
 import { NO_INPUT, type InputFrame } from '../types.ts';
@@ -79,9 +80,16 @@ export class GameSim {
     return this.boostTime > 0;
   }
 
-  /** ソリがいる区間の巡航速度（REQ-STAGE-03） */
+  /** ソリの位置の勾配（011。正なら上り） */
+  grade(): number {
+    return gradeAt(this.stage.course, this.sled.distance);
+  }
+
+  /** ソリがいる区間の巡航速度（REQ-STAGE-03）。坂（REQ-COURSE-03）とブーストを反映する */
   cruiseSpeed(): number {
-    const base = segmentAt(this.stage, this.sled.distance).cruiseSpeed;
+    const base =
+      segmentAt(this.stage, this.sled.distance).cruiseSpeed *
+      cruiseFactor(this.grade(), this.t.course);
     return this.boosting ? base * this.t.feel.boostCruiseMultiplier : base;
   }
 
@@ -111,7 +119,14 @@ export class GameSim {
     copySledState(this.sled, this.prevSled);
     this.prevY = this.y;
     this.prevSpin = this.spin;
+    const grade = this.grade();
     stepSled(this.sled, input, simDt, this.t.sled, { cruiseSpeed: this.cruiseSpeed() });
+    // 坂を下る・上る直接の加減速。上りでは最低速度を下回らない（REQ-COURSE-03）
+    if (grade !== 0) {
+      const before = this.sled.speed;
+      const next = before - this.t.course.slopeAccel * grade * simDt;
+      this.sled.speed = grade > 0 ? Math.max(next, Math.min(this.t.sled.minSpeed, before)) : next;
+    }
 
     // 4. 縦の運動
     if (this.airborne) this.stepAir(simDt);

@@ -1,6 +1,7 @@
 import type { AssetId } from '../../config/assets.ts';
 import type { Tuning } from '../../config/tuning.ts';
 import { createRng, type Rng } from '../random.ts';
+import { cruiseFactor, gradeAt } from './course.ts';
 import { createEntity, type Entity, type EntityKind } from './entity.ts';
 import { footprint } from './footprint.ts';
 import { segmentAt, type ObstacleAssetId, type SegmentDef, type StageDef } from './stageDef.ts';
@@ -95,6 +96,14 @@ function placeObstacles(
   return blocked;
 }
 
+/** 区間 [from, to] での、坂による巡航速度の倍率の最大値（1m 刻みで調べる） */
+export function maxCruiseFactor(def: StageDef, from: number, to: number, t: Tuning): number {
+  let f = 1;
+  for (let s = from; s <= to; s += 1)
+    f = Math.max(f, cruiseFactor(gradeAt(def.course, s), t.course));
+  return f;
+}
+
 /**
  * ステージ全体の配置を生成する（REQ-STAGE-02〜07）。
  * 同じ定義と調整値からは、常に同じ結果になる。
@@ -121,8 +130,9 @@ export function generateStage(def: StageDef, t: Tuning): GeneratedStage {
     d += spacing;
     if (d >= end) break;
     const rowSeg = segmentAt(def, d);
-    // 前の列から、この列までに横に動ける距離（REQ-STAGE-04）
-    const reach = t.sled.maxLateralSpeed * t.stage.reachFactor * (spacing / rowSeg.cruiseSpeed);
+    // 前の列から、この列までに横に動ける距離（REQ-STAGE-04）。坂で速くなる分を反映する（011）
+    const cruise = rowSeg.cruiseSpeed * maxCruiseFactor(def, d - spacing, d, t);
+    const reach = t.sled.maxLateralSpeed * t.stage.reachFactor * (spacing / cruise);
     gapCenter = clamp(gapCenter + (rng.next() * 2 - 1) * reach, -limitGap, limitGap);
 
     const blocked = placeObstacles(rng, rowSeg, d, gapCenter, gapHalf, roadHalf, pending);

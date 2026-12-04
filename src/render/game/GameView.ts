@@ -1,20 +1,30 @@
-import { Color, DirectionalLight, Fog, HemisphereLight, Scene, type Object3D } from 'three';
+import { Color, DirectionalLight, Fog, HemisphereLight, Scene } from 'three';
 import type { Tuning } from '../../config/tuning.ts';
 import type { GameEvent } from '../../sim/game/events.ts';
 import type { GameSim } from '../../sim/game/GameSim.ts';
+import { CoursePath } from '../../sim/stage/course.ts';
+import type { StageDef } from '../../sim/stage/stageDef.ts';
+import type { CameraTarget } from '../camera/cameraRig.ts';
 import { FollowCamera } from '../camera/FollowCamera.ts';
 import { flameScale, speedLineIntensity, sprayRate } from '../fx/intensity.ts';
 import { SnowSpray } from '../fx/SnowSpray.ts';
 import { SpeedLines } from '../fx/SpeedLines.ts';
 import type { ModelFactory } from '../models/ModelFactory.ts';
+import { CourseGround } from './CourseGround.ts';
 import { EntityView } from './EntityView.ts';
 import { Scenery } from './Scenery.ts';
 import { SledView } from './SledView.ts';
 
-/** 地面と道路の平面の長さ（ソリに合わせて動かす） */
-const GROUND_SPAN = 400;
+/** スタートの後ろと、ゴールの先に描く道の長さ（m） */
+const PATH_BEFORE = 100;
+const PATH_AFTER = 300;
 
 const lerp = (a: number, b: number, k: number): number => a + (b - a) * k;
+
+/** ステージのコースに沿った道筋を作る（011 design） */
+export function createCoursePath(stage: StageDef, step: number): CoursePath {
+  return new CoursePath(stage.course, -PATH_BEFORE, stage.length + PATH_AFTER, step);
+}
 
 /** ゲーム画面の 3D シーン。sim の状態を読んで描くだけで、sim は書き換えない */
 export class GameView {
@@ -26,10 +36,14 @@ export class GameView {
   private readonly sled: SledView;
   private readonly spray = new SnowSpray();
   private readonly lines = new SpeedLines();
-  private readonly ground: Object3D;
-  private readonly road: Object3D;
   private entities: EntityView | null = null;
+  private ground: CourseGround | null = null;
+  private stage: StageDef | null = null;
+  private path: CoursePath | null = null;
   private clock = 0;
+  private readonly world = { x: 0, y: 0, z: 0 };
+  private readonly floor = { x: 0, y: 0, z: 0 };
+  private readonly rear = { x: 0, y: 0, z: 0 };
 
   constructor(factory: ModelFactory, tuning: Tuning) {
     this.factory = factory;
@@ -43,13 +57,6 @@ export class GameView {
     sun.position.set(5, 10, 7);
     this.scene.add(sun);
 
-    this.ground = factory.create('env.snow-ground');
-    this.ground.scale.set(GROUND_SPAN, 1, GROUND_SPAN);
-    this.ground.position.y = -0.02;
-    this.road = factory.create('env.road');
-    this.road.scale.set(tuning.sled.roadHalfWidth * 2, 1, GROUND_SPAN);
-    this.scene.add(this.ground, this.road);
-
     this.scenery = new Scenery(factory, tuning);
     this.scene.add(...this.scenery.objects);
     this.sled = new SledView(factory, tuning);
@@ -60,8 +67,30 @@ export class GameView {
     this.scene.add(this.follow.camera);
   }
 
+  /** ステージが変わったら、コースに沿った道と地面を作り直す */
+  private useStage(stage: StageDef): CoursePath {
+    if (this.stage === stage && this.path) return this.path;
+    this.stage = stage;
+    const path = createCoursePath(stage, this.tuning.course.pathStep);
+    this.path = path;
+    if (this.ground) {
+      this.scene.remove(...this.ground.objects);
+      this.ground.dispose();
+    }
+    this.ground = new CourseGround(this.factory, path, {
+      roadHalfWidth: this.tuning.sled.roadHalfWidth,
+      groundHalfWidth: this.tuning.course.groundHalfWidth,
+      step: this.tuning.course.roadStep,
+    });
+    this.scene.add(...this.ground.objects);
+    this.scenery.setPath(path);
+    this.follow.setPath(path);
+    return path;
+  }
+
   /** 新しいプレイ（GameSim）に切り替える。配置物を作り直し、カメラを戻す */
   setSim(sim: GameSim): void {
+    const path = this.useStage(sim.stage);
     if (this.entities) {
       for (const o of this.entities.objects) {
         this.scene.remove(o);
@@ -70,7 +99,7 @@ export class GameView {
         });
       }
     }
-    this.entities = new EntityView(this.factory, sim.entities, this.tuning);
+    this.entities = new EntityView(this.factory, sim.entities, this.tuning, path);
     this.scene.add(...this.entities.objects);
     this.follow.reset(this.target(sim, 1));
     this.render(sim, 1, 0);
@@ -101,7 +130,8 @@ export class GameView {
     }
   }
 
-  private target(sim: GameSim, alpha: number) {
+  /** 道に沿った座標でのカメラの追う先（003） */
+  private target(sim: GameSim, alpha: number): CameraTarget {
     const { sled, prevSled } = sim;
     return {
       x: lerp(prevSled.x, sled.x, alpha),
@@ -114,20 +144,29 @@ export class GameView {
 
   /** 描画フレームごとに呼ぶ。frameDt は実時間（演出用） */
   render(sim: GameSim, alpha: number, frameDt: number): void {
+    const path = this.useStage(sim.stage);
     this.clock += frameDt;
     const tgt = this.target(sim, alpha);
     const distance = -tgt.z;
     const spin = lerp(sim.prevSpin, sim.spin, alpha);
     const boosting = sim.boosting;
     const speed = sim.sled.speed;
+    const here = path.sample(distance);
 
-    this.ground.position.z = tgt.z - GROUND_SPAN / 2 + 40;
-    this.road.position.z = this.ground.position.z;
     this.scenery.update(distance);
     this.entities?.update(distance, sim.time);
-    this.sled.update({ x: tgt.x, y: tgt.y, z: tgt.z, vx: tgt.vx, spin });
+    this.sled.update({
+      world: path.toWorld(distance, tgt.x, tgt.y, this.world),
+      ground: path.toWorld(distance, tgt.x, 0, this.floor),
+      heading: here.heading,
+      grade: here.grade,
+      y: tgt.y,
+      vx: tgt.vx,
+      spin,
+    });
     this.sled.flame.update(flameScale(speed, boosting, this.clock), boosting);
-    this.spray.update(frameDt, sprayRate(speed, sim.airborne), tgt.x, tgt.z, tgt.vx, speed);
+    const rear = path.toWorld(distance - 0.8, tgt.x, 0, this.rear);
+    this.spray.update(frameDt, sprayRate(speed, sim.airborne), rear, here.heading, tgt.vx, speed);
     this.follow.update(tgt, frameDt);
     const cam = this.follow.camera;
     this.lines.update(speedLineIntensity(speed, boosting), this.clock, cam.fov, cam.aspect);

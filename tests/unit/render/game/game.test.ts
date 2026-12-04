@@ -11,7 +11,10 @@ import {
   SCENERY_HALF_WIDTH,
 } from '../../../../src/render/game/sceneryLayout.ts';
 import { createModelFactory } from '../../../../src/render/models/ModelFactory.ts';
+import { CoursePath, FLAT_COURSE } from '../../../../src/sim/stage/course.ts';
 import { createEntity } from '../../../../src/sim/stage/entity.ts';
+
+const FLAT = new CoursePath(FLAT_COURSE, -100, 500, 1);
 
 const factory = () => createModelFactory({ manifest: {}, loadGltf: vi.fn(), warn: vi.fn() });
 
@@ -51,7 +54,7 @@ describe('配置物の描画', () => {
   ];
 
   it('[REQ-OBS-07] アセットごとに1つのインスタンス群を作り、全部を最初に並べる', () => {
-    const view = new EntityView(factory(), entities, tuning);
+    const view = new EntityView(factory(), entities, tuning, FLAT);
     expect(view.groupCount).toBe(3);
     expect(view.objects).toHaveLength(3);
     const cars = view.objects[0]?.children[0] as InstancedMesh;
@@ -63,7 +66,7 @@ describe('配置物の描画', () => {
 
   it('[REQ-OBS-04][REQ-OBS-05] 取得済みのコインは消え、衝突した障害物は跳ね飛んでから消える', () => {
     const list = entities.map((e) => ({ ...e }));
-    const view = new EntityView(factory(), list, tuning);
+    const view = new EntityView(factory(), list, tuning, FLAT);
     const car = list[0] as (typeof list)[number];
     const coin = list[1] as (typeof list)[number];
     car.hit = true;

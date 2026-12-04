@@ -1,6 +1,7 @@
-import type { Object3D } from 'three';
-import type { AssetId } from '../../config/assets.ts';
+import { Euler, Matrix4, Quaternion, Vector3, type Object3D } from 'three';
+import { ASSETS, type AssetId } from '../../config/assets.ts';
 import type { Tuning } from '../../config/tuning.ts';
+import { CoursePath, FLAT_COURSE, gradeAt, headingAt } from '../../sim/stage/course.ts';
 import type { InstancedModel, ModelFactory } from '../models/ModelFactory.ts';
 import { buildTileLayout, type Placement } from './sceneryLayout.ts';
 
@@ -20,6 +21,28 @@ export function visibleTiles(
 }
 
 /**
+ * 長さ可変の背景（塀・生け垣・電線）を maxLength 以下に分ける（REQ-COURSE-05）。
+ * カーブでも、まっすぐな部品が道にはみ出さないようにするため。
+ */
+export function splitLongPlacements(layout: readonly Placement[], maxLength: number): Placement[] {
+  const out: Placement[] = [];
+  for (const p of layout) {
+    const len = p.length;
+    if (len === undefined || len <= maxLength || !ASSETS[p.id].variableLength) {
+      out.push(p);
+      continue;
+    }
+    const n = Math.ceil(len / maxLength);
+    const piece = len / n;
+    for (let k = 0; k < n; k++) {
+      // タイルの中では z が奥へ負。中心 p.z から手前（+）側の端を起点に並べる
+      out.push({ ...p, z: p.z + len / 2 - (k + 0.5) * piece, length: piece });
+    }
+  }
+  return out;
+}
+
+/**
  * 道の両側の住宅街（REQ-STAGE-08）。
  * タイルを使い回し、ソリの距離に合わせて z = -(番号 × タイルの長さ) へ並べ直す。
  */
@@ -30,13 +53,24 @@ export class Scenery {
   private readonly tuning: Tuning;
   /** タイル番号ごとに、どのスロットに置いたか（スロット = 番号 mod tileCount） */
   private readonly slotTile: number[];
+  private path: CoursePath;
+  private readonly p = { x: 0, y: 0, z: 0 };
+  private readonly m = new Matrix4();
+  private readonly q = new Quaternion();
+  private readonly e = new Euler();
+  private readonly v = new Vector3();
+  private readonly sc = new Vector3();
 
   constructor(factory: ModelFactory, tuning: Tuning) {
     this.tuning = tuning;
     const { scenery, sled } = tuning;
     this.tileCount = Math.ceil((scenery.fogFar + scenery.behind) / scenery.tileLength) + 1;
     this.slotTile = new Array<number>(this.tileCount).fill(Number.NaN);
-    const layout = buildTileLayout(scenery.tileLength, sled.roadHalfWidth * 2);
+    this.path = new CoursePath(FLAT_COURSE, -100, 100, 1);
+    const layout = splitLongPlacements(
+      buildTileLayout(scenery.tileLength, sled.roadHalfWidth * 2),
+      tuning.course.scenerySplit,
+    );
     const byId = new Map<AssetId, Placement[]>();
     for (const p of layout) byId.set(p.id, [...(byId.get(p.id) ?? []), p]);
     for (const [id, placements] of byId) {
@@ -51,6 +85,12 @@ export class Scenery {
     this.update(0);
   }
 
+  /** コースを切り替える（全部を並べ直す） */
+  setPath(path: CoursePath): void {
+    this.path = path;
+    this.slotTile.fill(Number.NaN);
+  }
+
   /** ソリの距離に合わせて、表示範囲のタイルを並べる */
   update(distance: number): void {
     const { tileLength, behind } = this.tuning.scenery;
@@ -61,15 +101,26 @@ export class Scenery {
       if (this.slotTile[slot] === tile) continue;
       this.slotTile[slot] = tile;
       changed = true;
-      const tileZ = -tile * tileLength;
+      const tileStart = tile * tileLength;
       for (const { model, placements } of this.groups) {
         placements.forEach((p, i) => {
-          model.setTransform(
-            slot * placements.length + i,
-            { x: p.x, y: p.y ?? 0, z: tileZ + p.z },
-            p.rotationY ?? 0,
-            p.length ?? 1,
+          // タイル内の z（奥へ負）を、道に沿った距離に直してコースに乗せる（REQ-COURSE-05）
+          const s = tileStart - p.z;
+          const world = this.path.toWorld(s, p.x, p.y ?? 0, this.p);
+          const rotY = (p.rotationY ?? 0) - headingAt(this.path.course, s);
+          const index = slot * placements.length + i;
+          if (p.length === undefined) {
+            model.setTransform(index, world, rotY);
+            return;
+          }
+          // 塀・生け垣・電線は、坂に沿って前後に傾け、つなぎ目に段差ができないようにする
+          const pitch = Math.atan(gradeAt(this.path.course, s));
+          this.m.compose(
+            this.v.set(world.x, world.y, world.z),
+            this.q.setFromEuler(this.e.set(pitch, rotY, 0, 'YXZ')),
+            this.sc.set(1, 1, p.length),
           );
+          model.setMatrix(index, this.m);
         });
       }
     }

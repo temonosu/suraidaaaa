@@ -79,6 +79,19 @@ export interface FlowTuning {
   goalTimeScale: number;
 }
 
+export interface CourseTuning {
+  slopeAccel: number;
+  slopeCruiseGain: number;
+  minCruiseFactor: number;
+  maxCruiseFactor: number;
+  maxGrade: number;
+  minRadius: number;
+  pathStep: number;
+  roadStep: number;
+  groundHalfWidth: number;
+  scenerySplit: number;
+}
+
 export interface FlickTuning {
   flickWindowMs: number;
   flickMinSpeed: number;
@@ -133,6 +146,8 @@ export interface Tuning {
     knockUpSpeed: number;
     coinSpin: number;
   };
+  /** 011 design: コースの起伏とカーブ */
+  course: CourseTuning;
   /** 006 design: 爽快演出 */
   feel: FeelTuning;
   /** 006 / 007 design: 得点 */
@@ -228,6 +243,18 @@ export const tuning: Tuning = {
     knockDuration: 1.2,
     knockUpSpeed: 7,
     coinSpin: 4,
+  },
+  course: {
+    slopeAccel: 8,
+    slopeCruiseGain: 2.5,
+    minCruiseFactor: 0.75,
+    maxCruiseFactor: 1.35,
+    maxGrade: 0.12,
+    minRadius: 100,
+    pathStep: 1,
+    roadStep: 2,
+    groundHalfWidth: 80,
+    scenerySplit: 10,
   },
   feel: {
     nearMissGap: 0.6,

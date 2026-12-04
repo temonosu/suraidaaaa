@@ -3,8 +3,12 @@
   "name": "雪の住宅街",
   "seed": 20261204,
   "length": 2850,
-  "parTime": 62,
-  "rank": { "S": 25000, "A": 15000, "B": 8000 },
+  "parTime": 58,
+  "rank": {
+    "S": 25000,
+    "A": 15000,
+    "B": 9000
+  },
   "segments": [
     {
       "from": 0,
@@ -13,7 +17,11 @@
       "rowSpacing": [34, 46],
       "obstacleChance": 0.55,
       "maxObstacles": 1,
-      "obstacles": { "obs.traffic-cone": 3, "obs.trash-station": 2, "obs.bicycle": 2 },
+      "obstacles": {
+        "obs.traffic-cone": 3,
+        "obs.trash-station": 2,
+        "obs.bicycle": 2
+      },
       "coinChance": 0.6,
       "fuelChance": 0.12,
       "rampChance": 0.05,
@@ -74,5 +82,86 @@
       "rampChance": 0,
       "boostPadChance": 0
     }
-  ]
+  ],
+  "course": {
+    "curves": [
+      {
+        "from": 200,
+        "to": 380,
+        "turn": 25
+      },
+      {
+        "from": 520,
+        "to": 700,
+        "turn": -30
+      },
+      {
+        "from": 880,
+        "to": 1080,
+        "turn": 35
+      },
+      {
+        "from": 1250,
+        "to": 1400,
+        "turn": -20
+      },
+      {
+        "from": 1580,
+        "to": 1780,
+        "turn": 30
+      },
+      {
+        "from": 1980,
+        "to": 2180,
+        "turn": -35
+      },
+      {
+        "from": 2330,
+        "to": 2490,
+        "turn": 25
+      },
+      {
+        "from": 2600,
+        "to": 2760,
+        "turn": -20
+      }
+    ],
+    "slopes": [
+      {
+        "from": 300,
+        "to": 450,
+        "rise": -10
+      },
+      {
+        "from": 800,
+        "to": 980,
+        "rise": -14
+      },
+      {
+        "from": 1150,
+        "to": 1300,
+        "rise": 8
+      },
+      {
+        "from": 1450,
+        "to": 1650,
+        "rise": -16
+      },
+      {
+        "from": 1880,
+        "to": 2030,
+        "rise": 9
+      },
+      {
+        "from": 2200,
+        "to": 2450,
+        "rise": -20
+      },
+      {
+        "from": 2580,
+        "to": 2720,
+        "rise": -10
+      }
+    ]
+  }
 }

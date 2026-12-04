@@ -14,3 +14,8 @@ export function sledTilt(vx: number, t: SledViewTuning): { roll: number; yaw: nu
     yaw: -vx * t.yawPerSpeed,
   };
 }
+
+/** 坂でのソリの前後の傾き（REQ-COURSE-07）。下り坂（勾配が負）で前に傾く（負） */
+export function sledPitch(grade: number): number {
+  return Math.atan(grade);
+}

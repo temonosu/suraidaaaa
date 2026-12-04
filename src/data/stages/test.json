@@ -4,7 +4,11 @@
   "seed": 7,
   "length": 400,
   "parTime": 10,
-  "rank": { "S": 3000, "A": 2000, "B": 1000 },
+  "rank": {
+    "S": 3000,
+    "A": 2000,
+    "B": 1000
+  },
   "segments": [
     {
       "from": 0,
@@ -13,11 +17,29 @@
       "rowSpacing": [40, 50],
       "obstacleChance": 0.5,
       "maxObstacles": 1,
-      "obstacles": { "obs.traffic-cone": 1 },
+      "obstacles": {
+        "obs.traffic-cone": 1
+      },
       "coinChance": 0.8,
       "fuelChance": 0.2,
       "rampChance": 0,
       "boostPadChance": 0.2
     }
-  ]
+  ],
+  "course": {
+    "curves": [
+      {
+        "from": 60,
+        "to": 260,
+        "turn": -25
+      }
+    ],
+    "slopes": [
+      {
+        "from": 120,
+        "to": 320,
+        "rise": -14
+      }
+    ]
+  }
 }

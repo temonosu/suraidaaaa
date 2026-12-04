@@ -135,7 +135,7 @@ IDは一度振ったら **再利用しない**。要件を廃止しても番号�
 | 008 | audio | — | — | — | M5 |
 | 009 | mobile-performance | — | — | — | M6 |
 | 010 | deploy | — | — | — | M6 |
-| 011 | [course-shape](features/011-course-shape/) | approved※ | approved※ | approved※ | M3 |
+| 011 | [course-shape](features/011-course-shape/) | approved※ | approved※ | approved※（実装済み・実機検証待ち） | M3 |
 
 「—」はファイル未作成。着手するときに `_templates/` から作る。
 ※ は委任承認（`approved_by: delegated`）。人間のレビュー待ち。

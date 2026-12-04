@@ -1,4 +1,6 @@
 import { ASSETS, isAssetId, type AssetId } from '../../config/assets.ts';
+import { tuning } from '../../config/tuning.ts';
+import { parseCourse, type CourseDef, type CourseLimits } from './course.ts';
 
 export type ObstacleAssetId = Extract<AssetId, `obs.${string}`>;
 
@@ -26,9 +28,12 @@ export interface StageDef {
   readonly parTime: number;
   readonly rank: { readonly S: number; readonly A: number; readonly B: number };
   readonly segments: readonly SegmentDef[];
+  /** カーブと坂（011）。省略時は平らな直線 */
+  readonly course: CourseDef;
 }
 
 export class StageDefError extends Error {}
+export { CourseDefError } from './course.ts';
 
 type Obj = Record<string, unknown>;
 
@@ -101,7 +106,7 @@ function parseSegment(raw: unknown, i: number): SegmentDef {
 }
 
 /** JSON から読んだ値を検証してステージ定義にする（REQ-STAGE-01） */
-export function parseStageDef(raw: unknown): StageDef {
+export function parseStageDef(raw: unknown, limits: CourseLimits = tuning.course): StageDef {
   if (!isObj(raw)) throw new StageDefError('ステージ定義はオブジェクトで指定してください');
   const length = num(raw, 'length', 'stage', 0);
   if (length <= 0) throw new StageDefError('stage.length は 0 より大きくしてください');
@@ -135,6 +140,7 @@ export function parseStageDef(raw: unknown): StageDef {
     parTime: num(raw, 'parTime', 'stage', 0),
     rank: { S, A, B },
     segments,
+    course: parseCourse(raw['course'], length, limits),
   };
 }
 

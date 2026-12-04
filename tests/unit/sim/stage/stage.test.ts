@@ -4,7 +4,11 @@ import testRaw from '../../../../src/data/stages/test.json';
 import { tuning } from '../../../../src/config/tuning.ts';
 import { createRng } from '../../../../src/sim/random.ts';
 import { footprint } from '../../../../src/sim/stage/footprint.ts';
-import { freeIntervals, generateStage } from '../../../../src/sim/stage/generateStage.ts';
+import {
+  freeIntervals,
+  generateStage,
+  maxCruiseFactor,
+} from '../../../../src/sim/stage/generateStage.ts';
 import {
   parseStageDef,
   segmentAt,
@@ -133,7 +137,8 @@ describe('配置の生成', () => {
       const reach =
         tuning.sled.maxLateralSpeed *
         tuning.stage.reachFactor *
-        (spacing / segmentAt(stage1, row.d).cruiseSpeed);
+        (spacing /
+          (segmentAt(stage1, row.d).cruiseSpeed * maxCruiseFactor(stage1, prevD, row.d, tuning)));
       expect(Math.abs(row.gapCenter - prevGap)).toBeLessThanOrEqual(reach + 1e-9);
       prevD = row.d;
       prevGap = row.gapCenter;

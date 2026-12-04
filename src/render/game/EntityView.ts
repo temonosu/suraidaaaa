@@ -2,6 +2,7 @@ import { Euler, Matrix4, Quaternion, Vector3, type Object3D } from 'three';
 import type { AssetId } from '../../config/assets.ts';
 import type { Tuning } from '../../config/tuning.ts';
 import type { GameEvent } from '../../sim/game/events.ts';
+import { headingAt, type CoursePath } from '../../sim/stage/course.ts';
 import type { Entity } from '../../sim/stage/entity.ts';
 import type { InstancedModel, ModelFactory } from '../models/ModelFactory.ts';
 
@@ -37,10 +38,18 @@ export class EntityView {
   private readonly e = new Euler();
   private readonly p = new Vector3();
   private readonly s = new Vector3(1, 1, 1);
+  private readonly w = { x: 0, y: 0, z: 0 };
+  private readonly path: CoursePath;
 
-  constructor(factory: ModelFactory, entities: readonly Entity[], tuning: Tuning) {
+  constructor(
+    factory: ModelFactory,
+    entities: readonly Entity[],
+    tuning: Tuning,
+    path: CoursePath,
+  ) {
     this.entities = entities;
     this.tuning = tuning;
+    this.path = path;
     const counts = new Map<AssetId, number>();
     for (const e of entities) counts.set(e.asset, (counts.get(e.asset) ?? 0) + 1);
     for (const [asset, count] of counts) {
@@ -73,10 +82,11 @@ export class EntityView {
 
   private placeStatic(e: Entity, rotY = 0): void {
     const { model, index } = this.slot(e);
+    // 道に沿った座標からコースに乗せる（REQ-COURSE-05）
     model.setTransform(
       index,
-      { x: e.x, y: this.baseY(e), z: -e.d },
-      rotY + (e.rotY ? Math.PI / 2 : 0),
+      this.path.toWorld(e.d, e.x, this.baseY(e), this.w),
+      rotY + (e.rotY ? Math.PI / 2 : 0) - headingAt(this.path.course, e.d),
     );
     this.dirty.add(model);
   }
@@ -137,8 +147,14 @@ export class EntityView {
     const spin = t * 9;
     const shrink = 1 - Math.max((t / collision.knockDuration - 0.7) / 0.3, 0);
     const { model, index } = this.slot(e);
-    this.p.set(e.x + sideways, up, -e.d - forward);
-    this.q.setFromEuler(this.e.set(-spin, k.side * spin * 0.6, k.side * spin * 0.4));
+    // 道に沿った座標で動かしてから、コースに乗せる
+    const d = e.d + forward;
+    const w = this.path.toWorld(d, e.x + sideways, up, this.w);
+    this.p.set(w.x, w.y, w.z);
+    const heading = headingAt(this.path.course, d);
+    this.q.setFromEuler(
+      this.e.set(-spin, k.side * spin * 0.6 - heading, k.side * spin * 0.4, 'YXZ'),
+    );
     this.s.setScalar(Math.max(shrink, 0.001));
     this.m.compose(this.p, this.q, this.s);
     model.setMatrix(index, this.m);
