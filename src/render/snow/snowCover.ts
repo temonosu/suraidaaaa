@@ -1,4 +1,4 @@
-import { Color, type Material, type WebGLProgramParametersWithUniforms } from 'three';
+import { Color, Vector4, type Material, type WebGLProgramParametersWithUniforms } from 'three';
 import { categoryOf, type AssetId } from '../../config/assets.ts';
 import type { SnowTuning } from '../../config/tuning.ts';
 
@@ -55,6 +55,14 @@ export class SnowUniforms {
   /** 近くの路面（NearSnow）が覆う、道に沿った距離の範囲。遠くの道路はここを描かない */
   readonly uNearFrom = { value: -1e9 };
   readonly uNearTo = { value: -1e9 };
+  /** 近くの路面が覆う横の範囲（近くの路面の中心から ±m）。遠くの道路はここを描かない */
+  readonly uNearHalf = { value: 1e9 };
+  /**
+   * ソリの近くの道の分岐（011 REQ-COURSE-12）：(from, to, approach, 広がりの最大)。広がりの最大が 0 なら分岐なし。
+   * 近くの路面は、ソリのいる側（uNearSide）の道に合わせて横にずれる
+   */
+  readonly uFork = { value: new Vector4(0, 1, 1, 0) };
+  readonly uNearSide = { value: 1 };
   private readonly t: SnowTuning;
 
   constructor(t: SnowTuning) {

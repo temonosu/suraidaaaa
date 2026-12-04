@@ -40,8 +40,9 @@ export class FollowCamera {
   reset(target: CameraTarget): void {
     const fresh = createCameraRig(this.tuning.camera);
     Object.assign(this.rig, fresh);
-    this.rig.camX = target.x * this.tuning.camera.followRatio;
-    this.apply(target);
+    const local = localTarget(target);
+    this.rig.camX = local.x * this.tuning.camera.followRatio;
+    this.apply(local, target.shift ?? 0);
   }
 
   /** 視野角を一気に広げる（006 REQ-FEEL-14） */
@@ -55,20 +56,21 @@ export class FollowCamera {
 
   /** 描画フレームごとに呼ぶ */
   update(target: CameraTarget, dt: number): void {
-    stepCameraRig(this.rig, target, dt, this.tuning.camera);
-    this.apply(target);
+    const local = localTarget(target);
+    stepCameraRig(this.rig, local, dt, this.tuning.camera);
+    this.apply(local, target.shift ?? 0);
   }
 
-  private apply(target: CameraTarget): void {
+  private apply(target: CameraTarget, shift: number): void {
     const pose = cameraPose(this.rig, target, this.tuning.camera);
     const cam = this.camera;
     // cameraRig は道に沿った座標（z = −距離、高さはその地点の地面から）で計算する。コースに乗せる（REQ-COURSE-06）
     const [px, py, pz] = pose.position;
-    const pos = this.path.toWorld(-pz, px, py, this.p);
+    const pos = this.path.toWorld(-pz, px + shift, py, this.p);
     cam.position.set(pos.x, pos.y, pos.z);
     cam.up.set(0, 1, 0);
     const [lx, ly, lz] = pose.lookAt;
-    const look = this.path.toWorld(-lz, lx, ly, this.p);
+    const look = this.path.toWorld(-lz, lx + shift, ly, this.p);
     cam.lookAt(look.x, look.y, look.z);
     cam.rotateZ(pose.roll + (target.bank ?? 0));
     if (Math.abs(cam.fov - pose.fov) > 0.01) {
@@ -76,4 +78,10 @@ export class FollowCamera {
       cam.updateProjectionMatrix();
     }
   }
+}
+
+/** 道の分岐で道が広がって動いた分（shift）を除いた、追う先（011 REQ-COURSE-12） */
+function localTarget(target: CameraTarget): CameraTarget {
+  const shift = target.shift ?? 0;
+  return shift === 0 ? target : { ...target, x: target.x - shift };
 }

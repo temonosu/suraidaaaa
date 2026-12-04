@@ -110,6 +110,7 @@ targetX = clamp(targetX + input.steer * steerGain, -limit, +limit)   // 端を�
 ```
 - `steerGain`（m / 画面幅）は「画面幅いっぱいに指を動かすと何 m 動くか」。画面幅で正規化しているので、端末の大きさによらない（REQ-SLED-05）。
 - 縦の移動は `SwipeInput` が捨てる（REQ-SLED-09）。
+- 道の分岐（011 REQ-COURSE-12。2026-12-04 追加）：`±limit` の代わりに範囲 `LateralBounds {lo, hi}` を使う（`roadBounds`、`forkBounds`）。分離帯があれば、いる側の道の内側だけ。範囲と、道と一緒に動くことは [011 design「道の分岐と合流」](../011-course-shape/design.md) を参照。
 
 ### 横移動の追従（REQ-SLED-06）
 ```

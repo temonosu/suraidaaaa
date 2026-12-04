@@ -141,6 +141,8 @@ export interface CourseTuning {
   scenerySplit: number;
   /** 坂の頂上で浮くのに要る、遠心力が重力を超える分（m/s²。REQ-COURSE-09） */
   hopMinAccel: number;
+  /** 道の分岐で、道が横へ広がる速さの上限（m/m。REQ-COURSE-12） */
+  maxForkDrift: number;
   /** カーブのバンクの角度 = bankGain × 曲がる速さ（rad/m）（REQ-COURSE-10） */
   bankGain: number;
   /** バンクの角度の上限（rad） */
@@ -394,6 +396,7 @@ export const tuning: Tuning = {
     groundHalfWidth: 80,
     scenerySplit: 10,
     hopMinAccel: 3,
+    maxForkDrift: 0.14,
     bankGain: 30,
     maxBank: 0.17,
     cameraBankRatio: 0.6,

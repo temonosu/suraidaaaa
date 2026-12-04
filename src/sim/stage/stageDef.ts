@@ -106,7 +106,10 @@ function parseSegment(raw: unknown, i: number): SegmentDef {
 }
 
 /** JSON から読んだ値を検証してステージ定義にする（REQ-STAGE-01） */
-export function parseStageDef(raw: unknown, limits: CourseLimits = tuning.course): StageDef {
+export function parseStageDef(
+  raw: unknown,
+  limits: CourseLimits = { ...tuning.course, laneHalf: tuning.sled.roadHalfWidth },
+): StageDef {
   if (!isObj(raw)) throw new StageDefError('ステージ定義はオブジェクトで指定してください');
   const length = num(raw, 'length', 'stage', 0);
   if (length <= 0) throw new StageDefError('stage.length は 0 より大きくしてください');

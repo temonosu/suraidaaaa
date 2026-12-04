@@ -52,6 +52,7 @@ export class NearSnow {
     this.snow = snow;
     this.t = t;
     this.roadHalfWidth = roadHalfWidth;
+    snow.uNearHalf.value = roadHalfWidth;
     this.field = new SnowField(roadHalfWidth, t);
     this.texture = new DataTexture(this.data, 1, 1);
     this.fieldTex = new DataTexture(this.fieldBytes, 1, 1);
@@ -182,7 +183,10 @@ export class NearSnow {
     this.uploadField();
   }
 
-  /** 毎フレーム呼ぶ。s と x はソリの道に沿った距離と横位置。dt は実時間（回復の速さ） */
+  /**
+   * 毎フレーム呼ぶ。s と x はソリの道に沿った距離と横位置。dt は実時間（回復の速さ）。
+   * shift は、道の分岐で近くの路面をずらす量（ソリの所の値。uFork・uNearSide と同じもの。011 REQ-COURSE-12）
+   */
   update(
     path: CoursePath,
     s: number,
@@ -190,6 +194,7 @@ export class NearSnow {
     grounded: boolean,
     dt: number,
     relief: RoadReliefSampler | null = null,
+    shift = 0,
   ): void {
     // 行は道に沿った距離 k × rowStep に揃える（頂点が雪の模様の上を滑らないように）
     const start = Math.floor((s - this.t.nearBack) / this.rowStep);
@@ -217,7 +222,7 @@ export class NearSnow {
     }
 
     // ソリの跡：動的圧雪に描き込んで送る
-    this.field.update(dt, s, x, grounded);
+    this.field.update(dt, s, x - shift, grounded);
     this.uploadField();
     const win = this.field.window();
     (this.uniforms.uFieldWindow as IUniform<Vector2>).value.set(
@@ -228,8 +233,8 @@ export class NearSnow {
   }
 
   /** ソリの下の沈み込みの深さ（m）。ソリを押し固めた雪に沈めて描くのに使う（REQ-SNOW-03） */
-  depthUnder(s: number, x: number): number {
-    return this.field.depthAt(x, s) * this.t.snowDepth;
+  depthUnder(s: number, x: number, shift = 0): number {
+    return this.field.depthAt(x - shift, s) * this.t.snowDepth;
   }
 
   dispose(): void {

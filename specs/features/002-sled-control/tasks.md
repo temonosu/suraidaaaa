@@ -38,3 +38,7 @@ updated: 2026-12-04
 ### 2026-12-04 claude@claude/gallant-davinci-larg6o
 - 完了: T-SLED-06（ソリの傾きは `render/game/sledPose.ts` と `SledView` で描画。単体テストも追加）
 - 次にやること: 実機での手動検証（REQ-SLED-19、NFR-SLED-02）
+
+### 2026-12-04 claude@claude/gallant-davinci-larg6o（道の分岐）
+- REQ-SLED-07 に、道が分かれている区間の制限を追加（011 REQ-COURSE-12）。実装とテストは 011 の T-COURSE-09、T-COURSE-15（`sledPhysics` の `LateralBounds`・`forkBounds`、tests/unit/sim/game/fork.test.ts）
+- 手動検証が必要: 分離帯の手前で止まる感じ（道の端と同じか）

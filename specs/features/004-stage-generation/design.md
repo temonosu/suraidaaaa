@@ -103,6 +103,7 @@ d = length → ゴールゲート（x=0）
 ## 011 による拡張
 - ステージ定義に任意の `course`（カーブと坂）が加わった。形と検証は [011 design](../011-course-shape/design.md) を参照。
 - 配置の生成は道に沿った座標のままで、カーブの影響を受けない。列の間に横へ動ける距離は、坂で変わる巡航速度（`cruiseSpeed × cruiseFactor`）で計算する。
+- 道の分岐（011 REQ-COURSE-12。2026-12-04 追加）：分かれきった区間では左右の道それぞれに列を置き、広げる・寄せる区間には置かない。置き方と `StageRow` の `center`・`lane` は [011 design「道の分岐と合流」](../011-course-shape/design.md) を参照。陸橋・立体交差と分岐の区間のタイルには横道を作らない。
 
 ## 背景（REQ-STAGE-08）
 - 001 の `buildTileLayout` を `render/game/sceneryLayout.ts` に移し、デモシーンとゲーム画面の両方から使う。

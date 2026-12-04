@@ -18,6 +18,29 @@ export function lateralLimit(t: SledTuning): number {
   return Math.max(t.roadHalfWidth - t.halfWidth, 0);
 }
 
+/** ソリの中心が動ける横位置の範囲 [lo, hi]（m） */
+export interface LateralBounds {
+  readonly lo: number;
+  readonly hi: number;
+}
+
+/** ふつうの道の範囲（±lateralLimit） */
+export function roadBounds(t: SledTuning): LateralBounds {
+  const limit = lateralLimit(t);
+  return { lo: -limit, hi: limit };
+}
+
+/**
+ * 道の分岐（011 REQ-COURSE-12）を含めた範囲。spread は左右の道の中心の横位置、side はソリのいる側。
+ * 分離帯（半分の幅 spread − 道幅の半分）があれば、その側の道の内側だけ
+ */
+export function forkBounds(t: SledTuning, spread: number, side: -1 | 1): LateralBounds {
+  const outer = Math.max(t.roadHalfWidth + spread - t.halfWidth, 0);
+  const inner = spread - t.roadHalfWidth + t.halfWidth;
+  if (inner <= 0) return { lo: -outer, hi: outer };
+  return side > 0 ? { lo: inner, hi: outer } : { lo: -outer, hi: -inner };
+}
+
 /** 前進と自動加速（REQ-SLED-01, 02） */
 export function stepForward(s: SledState, dt: number, t: SledTuning, p: SledParams): void {
   s.speed += (p.cruiseSpeed - s.speed) * (1 - Math.exp(-dt / t.accelTau));
@@ -25,8 +48,12 @@ export function stepForward(s: SledState, dt: number, t: SledTuning, p: SledPara
 }
 
 /** 横移動：目標への追従、速度と加速度の上限、道幅の制限（REQ-SLED-06, 07） */
-export function stepLateral(s: SledState, dt: number, t: SledTuning): void {
-  const limit = lateralLimit(t);
+export function stepLateral(
+  s: SledState,
+  dt: number,
+  t: SledTuning,
+  b: LateralBounds = roadBounds(t),
+): void {
   const maxV = s.dashTime > 0 ? t.dashMaxLateralSpeed : t.maxLateralSpeed;
   const desired = clamp((s.targetX - s.x) / t.followTime, -maxV, maxV);
   const maxDv = t.lateralAccel * dt;
@@ -43,8 +70,8 @@ export function stepLateral(s: SledState, dt: number, t: SledTuning): void {
     s.x = s.targetX;
     s.vx = 0;
   }
-  if (s.x <= -limit || s.x >= limit) {
-    s.x = clamp(s.x, -limit, limit);
+  if (s.x <= b.lo || s.x >= b.hi) {
+    s.x = clamp(s.x, b.lo, b.hi);
     s.vx = 0;
   }
   if (s.dashTime > 0) {
@@ -54,12 +81,16 @@ export function stepLateral(s: SledState, dt: number, t: SledTuning): void {
 }
 
 /** 入力を目標横位置に反映する（REQ-SLED-04, 07, 08, 11, 13） */
-export function applyInput(s: SledState, input: InputFrame, t: SledTuning): void {
-  const limit = lateralLimit(t);
+export function applyInput(
+  s: SledState,
+  input: InputFrame,
+  t: SledTuning,
+  b: LateralBounds = roadBounds(t),
+): void {
   // 端を超えた分は捨てる（蓄積しない）
-  s.targetX = clamp(s.targetX + input.steer * t.steerGain, -limit, limit);
+  s.targetX = clamp(s.targetX + input.steer * t.steerGain, b.lo, b.hi);
   if (input.flick !== 0) {
-    s.targetX = clamp(s.targetX + input.flick * t.dashDistance, -limit, limit);
+    s.targetX = clamp(s.targetX + input.flick * t.dashDistance, b.lo, b.hi);
     s.dashTime = t.dashDuration;
     s.dashDir = input.flick;
   }
@@ -72,10 +103,11 @@ export function stepSled(
   dt: number,
   t: SledTuning,
   p: SledParams,
+  b: LateralBounds = roadBounds(t),
 ): void {
-  applyInput(s, input, t);
+  applyInput(s, input, t, b);
   stepForward(s, dt, t, p);
-  stepLateral(s, dt, t);
+  stepLateral(s, dt, t, b);
 }
 
 /** 衝突時の減速（REQ-SLED-03）。横の状態には触れない */

@@ -1,10 +1,16 @@
 import { Euler, Matrix4, Quaternion, Vector3, type Object3D } from 'three';
 import { ASSETS, type AssetId } from '../../config/assets.ts';
 import type { Tuning } from '../../config/tuning.ts';
-import { CoursePath, FLAT_COURSE, gradeAt, headingAt } from '../../sim/stage/course.ts';
+import {
+  CoursePath,
+  FLAT_COURSE,
+  forkSpreadAt,
+  gradeAt,
+  headingAt,
+} from '../../sim/stage/course.ts';
 import type { InstancedModel, ModelFactory } from '../models/ModelFactory.ts';
 import { buildSideLayout, isTurned, type Placement } from './sceneryLayout.ts';
-import { CROSS_WIDTH, crossingAt } from './CourseGround.ts';
+import { CROSS_WIDTH, crossingAt, medianTop } from './CourseGround.ts';
 import {
   HOUSE_VARIANTS,
   blockStreetsIn,
@@ -17,6 +23,22 @@ import {
 
 /** 陸橋・立体交差を横切る道の中心から、背景を置かない範囲（道に沿った距離の半分。m） */
 const CROSS_CLEAR = CROSS_WIDTH / 2 + 3;
+/** 分離帯の生け垣1つの長さ（m）と、生け垣を置く分離帯の半分の幅の下限（m） */
+const MEDIAN_HEDGE = 6;
+const MEDIAN_HEDGE_FROM = 1.5;
+/** 分離帯の生け垣の、分離帯の端からの距離（m） */
+const MEDIAN_HEDGE_INSET = 0.6;
+/** 分離帯の木の間隔（m）と、木を置く分離帯の半分の幅の下限（m） */
+const MEDIAN_TREE = 12;
+const MEDIAN_TREE_FROM = 2.5;
+
+/** 背景を置くための、コースの情報（GameView から渡す） */
+export interface SceneryGround {
+  /** 横位置 x の道の外の地面の起伏（m。道の端の背景を地面に合わせる。011 REQ-COURSE-10、11） */
+  readonly shift?: (s: number, x: number) => number;
+  /** 道路の高さ（雪の起伏とバンク。m）。分離帯の上の背景に使う */
+  readonly surface?: (s: number, x: number) => number;
+}
 
 interface Group {
   readonly model: InstancedModel;
@@ -108,6 +130,12 @@ export class Scenery {
   private blocked: StreetBlock | undefined;
   /** 陸橋・立体交差を横切る道の中心（道に沿った距離） */
   private crossings: number[] = [];
+  /** 道の分岐で、道の端が外へ広がる分（m。011 REQ-COURSE-12） */
+  private spread: (s: number) => number = () => 0;
+  private surface: (s: number, x: number) => number = () => 0;
+  /** 分離帯の生け垣と木（道の両側の背景とは別に持つ） */
+  private readonly medianHedges: InstancedModel;
+  private readonly medianTrees: InstancedModel;
   private readonly p = { x: 0, y: 0, z: 0 };
   private readonly m = new Matrix4();
   private readonly q = new Quaternion();
@@ -141,6 +169,16 @@ export class Scenery {
       this.objects.push(model.object);
       this.groups.set(id, { model, used: 0 });
     }
+    // 分離帯の生け垣と木：表示範囲の長さ分（両側の生け垣、真ん中の木）
+    const span = this.tileCount * scenery.tileLength;
+    this.medianHedges = factory.createInstanced(
+      'env.hedge',
+      2 * Math.ceil(span / MEDIAN_HEDGE) + 2,
+    );
+    this.medianTrees = factory.createInstanced('env.tree', Math.ceil(span / MEDIAN_TREE) + 1);
+    this.medianHedges.object.name = 'median:env.hedge';
+    this.medianTrees.object.name = 'median:env.tree';
+    this.objects.push(this.medianHedges.object, this.medianTrees.object);
     this.update(0);
   }
 
@@ -164,11 +202,16 @@ export class Scenery {
   }
 
   /** コースを切り替える（全部を並べ直す） */
-  setPath(path: CoursePath, shift: (s: number, x: number) => number = () => 0): void {
+  setPath(path: CoursePath, ground: SceneryGround = {}): void {
     this.path = path;
-    this.shift = shift;
+    this.shift = ground.shift ?? (() => 0);
+    this.surface = ground.surface ?? (() => 0);
+    const half = this.tuning.sled.roadHalfWidth;
+    this.spread = path.course.forks ? (s) => forkSpreadAt(path.course, s, half) : () => 0;
     const lifts = path.course.lifts ?? [];
-    this.blocked = lifts.length > 0 ? blockStreetsIn(lifts, this.tuning.scenery) : undefined;
+    // 陸橋・立体交差と道の分岐の区間には横道を作らない（REQ-COURSE-11、12）
+    const spans = [...lifts, ...(path.course.forks ?? [])];
+    this.blocked = spans.length > 0 ? blockStreetsIn(spans, this.tuning.scenery) : undefined;
     this.crossings = lifts.map(crossingAt);
     this.slotTile.fill(Number.NaN);
   }
@@ -195,6 +238,44 @@ export class Scenery {
       model.setCount(used);
       model.commit();
     }
+    this.placeMedian(first * tileLength, (first + this.tileCount) * tileLength);
+  }
+
+  /** 道の分岐の分離帯の上に、両端に沿って生け垣、真ん中に木を置く（011 REQ-COURSE-12） */
+  private placeMedian(from: number, to: number): void {
+    const half = this.tuning.sled.roadHalfWidth;
+    const width = (s: number) => this.spread(s) - half;
+    let hedges = 0;
+    for (let s = Math.ceil(from / MEDIAN_HEDGE) * MEDIAN_HEDGE; s < to; s += MEDIAN_HEDGE) {
+      const c = s + MEDIAN_HEDGE / 2;
+      const m = Math.min(width(s), width(s + MEDIAN_HEDGE));
+      if (m < MEDIAN_HEDGE_FROM) continue;
+      for (const side of [-1, 1] as const) {
+        if (hedges >= this.medianHedges.count) break;
+        const x = side * (width(c) - MEDIAN_HEDGE_INSET);
+        const world = this.path.toWorld(c, x, this.surface(c, x) + medianTop(x, width(c)), this.p);
+        const pitch = Math.atan(gradeAt(this.path.course, c));
+        // 分離帯の端が広がる・寄る向きに合わせて回す（段差に見えないように）
+        const drift = (side * (width(s + MEDIAN_HEDGE) - width(s))) / MEDIAN_HEDGE;
+        const yaw = -headingAt(this.path.course, c) - Math.atan(drift);
+        this.m.compose(
+          this.v.set(world.x, world.y, world.z),
+          this.q.setFromEuler(this.e.set(pitch, yaw, 0, 'YXZ')),
+          this.sc.set(1, 1, MEDIAN_HEDGE * Math.hypot(1, drift)),
+        );
+        this.medianHedges.setMatrix(hedges++, this.m);
+      }
+    }
+    this.medianHedges.setCount(hedges);
+    this.medianHedges.commit();
+    let trees = 0;
+    for (let s = Math.ceil(from / MEDIAN_TREE) * MEDIAN_TREE; s < to; s += MEDIAN_TREE) {
+      if (width(s) < MEDIAN_TREE_FROM || trees >= this.medianTrees.count) continue;
+      const world = this.path.toWorld(s, 0, this.surface(s, 0) + medianTop(0, width(s)), this.p);
+      this.medianTrees.setTransform(trees++, world, -headingAt(this.path.course, s));
+    }
+    this.medianTrees.setCount(trees);
+    this.medianTrees.commit();
   }
 
   /** タイル tile の種類の配置を置く。一軒家は家の種類に差し替える（REQ-STAGE-11） */
@@ -233,7 +314,9 @@ export class Scenery {
   ): void {
     // タイル内の z（奥へ負）を、道に沿った距離に直してコースに乗せる（REQ-COURSE-05）
     const s = tileStart - p.z;
-    const world = this.path.toWorld(s, p.x, (p.y ?? 0) + this.shift(s, p.x), this.p);
+    // 道の分岐では、道の端が広がる分だけ外へずらす（REQ-COURSE-12）
+    const x = p.x + Math.sign(p.x) * this.spread(s);
+    const world = this.path.toWorld(s, x, (p.y ?? 0) + this.shift(s, x), this.p);
     const rotY = (p.rotationY ?? 0) - headingAt(this.path.course, s);
     if (tinted && p.tint !== undefined) model.setTint(index, p.tint);
     if (p.length === undefined) {

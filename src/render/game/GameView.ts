@@ -12,7 +12,14 @@ import {
 import type { Tuning } from '../../config/tuning.ts';
 import type { GameEvent } from '../../sim/game/events.ts';
 import type { GameSim } from '../../sim/game/GameSim.ts';
-import { bankAt, CoursePath, liftAt } from '../../sim/stage/course.ts';
+import {
+  bankAt,
+  CoursePath,
+  forkAt,
+  forkSpreadAt,
+  forkSpreadMax,
+  liftAt,
+} from '../../sim/stage/course.ts';
 import type { StageDef } from '../../sim/stage/stageDef.ts';
 import type { CameraTarget } from '../camera/cameraRig.ts';
 import { FollowCamera } from '../camera/FollowCamera.ts';
@@ -33,7 +40,7 @@ import { CarveSpray } from '../fx/CarveSpray.ts';
 import { warmUpScene } from '../scene/warmUp.ts';
 import { applyLook, sunDirection } from '../scene/look.ts';
 import { RoadReliefSampler } from '../snow/relief.ts';
-import { edgeGroundShift } from './CourseGround.ts';
+import { edgeGroundShift, roadReliefOf } from './CourseGround.ts';
 import { carveRate } from '../fx/intensity.ts';
 import { NearSnow } from '../snow/NearSnow.ts';
 import { SnowUniforms } from '../snow/snowCover.ts';
@@ -55,6 +62,8 @@ const VANISH_AHEAD = 60;
 const SINK_RATE = 12;
 
 const lerp = (a: number, b: number, k: number): number => a + (b - a) * k;
+/** 近くの路面の範囲にかかる分岐を探す、分岐の前後の距離（m） */
+const FORK_LOOK = 200;
 
 /** ステージのコースに沿った道筋を作る（011 design） */
 export function createCoursePath(stage: StageDef, step: number): CoursePath {
@@ -147,9 +156,14 @@ export class GameView {
     // 道の端の背景（電柱など）は、バンクで上下する道の外の地面に合わせる（011 REQ-COURSE-10）
     const roll = this.rollOf(path);
     const half = this.tuning.sled.roadHalfWidth;
-    // 陸橋・立体交差では、土手より外の背景を周りの地面の高さに置く（REQ-COURSE-11）
+    // 陸橋・立体交差では、土手より外の背景を周りの地面の高さに置く（REQ-COURSE-11）。
+    // 道の分岐では、道の端が広がった所を基準にする（REQ-COURSE-12）
     const lift = path.course.lifts ? (s: number) => liftAt(path.course, s) : undefined;
-    this.scenery.setPath(path, (s, x) => edgeGroundShift(s, x, half, this.tuning.snow, roll, lift));
+    const spread = (s: number) => forkSpreadAt(path.course, s, half);
+    this.scenery.setPath(path, {
+      shift: (s, x) => edgeGroundShift(s, x, half + spread(s), this.tuning.snow, roll, lift),
+      surface: roadReliefOf(this.tuning.snow, roll),
+    });
     this.follow.setPath(path);
     return path;
   }
@@ -331,8 +345,18 @@ export class GameView {
   /** 道に沿った座標でのカメラの追う先（003） */
   private target(sim: GameSim, alpha: number): CameraTarget {
     const { sled, prevSled } = sim;
+    const x = lerp(prevSled.x, sled.x, alpha);
+    const spread = this.path
+      ? forkSpreadAt(
+          this.path.course,
+          lerp(prevSled.distance, sled.distance, alpha),
+          this.tuning.sled.roadHalfWidth,
+        )
+      : 0;
     return {
-      x: lerp(prevSled.x, sled.x, alpha),
+      x,
+      // 道の分岐で、道が広がって動いた分（011 REQ-COURSE-12）
+      shift: Math.min(Math.max(x, -spread), spread),
       y: lerp(sim.prevY, sim.y, alpha),
       z: -lerp(prevSled.distance, sled.distance, alpha),
       vx: sled.vx,
@@ -350,6 +374,31 @@ export class GameView {
     };
   }
 
+  /**
+   * ソリの近くの道の分岐を、雪のシェーダーに渡す（011 REQ-COURSE-12）。
+   * 近くの路面をずらす、ソリの所の量（m）を返す
+   */
+  private useFork(path: CoursePath, distance: number, x: number): number {
+    const half = this.tuning.sled.roadHalfWidth;
+    const k = forkAt(path.course, distance);
+    const side = x >= 0 ? 1 : -1;
+    this.snow.uNearSide.value = side;
+    if (!k) {
+      // 近くの路面の範囲にかかる分岐も渡す（前後とも分岐の外では 0 になる）
+      const near = path.course.forks?.find(
+        (f) => distance > f.from - FORK_LOOK && distance < f.to + FORK_LOOK,
+      );
+      if (!near) {
+        this.snow.uFork.value.set(0, 1, 1, 0);
+        return 0;
+      }
+      this.snow.uFork.value.set(near.from, near.to, near.approach, forkSpreadMax(near, half));
+      return 0;
+    }
+    this.snow.uFork.value.set(k.from, k.to, k.approach, forkSpreadMax(k, half));
+    return side * forkSpreadAt(path.course, distance, half);
+  }
+
   /** 描画フレームごとに呼ぶ。frameDt は実時間（演出用） */
   render(sim: GameSim, alpha: number, frameDt: number): void {
     const path = this.useStage(sim.stage);
@@ -363,9 +412,11 @@ export class GameView {
 
     this.scenery.update(distance);
     this.entities?.update(distance, sim.time);
-    // 近くの路面とソリの溝（012）。ソリは自分が押し固めた雪に沈んで見える（REQ-SNOW-03）
-    this.near.update(path, distance, tgt.x, !sim.airborne, frameDt, this.relief);
-    const sinkTo = this.near.depthUnder(distance, tgt.x);
+    // 近くの路面とソリの溝（012）。ソリは自分が押し固めた雪に沈んで見える（REQ-SNOW-03）。
+    // 道の分岐では、ソリのいる側の道に合わせてずらす（011 REQ-COURSE-12）
+    const nearShift = this.useFork(path, distance, tgt.x);
+    this.near.update(path, distance, tgt.x, !sim.airborne, frameDt, this.relief, nearShift);
+    const sinkTo = this.near.depthUnder(distance, tgt.x, nearShift);
     this.sink += (sinkTo - this.sink) * Math.min(1, SINK_RATE * frameDt);
     const hereRelief = this.reliefAt(distance, tgt.x) - this.sink;
     this.sled.update({

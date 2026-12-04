@@ -10,6 +10,11 @@ export interface CameraTarget {
   readonly speed: number;
   /** 路面の横の傾きに合わせてカメラを傾ける角度（rad。011 REQ-COURSE-10）。省略時は 0 */
   readonly bank?: number;
+  /**
+   * 道の分岐で、道が広がって動いた横位置（m。011 REQ-COURSE-12）。省略時は 0。
+   * カメラの横の追従はこれを除いた位置で計算し、あとで足す（分離帯の上に寄らない）
+   */
+  readonly shift?: number;
 }
 
 /** 追従カメラの状態（003 design）。three に依存しない */

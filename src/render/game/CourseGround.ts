@@ -9,7 +9,13 @@ import {
   type Object3D,
 } from 'three';
 import type { SnowTuning } from '../../config/tuning.ts';
-import { liftAt, type CourseDef, type CoursePath, type LiftDef } from '../../sim/stage/course.ts';
+import {
+  forkSpreadAt,
+  liftAt,
+  type CourseDef,
+  type CoursePath,
+  type LiftDef,
+} from '../../sim/stage/course.ts';
 import type { ModelFactory } from '../models/ModelFactory.ts';
 import { bankHeight, bankJitter, bankOffsets } from '../snow/bank.ts';
 import { fieldRelief, roadRelief } from '../snow/relief.ts';
@@ -32,11 +38,13 @@ export function buildStripGeometry(
   from: number,
   to: number,
   step: number,
-  halfWidth: number,
+  /** 幅の半分（m）。道の分岐では距離 s ごとに変わる（REQ-COURSE-12） */
+  halfWidth: number | ((s: number) => number),
   yOffset: number,
   relief?: (s: number, lateral: number) => number,
 ): BufferGeometry {
   const rows = Math.ceil((to - from) / step) + 1;
+  const half = typeof halfWidth === 'number' ? () => halfWidth : halfWidth;
   const pos = new Float32Array(rows * 2 * 3);
   const uv = new Float32Array(rows * 2 * 2);
   // 道に沿った座標（横位置 m、距離 m）。雪の路面のシェーダーが使う（012）
@@ -44,9 +52,10 @@ export function buildStripGeometry(
   const p = { x: 0, y: 0, z: 0 };
   for (let i = 0; i < rows; i++) {
     const s = Math.min(from + i * step, to);
+    const w = half(s);
     for (const [k, lateral] of [
-      [0, -halfWidth],
-      [1, halfWidth],
+      [0, -w],
+      [1, w],
     ] as const) {
       path.toWorld(s, lateral, yOffset + (relief ? relief(s, lateral) : 0), p);
       const o = (i * 2 + k) * 3;
@@ -99,6 +108,8 @@ export function buildBankedGround(
   roll?: (s: number) => number,
   /** 陸橋・立体交差の持ち上げ（m。011 REQ-COURSE-11）。土手より外の地面を、この分だけ下げる */
   lift?: (s: number) => number,
+  /** 道の分岐で、道の端が外へ広がる分（m。REQ-COURSE-12）。省略時は広がらない */
+  spread?: (s: number) => number,
 ): BufferGeometry {
   const offsets = bankOffsets(t, roadHalfWidth, groundHalfWidth);
   // 陸橋・立体交差では、擁壁（土手の外の端）のすぐ外にも列を置き、地面の段差を垂直にする
@@ -124,22 +135,24 @@ export function buildBankedGround(
     const jr = bankJitter(s, 1, t.bankJitter);
     const keepL = cut ? 1 - cut(s, -1) : 1;
     const keepR = cut ? 1 - cut(s, 1) : 1;
+    const w = roadHalfWidth + (spread ? spread(s) : 0);
     for (let k = 0; k < n; k++) {
       const c = cols[k];
       if (!c) continue;
-      const edge = roadEdgeRelief(s, c.side, c.d, roadHalfWidth, t, roll);
-      const snow = bankHeight(c.d, c.side < 0 ? jl : jr, t) + fieldRelief(s, c.lateral, c.d, t);
+      const lateral = c.side * (w + c.d);
+      const edge = roadEdgeRelief(s, c.side, c.d, w, t, roll);
+      const snow = bankHeight(c.d, c.side < 0 ? jl : jr, t) + fieldRelief(s, lateral, c.d, t);
       // 陸橋・立体交差では、土手（道の端から bankWidth まで）より外は周りの地面の高さ
       const drop = lift && c.d > t.bankWidth + 1e-6 ? -lift(s) : 0;
       const h = snow * (c.side < 0 ? keepL : keepR) + edge + drop;
-      path.toWorld(s, c.lateral, h, p);
+      path.toWorld(s, lateral, h, p);
       const v = i * n + k;
       pos[v * 3] = p.x;
       pos[v * 3 + 1] = p.y;
       pos[v * 3 + 2] = p.z;
       uv[v * 2] = k / (n - 1);
       uv[v * 2 + 1] = s;
-      track[v * 2] = c.lateral;
+      track[v * 2] = lateral;
       track[v * 2 + 1] = s;
     }
   }
@@ -444,7 +457,96 @@ export function materialOf(factory: ModelFactory, id: string): Material {
   return found;
 }
 
-function roadReliefOf(
+/** 分離帯の縁石の、道路からの高さ（m） */
+const MEDIAN_CURB = 0.25;
+/** 分離帯の雪の、真ん中の盛り上がり（m。縁石の上から） */
+const MEDIAN_MOUND = 0.35;
+/** 分離帯の上面の、横の点（−1..1 の割合） */
+const MEDIAN_COLS = [-1, -0.8, -0.45, 0, 0.45, 0.8, 1];
+
+/** 分離帯の上面の、道路からの高さ（m）。x は中心からの横位置、m は半分の幅 */
+export function medianTop(x: number, m: number): number {
+  if (m <= 0) return MEDIAN_CURB;
+  const u = Math.min(Math.abs(x) / m, 1);
+  // 細い所（先端）では低く盛る
+  return MEDIAN_CURB + MEDIAN_MOUND * Math.min(m / 3, 1) * (1 - u * u);
+}
+
+/**
+ * 道の分岐の分離帯（REQ-COURSE-12）。分離帯の半分の幅 m(s) = 広がり − 道幅の半分 が 0 より大きい所に、
+ * 雪を盛った上面（`track` 属性は buildStripGeometry と同じ）と、両側の縁石の面を作る。
+ * relief は道路の高さ（雪の起伏とバンク）
+ */
+export function buildMedian(
+  path: CoursePath,
+  course: CourseDef,
+  laneHalf: number,
+  step: number,
+  relief?: (s: number, lateral: number) => number,
+): { top: BufferGeometry; curb: BufferGeometry } {
+  const pos: number[] = [];
+  const track: number[] = [];
+  const index: number[] = [];
+  const curb: number[] = [];
+  const p = { x: 0, y: 0, z: 0 };
+  const n = MEDIAN_COLS.length;
+  const ground = (s: number, x: number): number => (relief ? relief(s, x) : 0);
+  const at = (s: number, x: number, y: number): [number, number, number] => {
+    path.toWorld(s, x, ground(s, x) + y, p);
+    return [p.x, p.y, p.z];
+  };
+  for (const k of course.forks ?? []) {
+    const halfOf = (s: number) => Math.max(forkSpreadAt(course, s, laneHalf) - laneHalf, 0);
+    const rows: number[] = [];
+    for (let s = k.from; s < k.to; s += step) rows.push(s);
+    rows.push(k.to);
+    for (let i = 0; i < rows.length - 1; i++) {
+      const s0 = rows[i] as number;
+      const s1 = rows[i + 1] as number;
+      const m0 = halfOf(s0);
+      const m1 = halfOf(s1);
+      if (m0 <= 0 && m1 <= 0) continue;
+      const base = pos.length / 3;
+      for (const [s, m] of [
+        [s0, m0],
+        [s1, m1],
+      ] as const) {
+        for (const u of MEDIAN_COLS) {
+          const x = u * m;
+          pos.push(...at(s, x, medianTop(x, m)));
+          track.push(x, s);
+        }
+      }
+      for (let c = 0; c < n - 1; c++) {
+        const a = base + c;
+        const b = a + 1;
+        const d = a + n;
+        const e = d + 1;
+        // 上から見て反時計回り（法線が上向き）
+        index.push(a, b, d, b, e, d);
+      }
+      for (const side of [-1, 1] as const) {
+        const a0 = at(s0, side * m0, -0.05);
+        const a1 = at(s1, side * m1, -0.05);
+        const b1 = at(s1, side * m1, MEDIAN_CURB);
+        const b0 = at(s0, side * m0, MEDIAN_CURB);
+        curb.push(...a0, ...a1, ...b1, ...a0, ...b1, ...b0);
+      }
+    }
+  }
+  const top = new BufferGeometry();
+  top.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  top.setAttribute('uv', new BufferAttribute(new Float32Array(track.length), 2));
+  top.setAttribute('track', new BufferAttribute(new Float32Array(track), 2));
+  top.setIndex(index);
+  top.computeVertexNormals();
+  const curbGeometry = new BufferGeometry();
+  curbGeometry.setAttribute('position', new BufferAttribute(new Float32Array(curb), 3));
+  curbGeometry.computeVertexNormals();
+  return { top, curb: curbGeometry };
+}
+
+export function roadReliefOf(
   t: SnowTuning,
   roll?: (s: number) => number,
 ): (s: number, lateral: number) => number {
@@ -477,9 +579,19 @@ export class CourseGround {
   ) {
     const town = opts.town;
     const lifts = path.course.lifts ?? [];
+    const forks = path.course.forks ?? [];
+    // 道の分岐で、道の端が外へ広がる分（REQ-COURSE-12）
+    const spread =
+      forks.length > 0
+        ? (s: number) => forkSpreadAt(path.course, s, opts.roadHalfWidth)
+        : undefined;
     const lift = lifts.length > 0 ? (s: number) => liftAt(path.course, s) : undefined;
     // 陸橋・立体交差の区間には横道を作らない（011 REQ-COURSE-11）
-    const blocked = town && lifts.length > 0 ? blockStreetsIn(lifts, town) : undefined;
+    // 道の分岐の区間にも作らない（REQ-COURSE-12）
+    const blocked =
+      town && lifts.length + forks.length > 0
+        ? blockStreetsIn([...lifts, ...forks], town)
+        : undefined;
     const cut =
       town || lifts.length > 0
         ? (s: number, side: -1 | 1) =>
@@ -491,7 +603,7 @@ export class CourseGround {
         path.from,
         path.to,
         opts.step,
-        opts.roadHalfWidth,
+        spread ? (s) => opts.roadHalfWidth + spread(s) : opts.roadHalfWidth,
         0,
         opts.bank ? roadReliefOf(opts.bank, opts.roll) : undefined,
       ),
@@ -510,6 +622,7 @@ export class CourseGround {
             cut,
             opts.roll,
             lift,
+            spread,
           )
         : buildStripGeometry(path, path.from, path.to, opts.step, opts.groundHalfWidth, -0.02),
       materials?.ground ?? materialOf(factory, 'env.snow-ground'),
@@ -548,15 +661,26 @@ export class CourseGround {
       );
       this.meshes.push(streets);
     }
+    const concrete = new MeshLambertMaterial({ color: CONCRETE, side: DoubleSide });
+    this.ownMaterials.push(concrete);
     if (lifts.length > 0) {
       const g = buildLiftStructures(path, path.course, opts.roadHalfWidth, edge);
-      this.ownMaterials = [
-        new MeshLambertMaterial({ color: CONCRETE, side: DoubleSide }),
-        new MeshBasicMaterial({ color: PORTAL, side: DoubleSide }),
-      ];
+      const portal = new MeshBasicMaterial({ color: PORTAL, side: DoubleSide });
+      this.ownMaterials.push(portal);
+      this.meshes.push(new Mesh(g.concrete, concrete), new Mesh(g.portal, portal));
+    }
+    if (forks.length > 0) {
+      // 道の分岐の分離帯（雪を盛った上面と縁石）
+      const g = buildMedian(
+        path,
+        path.course,
+        opts.roadHalfWidth,
+        opts.step,
+        opts.bank ? roadReliefOf(opts.bank, opts.roll) : undefined,
+      );
       this.meshes.push(
-        new Mesh(g.concrete, this.ownMaterials[0]),
-        new Mesh(g.portal, this.ownMaterials[1]),
+        new Mesh(g.top, materials?.ground ?? materialOf(factory, 'env.snow-ground')),
+        new Mesh(g.curb, concrete),
       );
     }
     this.objects = this.meshes;

@@ -17,7 +17,7 @@ updated: 2026-12-04
 - [x] T-COURSE-06 stage1.json を 7100m にし、大きな坂とうねりを入れ、試走で基準タイムとランクのしきい値を合わせ直す (REQ-COURSE-08)
 - [x] T-COURSE-07 カーブのバンク：`turnRateAt`・`bankAt`、道路の起伏の横の傾きに足す、ソリ・カメラ・道の端の背景 (REQ-COURSE-10)
 - [x] T-COURSE-08 陸橋と立体交差：`lifts`・`liftAt`、地面と背景を周りの高さに、擁壁・欄干・くぐり口・橋・横切る道、区間の横道をなくす、stage1 に3か所 (REQ-COURSE-11)
-- [ ] T-COURSE-09 道の分岐と合流 (REQ-COURSE-12) — 🔒 claude@claude/gallant-davinci-larg6o
+- [x] T-COURSE-09 道の分岐と合流：`forks`・`forkSpreadAt`、ソリの範囲と道への追従（GameSim）、左右の道の配置（generateStage）、道路の幅・分離帯・背景・近くの路面・カメラ、stage1 に2か所 (REQ-COURSE-12)
 
 ## テスト
 - [x] T-COURSE-10 course と GameSim の坂の単体テスト (REQ-COURSE-01〜04, REQ-COURSE-08, NFR-COURSE-01)
@@ -25,6 +25,7 @@ updated: 2026-12-04
 - [x] T-COURSE-12 坂の頂上で浮くことと、新しい stage1 の単体テスト (REQ-COURSE-08, REQ-COURSE-09)
 - [x] T-COURSE-13 バンクの単体テスト (REQ-COURSE-10)
 - [x] T-COURSE-14 陸橋と立体交差の単体テスト (REQ-COURSE-11)
+- [x] T-COURSE-15 道の分岐と合流の単体テスト (REQ-COURSE-12)
 
 ## 手動検証（実機）
 | 項目 | 対応 | 端末 | 結果 | 日付 |
@@ -35,6 +36,7 @@ updated: 2026-12-04
 | 坂の頂上でふわっと浮くのが気持ちいい | REQ-COURSE-09 | iPhone / Android | | |
 | カーブで道が傾き、傾いた道を走る感じがする（酔わない） | REQ-COURSE-10 | iPhone / Android | | |
 | 陸橋・立体交差が自然に見え、上り下りとくぐる感じが楽しい | REQ-COURSE-11 | iPhone / Android | | |
+| 道が分かれる・合流するのが分かりやすく、道を選ぶのが楽しい。分離帯の先端で押し出される感じが不自然でない | REQ-COURSE-12 | iPhone / Android | | |
 | 2分半のステージが長すぎず、飽きない | REQ-COURSE-08 | iPhone / Android | | |
 | FPS とドローコールが保たれる | NFR-COURSE-01 | ミドルレンジのスマホ | | |
 
@@ -71,3 +73,10 @@ updated: 2026-12-04
 - テスト: tests/unit/render/game/lift.test.ts、course.test.ts（REQ-COURSE-04 の比較に lifts を含めた）
 - 仕様の変更: REQ-COURSE-11 の陸橋を盛り土（擁壁と欄干、くぐり口）にし、橋脚は描かないことにした
 - 手動検証が必要: 陸橋・立体交差の見た目（擁壁の色、くぐり口、橋）、前後の坂で浮く感じ、FPS
+
+### 2026-12-04 claude@claude/gallant-davinci-larg6o（道の分岐と合流）
+- オーナーの指示「道がわかれたり合流したりもする」と選択「走る道が2本に分かれる」による（ADR 0007）
+- 完了: T-COURSE-09、T-COURSE-15（REQ-COURSE-12）
+- テスト: tests/unit/sim/game/fork.test.ts、tests/unit/render/game/fork.test.ts、stage.test.ts（REQ-STAGE-04 を道ごとに確かめる）
+- 仕様の変更: REQ-COURSE-12（分離帯の中身、道と一緒に動くこと）、002 REQ-SLED-07、004 REQ-STAGE-04 に分岐の場合を追加（要レビュー）。調整値 `course.maxForkDrift` を追加
+- 手動検証が必要: 分岐の見た目と分かりやすさ、道と一緒に動く感じ、分離帯の先端での押し出し、分岐の中のソリの跡、FPS

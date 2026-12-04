@@ -63,7 +63,7 @@ describe('坂による速さの変化', () => {
 describe('カーブは見た目だけ', () => {
   it('[REQ-COURSE-04] カーブの有無で、同じ入力に対するソリの状態・得点・衝突が同じ', () => {
     const def = parseStageDef(stage1Raw);
-    const straight: StageDef = { ...def, course: { curves: [], slopes: def.course.slopes } };
+    const straight: StageDef = { ...def, course: { ...def.course, curves: [] } };
     const play = (stage: StageDef): string => {
       const sim = new GameSim(stage, cloneTuning(), generateStage(stage, tuning).entities);
       run(sim, 20, (i) => ({ steer: Math.sin(i / 40) * 0.02, flick: i % 300 === 0 ? 1 : 0 }));

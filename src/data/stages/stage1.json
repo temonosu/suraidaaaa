@@ -407,6 +407,20 @@
         "height": 5,
         "approach": 50
       }
+    ],
+    "forks": [
+      {
+        "from": 1780,
+        "to": 2300,
+        "median": 12,
+        "approach": 120
+      },
+      {
+        "from": 5480,
+        "to": 6100,
+        "median": 14,
+        "approach": 120
+      }
     ]
   }
 }

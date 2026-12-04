@@ -26,11 +26,24 @@ export interface LiftDef {
   readonly approach: number;
 }
 
+/**
+ * 道の分岐と合流の区間（REQ-COURSE-12）。from から approach m かけて道を左右に広げ、
+ * 真ん中に幅 median m の分離帯を作って2本に分ける。to の approach m 手前から寄せて1本に戻す
+ */
+export interface ForkDef {
+  readonly from: number;
+  readonly to: number;
+  readonly median: number;
+  readonly approach: number;
+}
+
 export interface CourseDef {
   readonly curves: readonly CurveDef[];
   readonly slopes: readonly SlopeDef[];
   /** 省略時はなし */
   readonly lifts?: readonly LiftDef[];
+  /** 省略時はなし */
+  readonly forks?: readonly ForkDef[];
 }
 
 export const FLAT_COURSE: CourseDef = { curves: [], slopes: [] };
@@ -38,7 +51,11 @@ export const FLAT_COURSE: CourseDef = { curves: [], slopes: [] };
 export class CourseDefError extends Error {}
 
 /** 検証に使う上限（tuning の course の一部） */
-export type CourseLimits = Pick<CourseTuning, 'maxGrade' | 'minRadius'>;
+export type CourseLimits = Pick<CourseTuning, 'maxGrade' | 'minRadius'> &
+  Partial<Pick<CourseTuning, 'maxForkDrift'>> & {
+    /** 道幅の半分（分岐で道が広がる速さの検証に使う。省略時は 0） */
+    readonly laneHalf?: number;
+  };
 
 const DEG = Math.PI / 180;
 const clamp = (v: number, lo: number, hi: number): number => Math.min(Math.max(v, lo), hi);
@@ -114,7 +131,87 @@ export function parseCourse(raw: unknown, length: number, limits: CourseLimits):
     },
   );
   const lifts = readLifts(raw['lifts'], length, limits);
-  return lifts.length > 0 ? { curves, slopes, lifts } : { curves, slopes };
+  const forks = readForks(raw['forks'], length, limits, lifts);
+  return {
+    curves,
+    slopes,
+    ...(lifts.length > 0 ? { lifts } : {}),
+    ...(forks.length > 0 ? { forks } : {}),
+  };
+}
+
+function readForks(
+  raw: unknown,
+  length: number,
+  limits: CourseLimits,
+  lifts: readonly LiftDef[],
+): ForkDef[] {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw)) throw new CourseDefError('course.forks は配列で指定してください');
+  const forks = raw.map((r: unknown, i): ForkDef => {
+    const path = `course.forks[${i}]`;
+    if (!isObj(r)) throw new CourseDefError(`${path} はオブジェクトで指定してください`);
+    const { from, to, median, approach } = r;
+    if (
+      typeof from !== 'number' ||
+      typeof to !== 'number' ||
+      typeof median !== 'number' ||
+      typeof approach !== 'number'
+    ) {
+      throw new CourseDefError(`${path} の from・to・median・approach は数値で指定してください`);
+    }
+    if (!(from >= 0 && to > from && to <= length)) {
+      throw new CourseDefError(
+        `${path} は 0 ≤ from < to ≤ ステージの長さ（${length}m）にしてください`,
+      );
+    }
+    if (!(approach > 0 && 2 * approach < to - from)) {
+      throw new CourseDefError(
+        `${path} の approach は 0 より大きく、区間の長さの半分より短くしてください`,
+      );
+    }
+    if (!(median > 0)) throw new CourseDefError(`${path} の median は 0 より大きくしてください`);
+    const drift = (1.5 * ((limits.laneHalf ?? 0) + median / 2)) / approach;
+    if (limits.maxForkDrift !== undefined && drift > limits.maxForkDrift) {
+      throw new CourseDefError(
+        `${path} の道の広がり方が急すぎます（上限 ${limits.maxForkDrift}m/m。approach を長くするか median を小さくしてください）`,
+      );
+    }
+    if (lifts.some((k) => k.to > from && k.from < to)) {
+      throw new CourseDefError(`${path} が陸橋・立体交差（course.lifts）と重なっています`);
+    }
+    return { from, to, median, approach };
+  });
+  for (let i = 1; i < forks.length; i++) {
+    if ((forks[i] as ForkDef).from < (forks[i - 1] as ForkDef).to) {
+      throw new CourseDefError(`course.forks[${i}] が前の区間と重なっているか、順番が逆です`);
+    }
+  }
+  return forks;
+}
+
+/** 分岐の、分かれきったときの左右の道の中心の横位置（m） */
+export function forkSpreadMax(k: ForkDef, laneHalf: number): number {
+  return laneHalf + k.median / 2;
+}
+
+/**
+ * 道の分岐で、左右の道の中心が道の中心線から離れている距離（m。REQ-COURSE-12）。分岐の外は 0。
+ * 道の外の端の半分の幅は laneHalf + spread、分離帯の半分の幅は spread − laneHalf（0 以下なら分離帯なし）
+ */
+export function forkSpreadAt(c: CourseDef, s: number, laneHalf: number): number {
+  for (const k of c.forks ?? []) {
+    if (s <= k.from || s >= k.to) continue;
+    const up = smooth(progress(s, k.from, k.from + k.approach));
+    const down = smooth(progress(s, k.to - k.approach, k.to));
+    return forkSpreadMax(k, laneHalf) * (up - down);
+  }
+  return 0;
+}
+
+/** 距離 s を含む分岐（なければ undefined） */
+export function forkAt(c: CourseDef, s: number): ForkDef | undefined {
+  return c.forks?.find((k) => s > k.from && s < k.to);
 }
 
 function readLifts(raw: unknown, length: number, limits: CourseLimits): LiftDef[] {

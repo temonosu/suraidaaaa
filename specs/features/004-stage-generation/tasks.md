@@ -69,3 +69,8 @@ updated: 2026-12-04
 - テスト: tests/unit/render/game/town.test.ts（REQ-STAGE-11 ほか）
 - 手動検証が必要: 店と家の見た目、実機の FPS（背景の三角形 約 44 万）
 - 気づいた仕様の問題: なし
+
+### 2026-12-04 claude@claude/gallant-davinci-larg6o（道の分岐、陸橋・立体交差）
+- REQ-STAGE-04 に、道が分かれている区間の列の置き方を追加（011 REQ-COURSE-12）。実装とテストは 011 の T-COURSE-09、T-COURSE-15（`generateStage` の道ごとの列、stage.test.ts と fork.test.ts）
+- 陸橋・立体交差と分岐の区間のタイルには横道を作らない（011 REQ-COURSE-11、12）
+- 手動検証が必要: 左右の道の並びの違いが、道を選ぶ意味になっているか

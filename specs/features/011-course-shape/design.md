@@ -40,7 +40,8 @@ sim（道に沿った座標）          render（ワールド座標）
 "course": {
   "curves": [{ "from": 200, "to": 380, "turn": 25 }],   // turn：曲がる角度（度）。正なら右
   "slopes": [{ "from": 300, "to": 450, "rise": -10 }],   // rise：上る高さ（m）。負なら下り
-  "lifts": [{ "from": 2390, "to": 2590, "height": 7, "approach": 70 }]  // 陸橋（height > 0）・立体交差（< 0）。省略可
+  "lifts": [{ "from": 2390, "to": 2590, "height": 7, "approach": 70 }],  // 陸橋（height > 0）・立体交差（< 0）。省略可
+  "forks": [{ "from": 1780, "to": 2300, "median": 12, "approach": 120 }]  // 道の分岐と合流。median：分離帯の幅（m）。省略可
 }
 ```
 - `curves` どうし、`slopes` どうしは重ならないこと（カーブと坂は重なってよい：曲がりながら下る坂）。
@@ -51,7 +52,8 @@ sim（道に沿った座標）          render（ワールド座標）
 export interface CurveDef { from: number; to: number; turn: number }   // turn は度
 export interface SlopeDef { from: number; to: number; rise: number }
 export interface LiftDef { from: number; to: number; height: number; approach: number }
-export interface CourseDef { curves: CurveDef[]; slopes: SlopeDef[]; lifts?: LiftDef[] }   // StageDef.course（省略時は空）
+export interface ForkDef { from: number; to: number; median: number; approach: number }
+export interface CourseDef { curves: CurveDef[]; slopes: SlopeDef[]; lifts?: LiftDef[]; forks?: ForkDef[] }   // StageDef.course（省略時は空）
 ```
 
 ## なめらかな形（REQ-COURSE-02）
@@ -107,6 +109,27 @@ f = clamp(1 − gradeAt(s) × slopeCruiseGain, minCruiseFactor, maxCruiseFactor)
 - 描画（`Scenery`）：土手より外の背景は周りの地面の高さ（`edgeGroundShift` が `−liftAt` を返す）に置く。横切る道の中心から ±5.5m の背景は置かない。
 - 調整値は加えない（形はステージ定義で決める。構造物の寸法は CourseGround の定数）。
 
+## 道の分岐と合流（REQ-COURSE-12。2026-12-04 追加）
+- 定義 `forks`：区間 [from, to] で道を2本に分ける。前後 `approach`（m）で広げる・寄せる。`median` は分かれきったときの分離帯の幅（m）。
+  - 検証：`0 ≤ from < to ≤ 長さ`、`2 × approach < to − from`、`median > 0`、広がる速さ `1.5 × (道幅の半分 + median / 2) / approach ≤ course.maxForkDrift`、forks どうしは重ならず順に並ぶ、lifts と重ならない。
+- 道の広がり `forkSpreadAt(s, laneHalf)` = `(laneHalf + median / 2) × (smooth(入口の進み) − smooth(出口の進み))`（laneHalf = `sled.roadHalfWidth`）。
+  - 左右の道の中心：`±spread`。道の外の端の半分の幅 `W(s) = laneHalf + spread`。分離帯の半分の幅 `m(s) = spread − laneHalf`（0 以下なら分離帯はなく、1本の広い道）。
+- ソリ（sim。002 REQ-SLED-07）：
+  - いる側 `side`（x ≥ 0 なら右）。横の範囲：分離帯の端 `inner = m + ソリの半幅` が 0 より大きければ、右は `[inner, W − 半幅]`、左は `[−(W − 半幅), −inner]`。それ以外は `[−(W − 半幅), W − 半幅]`。目標横位置と横位置をこの範囲に収める（超過分は溜めない）。
+  - 道と一緒に動く：1ステップで広がりが `Δspread` 変わったら、横位置と目標横位置に `side × Δspread` を足す（道に対する位置を保つ）。
+  - 真ん中にいたソリは、分離帯の先端（inner が 0 を超える所）で範囲の端に置かれ、近い側の道へ押し出される。道の端と同じく、分離帯の端への押し込みも、こすれる（scrape。006 REQ-FEEL-13）。
+- 配置の生成（004 REQ-STAGE-04）：
+  - 広げる・寄せる区間（`[from, from + approach]`、`[to − approach, to]`）には列を置かない。
+  - 分かれきった区間では、列ごとに左右の道それぞれで、ふつうの列と同じ方法（隙間、障害物、取得物、ギミック）で置く。横位置は道の中心からの位置で計算し、`±spread` を足す。隙間の位置は道ごとに持ち、分かれきった所では道の中心から始める。
+  - 左右で並びを変える：分岐ごとに乱数で片方を「ごほうびの道」にし、コインの確率 +0.3、障害物の確率 +0.15。もう片方は障害物の確率 −0.15。
+  - `StageRow` に `center`（道の中心）と `lane`（−1 / 1、ふつうの列は 0）を加える。
+- 描画：
+  - 道路：行ごとの幅を `W(s)` にする（`buildStripGeometry` の幅を関数で渡す）。道の外の地面・土手は `W(s)` から外へ置き、`roadEdgeRelief` も `W(s)` の所の値を使う。区間のタイルには横道を作らない。
+  - 分離帯（`buildMedian`）：`m(s) > 0` の所に、高さ 0.25m の縁石（陸橋の擁壁と同じコンクリートの色）と、真ん中を 0.35m 盛った雪の上面（道の外の雪のマテリアル）を作る。先端は m が 0 に向かって細くなる。
+  - 背景（`Scenery`）：道の両側の配置は横位置に `sign(x) × spread` を足して外へずらす。分離帯の上には、両端に沿って生け垣（m > 1.5m の所）、真ん中に木（m > 2.5m の所、12m おき）を置く（専用のインスタンス）。
+  - 近くの路面とソリの跡（012）：ソリのいる側の道に合わせて `side × spread` だけ横にずらす。雪の模様は道に沿った座標（全体の横位置）のまま、ソリの跡は道ごとの横位置（`x − side × spread`）で描き込む。遠くの道路は、近くの路面が覆う所（横位置が `side × spread ± 道幅の半分`）だけ描かない。シェーダーは近くの分岐（`uFork`：from、to、approach、広がりの最大）と `uNearSide` から広がりを計算する。
+  - カメラ：横位置の追従は、道の広がりで動いた分を除いて計算し（`clamp(x, −spread, spread)` を引いた値に followRatio を掛ける）、その分を足す。分離帯の上にカメラが寄らないようにする。
+
 ## CoursePath（sim/stage/course.ts。three に依存しない）
 - `new CoursePath(course, from, to, step)`：`[from, to]` を `step`（1m）ごとに、中心線の位置（x, z）、向き、高さを事前に計算する。位置は向きを中点で積分する：`x += sin θ·ds`、`z −= cos θ·ds`。
 - `sample(s)`：前後の点を線形補間する。範囲外は端の向きでまっすぐ伸ばす。
@@ -151,6 +174,7 @@ f = clamp(1 − gradeAt(s) × slopeCruiseGain, minCruiseFactor, maxCruiseFactor)
 | `course.bankGain` | 30 | m（rad ÷ rad/m） | バンクの角度 = bankGain × 曲がる速さ（REQ-COURSE-10） |
 | `course.maxBank` | 0.17 | rad | バンクの角度の上限（約 10 度） |
 | `course.cameraBankRatio` | 0.6 | 倍 | カメラをバンクに合わせて傾ける割合 |
+| `course.maxForkDrift` | 0.14 | m/m | 道の分岐で、道が横へ広がる速さの上限（REQ-COURSE-12） |
 
 ## 最初のステージ（stage1.json の course）
 - カーブ：左右交互に 8 か所（20〜35 度、長さ 150〜200m）。
@@ -161,6 +185,7 @@ f = clamp(1 − gradeAt(s) × slopeCruiseGain, minCruiseFactor, maxCruiseFactor)
   - 坂：大きな下り 7 か所（高さ 18〜32m、勾配 最大 13〜16%）、上り 6 か所（9〜14m）、ほかに短いうねり（長さ 60m・高さ 4〜5m の上りと下りの組）を 9 か所（2つ続く所もある）。速いと、うねりの頂上で浮く（REQ-COURSE-09）。クライマックス（4900m〜）の下りは高さを 18〜24m に抑え、最高速が上がりすぎないようにした。
   - 試走（隙間をたどる自動操作）：122.2 秒（最高 397km/h、浮いた回数 5）。操作なし：208.5 秒。改訂前のステージは同じ自動操作で 55.5 秒。基準タイムを 130 秒、ランクのしきい値を S 76000、A 46000、B 27000 にした（自動操作の得点 63900 との比を、改訂前と同じにした）。
 - 2026-12-04 陸橋と立体交差を追加（REQ-COURSE-11）：陸橋 2390〜2590m（高さ 7m、前後 70m）、立体交差 4110〜4290m（深さ 7m、前後 70m）、陸橋 5260〜5390m（高さ 5m、前後 50m）。坂やうねりの間の平らな所に置いた。試走：自動操作 116.7 秒（最高 390km/h、浮いた回数 14）、操作なし 204.4 秒。基準タイムとランクのしきい値は変えない。
+- 2026-12-04 道の分岐と合流を追加（REQ-COURSE-12）：1780〜2300m（分離帯 12m、前後 120m）、5480〜6100m（分離帯 14m、前後 120m）。陸橋・立体交差とは重ならない。試走：分岐で道を選ぶ自動操作 124.3 秒（衝突 0、得点 67275）、操作なし 203.7 秒。配置の乱数の並びが変わり、自動操作の最高速は 331km/h になった。基準タイムとランクのしきい値は変えない。
 - 試走の結果（2026-12-04、改訂前）：隙間をたどる自動操作で 51.8 秒（最高 358 km/h、ブーストと下り坂が重なったとき）、操作なしで 85.8 秒。坂を入れる前は 57.3 秒と 89.7 秒。基準タイムを 62 秒から 58 秒に、B のしきい値を 8000 から 9000 に変えた。
 
 ## テスト方針
@@ -174,6 +199,7 @@ f = clamp(1 − gradeAt(s) × slopeCruiseGain, minCruiseFactor, maxCruiseFactor)
 | REQ-COURSE-06 | unit | カメラがソリの後方（コースに沿って）にあり、注視点がカーブの先にある |
 | REQ-COURSE-07 | unit | 下り坂でソリが前に傾く（pitch が負） |
 | REQ-COURSE-08 | unit | stage1 にカーブと上り・下りの坂があり、自動操作の試走で約 60 秒（50〜70 秒） |
+| REQ-COURSE-12 | unit | forks の読み込みと検証、広がりの連続性、ソリの範囲（いる側の道）・道と一緒に動くこと・先端で押し出すこと・分離帯でこすれること・決定性、左右の道の列と隙間、道路の幅・分離帯・カメラの追従 |
 | REQ-COURSE-11 | unit | lifts の読み込みと検証、持ち上げの連続性（勾配・曲がり具合が数値微分と一致、最大勾配以内）、土手の外の地面と背景の高さ、擁壁・くぐり口・橋、区間の横道を作らないこと、stage1 に陸橋と立体交差がある |
 | NFR-COURSE-01 | unit | `sample` の計算時間 |
 

@@ -3,6 +3,7 @@ import stage1Raw from '../../../../src/data/stages/stage1.json';
 import testRaw from '../../../../src/data/stages/test.json';
 import { tuning } from '../../../../src/config/tuning.ts';
 import { createRng } from '../../../../src/sim/random.ts';
+import { forkAt, forkSpreadAt, type ForkDef } from '../../../../src/sim/stage/course.ts';
 import { footprint } from '../../../../src/sim/stage/footprint.ts';
 import {
   freeIntervals,
@@ -118,7 +119,7 @@ describe('配置の生成', () => {
   it('[REQ-STAGE-04] 全列に、ソリの幅に余裕を加えた幅以上の隙間がある', () => {
     expect(gen.rows.length).toBeGreaterThan(50);
     for (const row of gen.rows) {
-      const free = freeIntervals(row.blocked, roadHalf);
+      const free = freeIntervals(row.blocked, roadHalf, row.center);
       const widest = Math.max(...free.map(([l, r]) => r - l));
       expect(widest).toBeGreaterThanOrEqual(gapHalf * 2 - 1e-9);
       // 決めた隙間そのものが空いている
@@ -131,18 +132,33 @@ describe('配置の生成', () => {
   });
 
   it('[REQ-STAGE-04] 隣の列の隙間まで、列の間隔と巡航速度から求めた距離で届く', () => {
-    let prevD = tuning.stage.startClear;
-    let prevGap = 0;
+    // 道ごと（ふつうの道、分岐の左右の道。011 REQ-COURSE-12）に、前の列の距離と隙間を持つ
+    const prev = new Map<number, { d: number; gap: number }>([
+      [0, { d: tuning.stage.startClear, gap: 0 }],
+    ]);
+    let fork: ForkDef | undefined;
     for (const row of gen.rows) {
-      const spacing = row.d - prevD;
+      const k = forkAt(stage1.course, row.d);
+      if (row.lane === 0) {
+        if (fork) {
+          // 合流したあとは、道の中心から始める
+          prev.set(0, { d: fork.to, gap: 0 });
+          fork = undefined;
+        }
+      } else if (fork !== k && k) {
+        fork = k;
+        for (const lane of [-1, 1])
+          prev.set(lane, { d: k.from + k.approach, gap: lane * Math.abs(row.center) });
+      }
+      const p = prev.get(row.lane) as { d: number; gap: number };
+      const spacing = row.d - p.d;
       const reach =
         tuning.sled.maxLateralSpeed *
         tuning.stage.reachFactor *
         (spacing /
-          (segmentAt(stage1, row.d).cruiseSpeed * maxCruiseFactor(stage1, prevD, row.d, tuning)));
-      expect(Math.abs(row.gapCenter - prevGap)).toBeLessThanOrEqual(reach + 1e-9);
-      prevD = row.d;
-      prevGap = row.gapCenter;
+          (segmentAt(stage1, row.d).cruiseSpeed * maxCruiseFactor(stage1, p.d, row.d, tuning)));
+      expect(Math.abs(row.gapCenter - p.gap)).toBeLessThanOrEqual(reach + 1e-9);
+      prev.set(row.lane, { d: row.d, gap: row.gapCenter });
     }
   });
 
@@ -178,7 +194,9 @@ describe('配置の生成', () => {
     for (const e of gen.entities) {
       if (e.kind === 'goal') continue;
       const { halfW } = footprint(e.asset, e.rotY);
-      expect(Math.abs(e.x) + halfW).toBeLessThanOrEqual(roadHalf + 1e-9);
+      // 道の分岐では、置いた側の道の内側（011 REQ-COURSE-12）
+      const c = Math.sign(e.x) * forkSpreadAt(stage1.course, e.d, roadHalf);
+      expect(Math.abs(e.x - c) + halfW).toBeLessThanOrEqual(roadHalf + 1e-9);
     }
   });
 

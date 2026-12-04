@@ -9,11 +9,17 @@ import {
   trickTurns,
   type ScoreState,
 } from '../scoring/scoring.ts';
-import { applyCrash, lateralLimit, stepSled } from '../sled/sledPhysics.ts';
+import {
+  applyCrash,
+  forkBounds,
+  roadBounds,
+  stepSled,
+  type LateralBounds,
+} from '../sled/sledPhysics.ts';
 import { copySledState, createSledState, type SledState } from '../sled/sledState.ts';
 import type { Entity } from '../stage/entity.ts';
 import { footprint, type Footprint } from '../stage/footprint.ts';
-import { cruiseFactor, curvatureAt, gradeAt } from '../stage/course.ts';
+import { cruiseFactor, curvatureAt, forkSpreadAt, gradeAt } from '../stage/course.ts';
 import { generateStage } from '../stage/generateStage.ts';
 import { segmentAt, type StageDef } from '../stage/stageDef.ts';
 import { NO_INPUT, type InputFrame } from '../types.ts';
@@ -37,6 +43,8 @@ export class GameSim {
   /** step ごとに溜まる。描画側が読んだら clear する */
   readonly events: GameEvent[] = [];
   readonly score: ScoreState = createScoreState();
+  /** ソリが動ける横位置の範囲（道の分岐では、いる側の道。011 REQ-COURSE-12） */
+  bounds: LateralBounds;
 
   // 縦の運動とトリック（REQ-FEEL-06, 07）
   y = 0;
@@ -91,6 +99,7 @@ export class GameSim {
     this.maxHalfD = this.footprints.reduce((m, f) => Math.max(m, f.halfD), 0);
     this.sled = createSledState(tuning.sled);
     this.prevSled = createSledState(tuning.sled);
+    this.bounds = roadBounds(tuning.sled);
   }
 
   get boosting(): boolean {
@@ -140,6 +149,12 @@ export class GameSim {
       this.spinning = true;
     }
 
+    // 横の範囲。道の分岐では、ソリのいる側の道（011 REQ-COURSE-12）
+    const st = this.t.sled;
+    const side: -1 | 1 = this.sled.x >= 0 ? 1 : -1;
+    const spread0 = forkSpreadAt(this.stage.course, this.sled.distance, st.roadHalfWidth);
+    this.bounds = spread0 === 0 ? roadBounds(st) : forkBounds(st, spread0, side);
+
     // 道の端より先への操作を溜める（REQ-FEEL-13）
     if (this.scrapeCooldown > 0) this.scrapeCooldown = Math.max(this.scrapeCooldown - dt, 0);
     this.accumulatePush(input);
@@ -149,7 +164,8 @@ export class GameSim {
     this.prevY = this.y;
     this.prevSpin = this.spin;
     const grade = this.grade();
-    stepSled(this.sled, input, simDt, this.t.sled, { cruiseSpeed: this.cruiseSpeed() });
+    stepSled(this.sled, input, simDt, st, { cruiseSpeed: this.cruiseSpeed() }, this.bounds);
+    this.followFork(side, spread0);
     // 坂を下る・上る直接の加減速。上りでは最低速度を下回らない（REQ-COURSE-03）
     if (grade !== 0) {
       const before = this.sled.speed;
@@ -217,6 +233,27 @@ export class GameSim {
     }
   }
 
+  /**
+   * 道の分岐で、道が左右に広がる・寄る分だけ、ソリを道と一緒に動かす（011 REQ-COURSE-12）。
+   * 動かしたあとの範囲（分離帯の先端を含む）に収める
+   */
+  private followFork(side: -1 | 1, spread0: number): void {
+    const st = this.t.sled;
+    const spread = forkSpreadAt(this.stage.course, this.sled.distance, st.roadHalfWidth);
+    if (spread === 0 && spread0 === 0) return;
+    const move = side * (spread - spread0);
+    const s = this.sled;
+    s.x += move;
+    s.targetX += move;
+    const b = spread === 0 ? roadBounds(st) : forkBounds(st, spread, side);
+    this.bounds = b;
+    s.targetX = Math.min(Math.max(s.targetX, b.lo), b.hi);
+    if (s.x <= b.lo || s.x >= b.hi) {
+      s.x = Math.min(Math.max(s.x, b.lo), b.hi);
+      s.vx = 0;
+    }
+  }
+
   /** この入力をそのまま足した目標横位置（端で切る前）が、端を超えた量を溜める */
   private accumulatePush(input: InputFrame): void {
     const { sled: st } = this.t;
@@ -227,7 +264,8 @@ export class GameSim {
       this.pushSide = 0;
       this.pushAmount = 0;
     }
-    const over = Math.abs(this.sled.targetX + move) - lateralLimit(st);
+    const next = this.sled.targetX + move;
+    const over = dir > 0 ? next - this.bounds.hi : this.bounds.lo - next;
     if (over <= 0) return;
     this.pushSide = dir;
     this.pushAmount += Math.min(over, Math.abs(move));
@@ -239,7 +277,7 @@ export class GameSim {
     if (this.pushSide === 0 || this.pushAmount < feel.scrapeMinPush || this.scrapeCooldown > 0) {
       return;
     }
-    const edge = lateralLimit(this.t.sled);
+    const edge = this.pushSide > 0 ? this.bounds.hi : -this.bounds.lo;
     if (this.sled.x * this.pushSide < edge - feel.scrapeEdgeZone) return;
     this.events.push({ type: 'scrape', side: this.pushSide, push: this.pushAmount });
     this.pushAmount = 0;

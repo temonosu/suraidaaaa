@@ -5,6 +5,22 @@ import { NOISE_GLSL, type SnowUniforms, WORLD_POS_PARS, WORLD_POS_VERTEX } from 
 /** road：遠くの道路（圧雪）、field：道の外（新雪）、near：近くの路面（形も動かす。REQ-SNOW-06） */
 export type SnowSurfaceKind = 'road' | 'field' | 'near';
 
+/** 道の分岐で、近くの路面がソリのいる側の道に合わせて横にずれる量（m。011 REQ-COURSE-12） */
+const FORK_GLSL = /* glsl */ `
+uniform vec4 uFork;       // (from, to, approach, 広がりの最大)。広がりの最大が 0 なら分岐なし
+uniform float uNearSide;  // ソリのいる側（-1 / 1）
+uniform float uNearHalf;  // 近くの路面が覆う横の範囲（中心から ±m）
+float forkSmooth(float u) {
+  u = clamp(u, 0.0, 1.0);
+  return u * u * (3.0 - 2.0 * u);
+}
+float nearShift(float s) {
+  if (uFork.w <= 0.0) return 0.0;
+  return uNearSide * uFork.w
+    * (forkSmooth((s - uFork.x) / uFork.z) - forkSmooth((s - (uFork.y - uFork.z)) / uFork.z));
+}
+`;
+
 /** 頂点とフラグメントの両方で使う、雪の高さ（m）。tr は道に沿った座標（横位置 m、距離 m） */
 const HEIGHT_GLSL = /* glsl */ `
 uniform float uLumpHeight;
@@ -36,7 +52,8 @@ uniform float uRimHeight;
 vec2 snowFieldAt(vec2 tr) {
   if (tr.y < uFieldWindow.x || tr.y > uFieldWindow.y) return vec2(0.0);
   float fade = smoothstep(uFieldWindow.x, uFieldWindow.x + 1.0, tr.y);
-  vec2 uv = vec2((tr.x + uFieldInfo.x) / (2.0 * uFieldInfo.x), tr.y / uFieldInfo.y);
+  // 動的圧雪は、近くの路面の中心からの横位置で持つ（道の分岐でずれる。011 REQ-COURSE-12）
+  vec2 uv = vec2((tr.x - nearShift(tr.y) + uFieldInfo.x) / (2.0 * uFieldInfo.x), tr.y / uFieldInfo.y);
   return texture2D(uSnowField, uv).rg * fade;
 }
 // 動的圧雪の高さ（m）：− R × 雪の深さ ＋ G × 盛り上がりの高さ
@@ -95,10 +112,12 @@ vec3 objectNormal = normalize(cross(vNearRight, vNearFwd));
 `;
 
 const NEAR_POSITION = /* glsl */ `
-vec2 nearTr = vec2(nearCell.x, uNearFrom + nearCell.y * uNearStep);
-vec3 transformed = vec3(nearRow.x + nearCell.x * nearC, nearRow.y + nearCell.x * nearTilt, nearRow.z + nearCell.x * nearS);
+float nearS0 = uNearFrom + nearCell.y * uNearStep;
+// 道の分岐では、ソリのいる側の道に合わせて横にずらす（011 REQ-COURSE-12）
+vec2 nearTr = vec2(nearCell.x + nearShift(nearS0), nearS0);
+vec3 transformed = vec3(nearRow.x + nearTr.x * nearC, nearRow.y + nearTr.x * nearTilt, nearRow.z + nearTr.x * nearS);
 // 範囲の端（後ろ、前、道の端）では平らに戻し、遠くの道路と土手につなぐ
-float nearK = (1.0 - smoothstep(uRoadHalf - 0.45, uRoadHalf, abs(nearTr.x)))
+float nearK = (1.0 - smoothstep(uRoadHalf - 0.45, uRoadHalf, abs(nearCell.x)))
   * smoothstep(uNearFrom, uNearFrom + 0.6, nearTr.y)
   * (1.0 - smoothstep(uNearTo - uNearFade, uNearTo, nearTr.y));
 vec2 nearField = snowFieldAt(nearTr);
@@ -145,12 +164,16 @@ export function applySnowSurface(
       uRimHeight: u.uRimHeight,
       uNearFrom: u.uNearFrom,
       uNearTo: u.uNearTo,
+      uNearHalf: u.uNearHalf,
+      uFork: u.uFork,
+      uNearSide: u.uNearSide,
       ...extra,
     });
     const common = `${defines(kind)}
 ${WORLD_POS_PARS}
 varying vec2 vSnowTrack;
 ${NOISE_GLSL}
+${FORK_GLSL}
 ${HEIGHT_GLSL}`;
     let vertex = shader.vertexShader;
     if (kind === 'near') {
@@ -200,7 +223,8 @@ varying vec3 vNearFwd;
 ${
   kind === 'road'
     ? `// 近くの路面（NearSnow）が覆う範囲は描かない（凹みが平らな道路に隠れないように）
-if (vSnowTrack.y > uNearFrom + 0.05 && vSnowTrack.y < uNearTo - 0.05) discard;`
+if (vSnowTrack.y > uNearFrom + 0.05 && vSnowTrack.y < uNearTo - 0.05
+  && abs(vSnowTrack.x - nearShift(vSnowTrack.y)) < uNearHalf) discard;`
     : ''
 }`,
       )
