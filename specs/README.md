@@ -132,13 +132,13 @@ IDは一度振ったら **再利用しない**。要件を廃止しても番号�
 | 003 | [follow-camera](features/003-follow-camera/) | approved※ | approved※ | approved※（実装済み・実機検証待ち） | M1 |
 | 004 | [stage-generation](features/004-stage-generation/) | approved※ | approved※ | approved※（実装済み・実機検証待ち） | M2 |
 | 005 | [obstacles-collision](features/005-obstacles-collision/) | approved※ | approved※ | approved※（実装済み・実機検証待ち） | M2 |
-| 006 | [game-feel](features/006-game-feel/) | approved※ | approved※ | approved※（実装済み・実機検証待ち） | M3 |
+| 006 | [game-feel](features/006-game-feel/) | approved※ | approved※ | approved※（実装中） | M3 |
 | 007 | [game-flow-ui](features/007-game-flow-ui/) | approved※ | approved※ | approved※（実装済み・実機検証待ち） | M4 |
 | 008 | audio | — | — | — | M5 |
 | 009 | mobile-performance | — | — | — | M6 |
 | 010 | deploy | — | — | — | M6 |
-| 011 | [course-shape](features/011-course-shape/) | approved※ | approved※ | approved※（実装済み・実機検証待ち） | M3 |
-| 012 | [snow](features/012-snow/) | approved※ | approved※ | approved※（実装済み・実機検証待ち） | M3 |
+| 011 | [course-shape](features/011-course-shape/) | approved※ | approved※ | approved※（実装中） | M3 |
+| 012 | [snow](features/012-snow/) | approved※ | approved※ | approved※（実装中） | M3 |
 
 「—」はファイル未作成。着手するときに `_templates/` から作る。
 ※ は委任承認（`approved_by: delegated`）。人間のレビュー待ち。
