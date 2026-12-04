@@ -118,6 +118,13 @@ export interface Tuning {
     reachFactor: number;
     coinSpacing: number;
   };
+  /** 004 design: 背景の街並みと見通し */
+  scenery: {
+    tileLength: number;
+    behind: number;
+    fogNear: number;
+    fogFar: number;
+  };
   /** 005 design: 当たり判定 */
   collision: {
     sledHalfLength: number;
@@ -208,6 +215,12 @@ export const tuning: Tuning = {
     gapMargin: 0.5,
     reachFactor: 0.5,
     coinSpacing: 4,
+  },
+  scenery: {
+    tileLength: 60,
+    behind: 20,
+    fogNear: 35,
+    fogFar: 120,
   },
   collision: {
     sledHalfLength: 0.9,

@@ -2,13 +2,17 @@ import type { Object3D } from 'three';
 import manifest from 'virtual:model-manifest';
 import { ASSET_IDS } from './config/assets.ts';
 import { tuning } from './config/tuning.ts';
+import { App } from './core/App.ts';
 import { installBrowserGuards } from './core/browserGuards.ts';
 import { startLoop } from './core/loop.ts';
 import { isWebGL2Supported } from './core/webglSupport.ts';
+import stage1 from './data/stages/stage1.json';
+import testStage from './data/stages/test.json';
 import { createModelFactory } from './render/models/ModelFactory.ts';
 import { createRenderer } from './render/scene/createRenderer.ts';
-import { DemoScene } from './render/scene/DemoScene.ts';
+import { parseStageDef } from './sim/stage/stageDef.ts';
 import { markReady, showUnsupported } from './ui/screens.ts';
+import { BestStore, browserStore } from './ui/storage.ts';
 
 /** glTF は必要なときだけ読み込む（manifest が空なら GLTFLoader をダウンロードしない） */
 async function loadGltf(url: string): Promise<Object3D> {
@@ -17,9 +21,15 @@ async function loadGltf(url: string): Promise<Object3D> {
   return gltf.scene;
 }
 
+/** `?stage=test` で短いテスト用ステージを使う（007 design。E2E 用） */
+function selectStage(search: string): unknown {
+  return new URLSearchParams(search).get('stage') === 'test' ? testStage : stage1;
+}
+
 async function boot(): Promise<void> {
-  const app = document.getElementById('app');
-  if (!app) throw new Error('#app が見つかりません');
+  const root = document.getElementById('app');
+  const ui = document.getElementById('ui');
+  if (!root || !ui) throw new Error('#app または #ui が見つかりません');
 
   const factory = createModelFactory({
     manifest,
@@ -28,9 +38,16 @@ async function boot(): Promise<void> {
   });
   await factory.preload(ASSET_IDS);
 
-  const demo = new DemoScene(factory, tuning);
-  const view = createRenderer(app, tuning.render);
-  view.onResize((size) => demo.setAspect(size.aspect));
+  const app = new App({
+    root,
+    ui,
+    factory,
+    tuning,
+    stage: parseStageDef(selectStage(location.search)),
+    best: new BestStore(browserStore()),
+  });
+  const view = createRenderer(root, tuning.render);
+  view.onResize((size) => app.view.setAspect(size.aspect));
 
   let debug: { frame(): void } | null = null;
   if (import.meta.env.DEV) {
@@ -39,16 +56,16 @@ async function boot(): Promise<void> {
       renderer: view.renderer,
       tuning,
       onRenderTuningChange: () => view.refresh(),
-      onSceneTuningChange: () => demo.applyTuning(),
+      onSceneTuningChange: () => app.applyTuning(),
     });
   }
 
   startLoop({
     step: 1 / 60,
-    update: (dt) => demo.update(dt),
+    update: (dt) => app.update(dt),
     render: (alpha) => {
-      demo.prepareRender(alpha);
-      view.renderer.render(demo.scene, demo.camera);
+      app.render(alpha);
+      view.renderer.render(app.view.scene, app.view.follow.camera);
       debug?.frame();
       markReady();
     },

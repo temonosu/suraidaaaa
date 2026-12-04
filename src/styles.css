@@ -102,3 +102,296 @@ body {
 #unsupported[hidden] {
   display: none;
 }
+
+/* ===== ゲームの UI（007 design。文字は 14px 以上、白文字に濃い縁取り） ===== */
+#ui {
+  --outline: 0 0 3px #10141c, 0 0 3px #10141c, 0 2px 0 #10141c;
+  font-weight: 800;
+  text-shadow: var(--outline);
+  letter-spacing: 0.02em;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* HUD（REQ-FLOW-03） */
+.hud {
+  position: absolute;
+  inset: 0;
+  padding: inherit;
+}
+
+.hud__progress {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 6px);
+  left: 12px;
+  right: 12px;
+  height: 6px;
+  border-radius: 3px;
+  background: rgb(16 20 28 / 45%);
+  overflow: hidden;
+}
+
+.hud__progress-bar {
+  height: 100%;
+  background: linear-gradient(90deg, #ffd23f, #ff6b35);
+  transform-origin: left;
+  transform: scaleX(0);
+}
+
+.hud__top,
+.hud__bottom {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.hud__top {
+  top: calc(env(safe-area-inset-top) + 18px);
+  font-size: 20px;
+}
+
+.hud__score {
+  font-size: 24px;
+}
+
+.hud__combo {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 54px);
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 20px;
+  color: #ffd23f;
+}
+
+.hud__bottom {
+  bottom: calc(env(safe-area-inset-bottom) + 18px);
+  gap: 14px;
+}
+
+.hud__speed {
+  font-size: 22px;
+  white-space: nowrap;
+}
+
+.hud__gauge {
+  flex: 1;
+  height: 12px;
+  border-radius: 6px;
+  background: rgb(16 20 28 / 50%);
+  border: 2px solid rgb(255 255 255 / 80%);
+  overflow: hidden;
+}
+
+.hud__gauge-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #36c5f0, #6fffe9);
+  transform-origin: left;
+  transform: scaleX(0);
+}
+
+.hud__gauge--full {
+  box-shadow: 0 0 10px #6fffe9;
+}
+
+.hud__gauge--boost {
+  box-shadow: 0 0 16px #6fffe9;
+  animation: blink 0.25s steps(2) infinite;
+}
+
+/* 画面（タイトル、カウントダウン、ゴール、リザルト、一時停止） */
+.screen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  box-sizing: border-box;
+  text-align: center;
+}
+
+.screen p {
+  margin: 0;
+}
+
+.screen--title,
+.screen--result,
+.screen--paused {
+  background: rgb(16 20 28 / 35%);
+}
+
+.title__name {
+  margin: 0 0 8px;
+  font-size: 40px;
+  line-height: 1.1;
+  color: #ffd23f;
+}
+
+.title__stage {
+  font-size: 20px;
+}
+
+.title__best {
+  font-size: 16px;
+  margin-bottom: 40px !important;
+}
+
+.hint {
+  font-size: 18px;
+}
+
+.hint--blink {
+  animation: blink 1.2s ease-in-out infinite;
+}
+
+.hint--split {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  margin-top: 24px !important;
+}
+
+.countdown__num {
+  font-size: 96px;
+  color: #ffd23f;
+}
+
+.goal__text {
+  font-size: 72px;
+  color: #ffd23f;
+  animation: pop-in 0.5s ease-out;
+}
+
+.result__rank {
+  font-size: 104px;
+  line-height: 1;
+  color: #ffd23f;
+}
+
+.result__rank[data-rank='S'] {
+  color: #ff6b35;
+}
+
+.result__new {
+  font-size: 22px;
+  color: #6fffe9;
+  animation: blink 0.8s ease-in-out infinite;
+}
+
+.result__total {
+  font-size: 28px;
+}
+
+.result__time {
+  font-size: 20px;
+}
+
+.result__table {
+  margin-top: 8px;
+  font-size: 16px;
+  border-collapse: collapse;
+  min-width: 70%;
+}
+
+.result__table th {
+  text-align: left;
+  font-weight: 700;
+  padding: 2px 12px 2px 0;
+}
+
+.result__table td {
+  text-align: right;
+  padding: 2px 0;
+}
+
+.paused__title {
+  font-size: 30px;
+}
+
+/* イベントの文字表示（REQ-FEEL-10） */
+.popups {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.popup {
+  position: absolute;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 26px;
+  opacity: 0;
+}
+
+.popup--show {
+  animation: popup 0.8s ease-out forwards;
+}
+
+.pop-crash {
+  color: #ff5a5a;
+  font-size: 32px;
+}
+
+.pop-nice {
+  color: #6fffe9;
+}
+
+.pop-smash {
+  color: #ffa040;
+}
+
+.pop-boost {
+  color: #6fffe9;
+  font-size: 36px;
+}
+
+.pop-trick {
+  color: #ffd23f;
+}
+
+.pop-dash {
+  color: #a0ff6f;
+}
+
+@keyframes popup {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  15% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+  30% {
+    transform: scale(1);
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-24px);
+  }
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@keyframes pop-in {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+}

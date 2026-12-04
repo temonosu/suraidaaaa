@@ -101,7 +101,14 @@ d = length → ゴールゲート（x=0）
 ## 背景（REQ-STAGE-08）
 - 001 の `buildTileLayout` を `render/game/sceneryLayout.ts` に移し、デモシーンとゲーム画面の両方から使う。
 - 道幅は `sled.roadHalfWidth` に合わせる。電柱・塀・家・自販機は、道幅の外側に置く（自販機を道路側にはみ出させるのはステージの障害物で行う）。
-- `Scenery.update(distance)`：表示範囲 [distance − 20, distance + fogFar] を覆うタイル番号を計算し、`z = -(index × tileLength)` を起点に配置する。
+- `Scenery.update(distance)`：表示範囲 [distance − behind, distance + fogFar] を覆うタイル番号を計算し、`z = -(index × tileLength)` を起点に配置する。タイルはスロット（番号 mod 枚数）で使い回し、番号が変わったスロットだけ並べ直す。
+
+### 実装時の補足（2026-12-04）
+- 背景の横位置（道の端からの距離）：塀・生け垣の中心 1.2m、家の手前の面 1.5m、電柱 0.25m、自販機 0.45m（90度回して道路に向ける）、カーブミラー 0.45m。道の端から塀までの間は雪の路肩になる。
+- 背景の各アセットの横方向の半幅は `sceneryLayout.ts` の `SCENERY_HALF_WIDTH` にまとめ、道幅の外側に収まることをテストで確かめる。路面標示（「止まれ」）は道路の上に描くので対象外。
+- ゴールゲートは道をまたぐ門なので、REQ-STAGE-07（道幅の内側）の対象外とする。柱は道の外側（x = ±4.0）に立つ。
+- 取得物の置き方：コインは列の距離を中心に `coinSpacing` 間隔で並べ、燃料は列と次の列の中間（列の間隔の最小値の半分だけ先）に置く。ジャンプ台・加速パネルは道幅に収まるように横位置を丸める。
+- 道路端に沿わせる障害物（軽トラ、乗用車、自販機）は、左右どちらかの端にぴったり寄せる。
 
 ## 調整値（tuning の `stage` セクション）
 | キー | 初期値 | 単位 | 説明 |
@@ -111,6 +118,9 @@ d = length → ゴールゲート（x=0）
 | `stage.gapMargin` | 0.5 | m | 隙間の、ソリの半幅に加える余裕（片側） |
 | `stage.reachFactor` | 0.5 | 倍 | 列間で横に動ける距離の安全率 |
 | `stage.coinSpacing` | 4 | m | コインの間隔 |
+| `scenery.tileLength` | 60 | m | 背景タイル1枚の長さ |
+| `scenery.behind` | 20 | m | ソリの後方に並べておく背景の長さ |
+| `scenery.fogNear` / `scenery.fogFar` | 35 / 120 | m | フォグの範囲。`fogFar` より先の背景は並べない |
 
 ## 最初のステージ（`stage1.json`）
 | 区間 | 距離 | 巡航速度 | 列の間隔 | 障害物の確率 | 主な障害物 |

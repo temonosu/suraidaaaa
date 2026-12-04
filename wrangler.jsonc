@@ -1,7 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   // ゲームタイトルが決まったら変更する（001 Q1）
-  "name": "jet-sled",
+  "name": "suraidaaaa",
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "./dist",

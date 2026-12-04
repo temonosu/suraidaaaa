@@ -31,6 +31,8 @@ export interface InstancedModel {
   readonly object: Group;
   readonly count: number;
   setTransform(index: number, position: Vector3Like, rotationY?: number, scaleZ?: number): void;
+  /** 回転や拡大を自由に指定する（跳ね飛ばしの演出など） */
+  setMatrix(index: number, matrix: Matrix4): void;
   /** インスタンスの色合い（マテリアルの色に掛け合わせる） */
   setTint(index: number, color: number): void;
   /** setTransform / setTint の変更を GPU に送る */
@@ -154,6 +156,9 @@ export function createModelFactory(deps: ModelFactoryDeps): ModelFactory {
             scale.set(1, 1, scaleZ),
           );
           for (const m of meshes) m.setMatrixAt(index, matrix);
+        },
+        setMatrix(index, m4) {
+          for (const m of meshes) m.setMatrixAt(index, m4);
         },
         setTint(index, tint) {
           if (!tintInitialized) {

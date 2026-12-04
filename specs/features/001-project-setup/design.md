@@ -406,7 +406,7 @@ if (import.meta.env.DEV) {
 // wrangler.jsonc
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "jet-sled",
+  "name": "suraidaaaa",
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "./dist",

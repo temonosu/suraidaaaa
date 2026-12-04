@@ -42,7 +42,7 @@ updated: 2026-12-04
 | `npm run dev` の LAN アドレスをスマホで開ける | REQ-SETUP-01 | iPhone / Android | 一部確認：`Network:` のアドレスが表示される（クラウド環境）。実機からのアクセスは未確認 | 2026-12-04 |
 | sim で `document` を使うと `npm run typecheck` が失敗する | REQ-SETUP-03 | 開発機 | ✅ TS2584 で失敗する | 2026-12-04 |
 | `npm run test` が動く | REQ-SETUP-05 | 開発機 | ✅ 38 件成功 | 2026-12-04 |
-| 本番 URL を実機で開ける | REQ-SETUP-08 | iPhone / Android | | |
+| 本番 URL を実機で開ける | REQ-SETUP-08 | iPhone / Android | デプロイ済み（オーナー）：https://suraidaaaa.subaccount1.workers.dev/ 。実機での表示は未確認（エージェント環境からは接続できない） | 2026-12-04 |
 | スクロール、ピンチ、ダブルタップ、長押しができない | REQ-SETUP-10 | iPhone / Android | | |
 | `#ui` がセーフエリアの内側にある | REQ-SETUP-11 | ノッチのある iPhone | | |
 | 見た目が住宅街に見える（デモシーン） | REQ-SETUP-17 | iPhone / Android | ヘッドレス Chromium のスクリーンショットでは確認済み。実機は未確認 | |
