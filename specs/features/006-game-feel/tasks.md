@@ -17,7 +17,7 @@ updated: 2026-12-04
 - [x] T-FEEL-07 `Sparks`、`EdgeGlow`、eventFeedback の scrape (REQ-FEEL-13)
 - [x] T-FEEL-08 `warmUpScene`、`GameView.warmUp`（シーンを後処理のターゲットと画面の両方で準備して実際に描く、作り直したら準備し直す） (NFR-FEEL-02)
 - [x] T-FEEL-09 ニアミスの演出の長さを 1.5 倍（調整値、NICE! の文字表示）、ニアミスの後のひと伸び（`surgeTimer`、`surgeSpeed`） (REQ-FEEL-02, REQ-FEEL-10, REQ-FEEL-11, REQ-FEEL-14)
-- [ ] T-FEEL-15 ニアミスの演出をさらに 1.8 倍、ひと伸びを一気に（保つ時間、surge イベント、視野角の一気の広がり、集中線、揺れ） (REQ-FEEL-14, REQ-CAM-03) — 🔒 claude@claude/gallant-davinci-larg6o
+- [x] T-FEEL-15 ニアミスの演出をさらに 1.8 倍、ひと伸びを一気に（保つ時間、surge イベント、視野角の一気の広がり、集中線、揺れ） (REQ-FEEL-14, REQ-CAM-03)
 
 ## テスト
 - [x] T-FEEL-10 scoring と GameSim の演出まわりの単体テスト (REQ-FEEL-01〜08)
@@ -25,7 +25,7 @@ updated: 2026-12-04
 - [x] T-FEEL-12 screenFxState と scrape の単体テスト (REQ-FEEL-11, REQ-FEEL-12, REQ-FEEL-13)
 - [x] T-FEEL-13 `warmUpScene` の単体テストと、プレイ中に新しいシェーダーを作らない E2E (NFR-FEEL-02)
 - [x] T-FEEL-14 ニアミスの後のひと伸びの単体テスト (REQ-FEEL-14)
-- [ ] T-FEEL-16 一気のひと伸び（保つ、surge イベント、kickFov、集中線）の単体テスト (REQ-FEEL-14, REQ-CAM-03) — 🔒 claude@claude/gallant-davinci-larg6o
+- [x] T-FEEL-16 一気のひと伸び（保つ、surge イベント、kickFov、集中線）の単体テスト (REQ-FEEL-14, REQ-CAM-03)
 
 ## 手動検証（実機）
 | 項目 | 対応 | 端末 | 結果 | 日付 |
@@ -40,7 +40,7 @@ updated: 2026-12-04
 | ニアミスの演出の長さがちょうどよく、終わった後のひと伸びが気持ちいい（速すぎない） | REQ-FEEL-14 | iPhone / Android | | |
 
 ## 完了条件
-- [ ] すべてのタスクが完了している
+- [x] すべてのタスクが完了している
 - [x] 品質ゲートが通る
 - [ ] すべての受け入れ基準を検証済み
 - [ ] status を implemented にし、specs/README.md の一覧を更新した
@@ -81,3 +81,12 @@ updated: 2026-12-04
 - ひと伸び：画面効果が終わったとき（ニアミスから 0.675 秒、実時間）に +6 m/s（surgeSpeed）、時定数 0.3 秒（surgeTau）で戻る。続けてのニアミスでは最後の後に1回、衝突で消える、ゴール後は出ない。巡航速度へ戻る動きが減らした分は差し引く（巡航速度を下回らない）
 - 調整パネルの vfx に slowDuration、surgeSpeed、surgeTau を追加
 - 手動検証が必要: 実機で、演出の長さとひと伸びの気持ちよさ（強すぎ・弱すぎ）
+
+### 2026-12-04 claude@claude/gallant-davinci-larg6o（ニアミスの演出をさらに 1.8 倍、一気のひと伸び）
+- 完了: T-FEEL-15、T-FEEL-16（REQ-FEEL-14、003 REQ-CAM-03）
+- オーナーの指示「さらに演出時間を1.8倍に。加速は徐々に早くなるのではなく、一気に一時加速させる」による
+- 演出の長さ ×1.8：slowDuration 0.324、nearMissDuration 1.08、flashDuration 1.215、NICE! の文字表示 2.16 秒
+- 徐々に見えた原因：上乗せがすぐ減り始め、視野角も 0.35 秒の時定数でゆっくり追っていた
+- 一気のひと伸び：+10 m/s を1ステップで上乗せし、0.35 秒保ってから 0.25 秒の時定数で戻す。同時に surge イベントで、視野角を 8 度一気に広げ（kickFov）、揺れ 0.2、集中線をブースト中の強さにする
+- REQ-FEEL-02 のテストの2つ目の障害物を、長くなったスローの後（クールダウン中）に通る位置へ移した
+- 手動検証が必要: 実機で、演出の長さと、ひと伸びが「一気に」感じられるか（強すぎ・視野角の広がりで酔わないか）

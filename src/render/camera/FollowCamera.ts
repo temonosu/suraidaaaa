@@ -3,6 +3,7 @@ import type { Tuning } from '../../config/tuning.ts';
 import { CoursePath, FLAT_COURSE } from '../../sim/stage/course.ts';
 import {
   addTrauma,
+  kickFov,
   cameraPose,
   createCameraRig,
   stepCameraRig,
@@ -41,6 +42,11 @@ export class FollowCamera {
     Object.assign(this.rig, fresh);
     this.rig.camX = target.x * this.tuning.camera.followRatio;
     this.apply(target);
+  }
+
+  /** 視野角を一気に広げる（006 REQ-FEEL-14） */
+  kickFov(degrees: number): void {
+    kickFov(this.rig, degrees);
   }
 
   shake(amount: number): void {

@@ -4,6 +4,7 @@ import {
   addTrauma,
   cameraPose,
   createCameraRig,
+  kickFov,
   shakeOffset,
   stepCameraRig,
   type CameraTarget,
@@ -53,6 +54,18 @@ describe('追従カメラ', () => {
     expect(fast.fov).toBeGreaterThan(slow.fov);
     expect(slow.fov).toBeGreaterThanOrEqual(T.fovMin - 1e-6);
     expect(over.fov).toBeLessThanOrEqual(T.fovMax + 1e-6);
+  });
+
+  it('[REQ-CAM-03] kickFov で視野角がその場で一気に広がり、その後なめらかに目標へ戻る', () => {
+    const rig = run(3, target({ speed: 40 }));
+    const settled = rig.fov;
+    kickFov(rig, 8);
+    expect(rig.fov).toBeCloseTo(settled + 8, 6);
+    stepCameraRig(rig, target({ speed: 40 }), 1 / 60, T);
+    // 1フレームでは戻りきらない（なめらか）
+    expect(rig.fov).toBeGreaterThan(settled + 6);
+    run(3, target({ speed: 40 }), 1 / 60, rig);
+    expect(rig.fov).toBeCloseTo(settled, 2);
   });
 
   it('[REQ-CAM-04] 右へ動くとロールは負で、上限以内', () => {

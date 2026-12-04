@@ -61,6 +61,8 @@ export class GameSim {
   surgeTimer = 0;
   /** ひと伸びで上乗せして、まだ残っている速度（m/s） */
   surgeSpeed = 0;
+  /** ひと伸びを保つ残り時間（実時間、s） */
+  surgeHold = 0;
 
   // 道の端への押し込み（REQ-FEEL-13）
   pushSide: -1 | 0 | 1 = 0;
@@ -102,6 +104,11 @@ export class GameSim {
       segmentAt(this.stage, this.sled.distance).cruiseSpeed *
       cruiseFactor(this.grade(), this.t.course);
     return this.boosting ? base * this.t.feel.boostCruiseMultiplier : base;
+  }
+
+  /** ニアミスの後のひと伸びで、速度を上乗せしている間（REQ-FEEL-14） */
+  get surging(): boolean {
+    return this.surgeSpeed > 0;
   }
 
   /** 1 固定ステップ進める（006 design「1ステップの処理順」） */
@@ -169,9 +176,12 @@ export class GameSim {
       if (this.surgeTimer <= 0) {
         this.surgeTimer = 0;
         if (!this.finished) {
+          // 徐々にではなく、このステップで一気に上乗せする
           const add = Math.max(feel.surgeSpeed - this.surgeSpeed, 0);
           this.sled.speed += add;
           this.surgeSpeed += add;
+          this.surgeHold = feel.surgeHold;
+          this.events.push({ type: 'surge' });
           return;
         }
       }
@@ -179,6 +189,13 @@ export class GameSim {
     if (this.surgeSpeed > 0) {
       // 巡航速度へ戻る動き（stepSled）が、このステップで上乗せの一部をすでに減らしている
       this.surgeSpeed *= Math.exp(-simDt / this.t.sled.accelTau);
+      if (this.surgeHold > 0) {
+        // 保つ間は、減った分を足し直す
+        this.surgeHold = Math.max(this.surgeHold - dt, 0);
+        this.sled.speed += feel.surgeSpeed - this.surgeSpeed;
+        this.surgeSpeed = feel.surgeSpeed;
+        return;
+      }
       const drop =
         feel.surgeTau > 0
           ? this.surgeSpeed * (1 - Math.exp(-simDt / feel.surgeTau))
@@ -390,6 +407,7 @@ export class GameSim {
       // 減速の後に引きすぎないよう、ひと伸びは消す（REQ-FEEL-14）
       this.surgeSpeed = 0;
       this.surgeTimer = 0;
+      this.surgeHold = 0;
       breakCombo(this.score);
       this.score.crashes += 1;
       this.events.push({ type: 'crash', entityId: e.id, speedBefore });

@@ -247,6 +247,8 @@ export class GameView {
       this.entities?.handleEvent(ev, sim.sled.x);
       handleScreenFxEvent(this.fxState, ev, sim.entities, sim.sled.x, this.tuning.vfx);
       if (ev.type === 'scrape') this.scrape(sim, ev.side);
+      // ニアミスの後のひと伸び：視野角を一気に広げる（REQ-FEEL-14）
+      if (ev.type === 'surge') this.follow.kickFov(this.tuning.feel.surgeFovKick);
       const amount = trauma(ev);
       if (amount > 0) this.follow.shake(amount);
     }
@@ -372,7 +374,12 @@ export class GameView {
     );
     this.follow.update(tgt, frameDt);
     const cam = this.follow.camera;
-    this.lines.update(speedLineIntensity(speed, boosting), this.clock, cam.fov, cam.aspect);
+    this.lines.update(
+      speedLineIntensity(speed, boosting || sim.surging),
+      this.clock,
+      cam.fov,
+      cam.aspect,
+    );
 
     // 画面効果の時間（実時間）と消失点
     stepScreenFx(this.fxState, frameDt);

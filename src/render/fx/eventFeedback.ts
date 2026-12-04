@@ -38,6 +38,9 @@ export function eventFeedback(ev: GameEvent): Feedback {
       return { text: 'DASH!', className: 'pop-dash', trauma: 0.2, vibrateMs: 0 };
     case 'scrape':
       return { ...NONE, trauma: 0.12 };
+    case 'surge':
+      // 一気の加速（REQ-FEEL-14）。視野角は GameView が広げる
+      return { ...NONE, trauma: 0.2 };
     case 'pickup':
     case 'land':
     case 'boostEnd':

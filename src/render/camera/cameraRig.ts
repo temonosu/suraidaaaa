@@ -60,6 +60,11 @@ export function stepCameraRig(
   rig.time += dt;
 }
 
+/** 視野角を一気に広げる（REQ-CAM-03、006 REQ-FEEL-14）。その後は fovTau でなめらかに戻る */
+export function kickFov(rig: CameraRig, degrees: number): void {
+  rig.fov += degrees;
+}
+
 /** 揺れを足す（REQ-CAM-05）。0..1 に丸める */
 export function addTrauma(rig: CameraRig, amount: number): void {
   rig.trauma = clamp(rig.trauma + amount, 0, 1);

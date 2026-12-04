@@ -87,6 +87,18 @@ describe('画面効果の強さ', () => {
     });
   });
 
+  it('[REQ-FEEL-14] ひと伸び（surge）は軽い揺れだけで、文字と振動はなく、画面効果も出さない', () => {
+    expect(eventFeedback({ type: 'surge' })).toEqual({
+      text: null,
+      className: '',
+      trauma: 0.2,
+      vibrateMs: 0,
+    });
+    const s = createScreenFxState();
+    handleScreenFxEvent(s, { type: 'surge' }, [], 0, t);
+    expect(screenFxLevels(s, t).active).toBe(false);
+  });
+
   it('[REQ-FEEL-11] [REQ-FEEL-12] 効果は画面の端ほど強く、中央ほど弱い', () => {
     expect(edgeMask(0.5, 0.5, t)).toBeCloseTo(t.centerStrength);
     for (const [u, v] of [

@@ -39,8 +39,11 @@ describe('ニアミス', () => {
   it('[REQ-FEEL-02] ニアミスでスローになり、元に戻る。クールダウン中は再発しない', () => {
     const sim = makeSim([
       ['obstacle', TRASH, 1.3, 30],
-      ['obstacle', TRASH, -1.3, 34],
+      // スローが終わった後、クールダウン中に通る位置（スロー中の前進は約 6m、クールダウン中は約 40m）
+      ['obstacle', TRASH, -1.3, 50],
     ]);
+    expect(tuning.feel.slowScale * tuning.feel.slowDuration * 40).toBeLessThan(15);
+    expect(tuning.feel.slowCooldown * 40).toBeGreaterThan(25);
     let slowed = false;
     let scaleAtSecond = 1;
     let misses = 0;

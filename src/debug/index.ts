@@ -70,8 +70,10 @@ export function installDebug(opts: DebugOptions): DebugHooks {
   v.add(tuning.vfx, 'sparkCount', 0, 96, 1);
   // ニアミスのスローと、その後のひと伸び（REQ-FEEL-02, REQ-FEEL-14）
   v.add(tuning.feel, 'slowDuration', 0, 0.6, 0.01);
-  v.add(tuning.feel, 'surgeSpeed', 0, 20, 0.5);
+  v.add(tuning.feel, 'surgeSpeed', 0, 30, 0.5);
+  v.add(tuning.feel, 'surgeHold', 0, 2, 0.05);
   v.add(tuning.feel, 'surgeTau', 0.05, 2, 0.05);
+  v.add(tuning.feel, 'surgeFovKick', 0, 30, 1);
   const preview = opts.previewScreenFx;
   if (preview) {
     const actions = {
