@@ -7,6 +7,7 @@ import type { GameEvent } from '../sim/game/events.ts';
 import { GameSim } from '../sim/game/GameSim.ts';
 import { finalScore } from '../sim/scoring/finalScore.ts';
 import type { StageDef } from '../sim/stage/stageDef.ts';
+import type { SnowUniforms } from '../render/snow/snowCover.ts';
 import { NO_INPUT } from '../sim/types.ts';
 import { EdgeGlow } from '../ui/EdgeGlow.ts';
 import { countdownLabel } from '../ui/format.ts';
@@ -26,6 +27,8 @@ export interface AppDeps {
   readonly tuning: Tuning;
   readonly stage: StageDef;
   readonly best: BestStore;
+  /** 雪の表現の uniform（012）。省略時は GameView が作る */
+  readonly snow?: SnowUniforms;
 }
 
 /**
@@ -47,7 +50,7 @@ export class App {
   constructor(deps: AppDeps) {
     this.deps = deps;
     const { root, ui, factory, tuning } = deps;
-    this.view = new GameView(factory, tuning);
+    this.view = new GameView(factory, tuning, deps.snow);
     this.hud = new Hud(ui, tuning.score);
     this.edgeGlow = new EdgeGlow(ui);
     this.popups = new Popups(ui);

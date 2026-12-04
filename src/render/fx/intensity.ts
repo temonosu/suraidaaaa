@@ -27,3 +27,20 @@ export function flameScale(speed: number, boosting: boolean, t: number): number 
 export function sprayRate(speed: number, airborne: boolean): number {
   return airborne ? 0 : clamp01(0.15 + norm(speed) * 0.85);
 }
+
+/**
+ * 曲がるときの雪煙の量（REQ-SNOW-04。012 design）。0..1。
+ * 空中では 0。横の速さが最高速度の minRatio 倍を超えたら出し始め、最高速度で 1
+ */
+export function carveRate(
+  vx: number,
+  maxLateralSpeed: number,
+  airborne: boolean,
+  minRatio: number,
+): number {
+  if (airborne || maxLateralSpeed <= 0) return 0;
+  const r = Math.min(Math.abs(vx) / maxLateralSpeed, 1);
+  if (r <= minRatio) return 0;
+  const u = (r - minRatio) / (1 - minRatio);
+  return u * u * (3 - 2 * u);
+}

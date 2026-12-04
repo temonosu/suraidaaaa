@@ -60,6 +60,15 @@ export interface ModelFactoryDeps {
   readonly manifest: Readonly<Partial<Record<string, string>>>;
   readonly loadGltf: (url: string) => Promise<Object3D>;
   readonly warn: (message: string) => void;
+  /**
+   * マテリアルの差し替え（012 の積もった雪など）。applies が true の ID だけ、apply の結果を使う。
+   * 元のマテリアルはほかの ID と共有されているので、apply は複製を返すこと。
+   * apply は元のマテリアルごとに1回だけ呼ぶ
+   */
+  readonly decorate?: {
+    applies(id: AssetId): boolean;
+    apply(material: Material): Material;
+  };
 }
 
 /** glTF のシーンから、ワールド変換を焼き込んだジオメトリとマテリアルの組を取り出す */
@@ -132,8 +141,25 @@ export function createModelFactory(deps: ModelFactoryDeps): ModelFactory {
     return parts;
   }
 
+  const decorated = new Map<Material, Material>();
+  const decoratedParts = new Map<string, RenderPart[]>();
+
   function partsOf(id: string): RenderPart[] {
-    return (isAssetId(id) ? gltfCache.get(id) : undefined) ?? placeholderParts(id);
+    const base = (isAssetId(id) ? gltfCache.get(id) : undefined) ?? placeholderParts(id);
+    const { decorate } = deps;
+    if (!decorate || !isAssetId(id) || !decorate.applies(id)) return base;
+    const cached = decoratedParts.get(id);
+    if (cached && cached.every((p, i) => p.geometry === base[i]?.geometry)) return cached;
+    const parts = base.map((p) => {
+      let material = decorated.get(p.material);
+      if (!material) {
+        material = decorate.apply(p.material);
+        decorated.set(p.material, material);
+      }
+      return { geometry: p.geometry, material };
+    });
+    decoratedParts.set(id, parts);
+    return parts;
   }
 
   function lengthScale(id: string, length: number | undefined): number {

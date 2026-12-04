@@ -2,20 +2,19 @@
 id: 012-snow
 status: approved
 approved_by: delegated   # 人間の委任によりエージェントが承認（要レビュー）
-owner: claude@claude/gallant-davinci-larg6o
 updated: 2026-12-04
 ---
 
 # 012 雪の表現 — タスク
 
 ## 実装
-- [ ] T-SNOW-01 tuning の `snow` セクション、`snowCover.ts`、`ModelFactory` の decorate (REQ-SNOW-01) — 🔒 claude@claude/gallant-davinci-larg6o
-- [ ] T-SNOW-02 `snowSurface.ts` と `CourseGround` への適用 (REQ-SNOW-02) — 🔒 claude@claude/gallant-davinci-larg6o
-- [ ] T-SNOW-03 `TrailPoints`、`SledTrail` (REQ-SNOW-03) — 🔒 claude@claude/gallant-davinci-larg6o
-- [ ] T-SNOW-04 `carveRate`、`CarveSpray` と GameView への接続 (REQ-SNOW-04, NFR-SNOW-01) — 🔒 claude@claude/gallant-davinci-larg6o
+- [x] T-SNOW-01 tuning の `snow` セクション、`snowCover.ts`、`ModelFactory` の decorate (REQ-SNOW-01)
+- [x] T-SNOW-02 `snowSurface.ts` と `CourseGround` への適用 (REQ-SNOW-02)
+- [x] T-SNOW-03 `TrailPoints`、`SledTrail` (REQ-SNOW-03)
+- [x] T-SNOW-04 `carveRate`、`CarveSpray` と GameView への接続 (REQ-SNOW-04, NFR-SNOW-01)
 
 ## テスト
-- [ ] T-SNOW-10 snowAmount、hasSnowCover、decorate、TrailPoints、carveRate の単体テスト (REQ-SNOW-01, REQ-SNOW-03, REQ-SNOW-04) — 🔒 claude@claude/gallant-davinci-larg6o
+- [x] T-SNOW-10 snowAmount、hasSnowCover、decorate、TrailPoints、carveRate の単体テスト (REQ-SNOW-01, REQ-SNOW-03, REQ-SNOW-04)
 
 ## 手動検証（実機）
 | 項目 | 対応 | 端末 | 結果 | 日付 |
@@ -27,9 +26,15 @@ updated: 2026-12-04
 | 雪の表現を入れても FPS が保たれる | NFR-SNOW-01 | ミドルレンジのスマホ | | |
 
 ## 完了条件
-- [ ] すべてのタスクが完了している
-- [ ] 品質ゲートが通る
+- [x] すべてのタスクが完了している
+- [x] 品質ゲートが通る
 - [ ] すべての受け入れ基準を検証済み
 - [ ] status を implemented にし、specs/README.md の一覧を更新した
 
 ## 作業ログ
+
+### 2026-12-04 claude@claude/gallant-davinci-larg6o
+- 完了: T-SNOW-01〜04、T-SNOW-10（REQ-SNOW-01〜04、NFR-SNOW-01）
+- 確認: 開発サーバーでスクリーンショットを撮り、塀の上の雪、圧雪の道路（わだち、まだら）と道の外の新雪の境目、ソリの跡、雪煙が出ること、シェーダーのエラーが出ないことを確認（ソフトウェア描画のため FPS と動きは未確認）
+- 追加した描画: ソリの跡と雪煙の2つ（ドローコール +2）。雪の積もりと路面は既存のマテリアルへのシェーダー差し込みなので増えない
+- 次にやること: 実機での手動検証（上の表）。屋根の雪はカメラの高さからはほとんど見えないため、見え方を実機で確認する

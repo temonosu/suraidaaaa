@@ -113,6 +113,28 @@ export interface CourseTuning {
   scenerySplit: number;
 }
 
+export interface SnowTuning {
+  cover: number;
+  coverEdge0: number;
+  coverEdge1: number;
+  snowColor: number;
+  roadColor: number;
+  fieldColor: number;
+  roadMottle: number;
+  rutOffset: number;
+  rutWidth: number;
+  rutDarken: number;
+  sparkle: number;
+  sparkleRange: number;
+  trailSpacing: number;
+  trailLength: number;
+  trailWidth: number;
+  runnerOffset: number;
+  trailOpacity: number;
+  carveMinRatio: number;
+  carveMaxRate: number;
+}
+
 export interface FlickTuning {
   flickWindowMs: number;
   flickMinSpeed: number;
@@ -173,6 +195,8 @@ export interface Tuning {
   feel: FeelTuning;
   /** 006 design: 画面効果（後処理、火花） */
   vfx: VfxTuning;
+  /** 012 design: 雪の表現 */
+  snow: SnowTuning;
   /** 006 / 007 design: 得点 */
   score: ScoreTuning;
   /** 007 design: 画面の流れ */
@@ -313,6 +337,27 @@ export const tuning: Tuning = {
     sortLength: 0.1,
     sortThreshold: 0.62,
     sparkCount: 28,
+  },
+  snow: {
+    cover: 0.95,
+    coverEdge0: 0.45,
+    coverEdge1: 0.75,
+    snowColor: 0xf7f9fd,
+    roadColor: 0xdde3ec,
+    fieldColor: 0xf6f8fc,
+    roadMottle: 0.05,
+    rutOffset: 0.8,
+    rutWidth: 0.45,
+    rutDarken: 0.09,
+    sparkle: 0.6,
+    sparkleRange: 22,
+    trailSpacing: 0.4,
+    trailLength: 24,
+    trailWidth: 0.12,
+    runnerOffset: 0.3,
+    trailOpacity: 0.45,
+    carveMinRatio: 0.25,
+    carveMaxRate: 260,
   },
   score: {
     coin: 50,

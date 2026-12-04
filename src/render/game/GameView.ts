@@ -5,6 +5,7 @@ import {
   HemisphereLight,
   Scene,
   Vector3,
+  type Material,
   type WebGLRenderer,
 } from 'three';
 import type { Tuning } from '../../config/tuning.ts';
@@ -27,9 +28,14 @@ import {
 } from '../fx/screenFxState.ts';
 import { SnowSpray } from '../fx/SnowSpray.ts';
 import { Sparks } from '../fx/Sparks.ts';
+import { CarveSpray } from '../fx/CarveSpray.ts';
+import { carveRate } from '../fx/intensity.ts';
+import { SledTrail } from '../snow/SledTrail.ts';
+import { SnowUniforms } from '../snow/snowCover.ts';
+import { applySnowSurface } from '../snow/snowSurface.ts';
 import { SpeedLines } from '../fx/SpeedLines.ts';
 import type { ModelFactory } from '../models/ModelFactory.ts';
-import { CourseGround } from './CourseGround.ts';
+import { CourseGround, materialOf } from './CourseGround.ts';
 import { EntityView } from './EntityView.ts';
 import { Scenery } from './Scenery.ts';
 import { SledView } from './SledView.ts';
@@ -59,6 +65,12 @@ export class GameView {
   private readonly spray = new SnowSpray();
   private readonly lines = new SpeedLines();
   private readonly sparks = new Sparks();
+  /** 雪の表現（012） */
+  private readonly snow: SnowUniforms;
+  private readonly trail: SledTrail;
+  private readonly carve = new CarveSpray();
+  private readonly surfaces: { readonly road: Material; readonly ground: Material };
+  private readonly carveOrigin = { x: 0, y: 0, z: 0 };
   /** 画面効果（REQ-FEEL-11, 12） */
   readonly screenFx: ScreenFx;
   private readonly fxState = createScreenFxState();
@@ -74,9 +86,15 @@ export class GameView {
   private readonly floor = { x: 0, y: 0, z: 0 };
   private readonly rear = { x: 0, y: 0, z: 0 };
 
-  constructor(factory: ModelFactory, tuning: Tuning) {
+  constructor(factory: ModelFactory, tuning: Tuning, snow?: SnowUniforms) {
     this.factory = factory;
     this.tuning = tuning;
+    this.snow = snow ?? new SnowUniforms(tuning.snow);
+    this.surfaces = {
+      road: applySnowSurface(materialOf(factory, 'env.road').clone(), 'road', this.snow),
+      ground: applySnowSurface(materialOf(factory, 'env.snow-ground').clone(), 'field', this.snow),
+    };
+    this.trail = new SledTrail(tuning.snow);
     // 空とフォグ（雪の昼。天候は product.md O1 で未決のため仮）
     const sky = 0xcdd7e3;
     this.scene.background = new Color(sky);
@@ -89,7 +107,13 @@ export class GameView {
     this.scenery = new Scenery(factory, tuning);
     this.scene.add(...this.scenery.objects);
     this.sled = new SledView(factory, tuning);
-    this.scene.add(...this.sled.objects, this.spray.object, this.sparks.object);
+    this.scene.add(
+      ...this.sled.objects,
+      this.spray.object,
+      this.sparks.object,
+      this.trail.object,
+      this.carve.object,
+    );
     this.screenFx = new ScreenFx(tuning.vfx, tuning.render.antialias ? 4 : 0);
 
     this.follow = new FollowCamera(tuning);
@@ -107,11 +131,16 @@ export class GameView {
       this.scene.remove(...this.ground.objects);
       this.ground.dispose();
     }
-    this.ground = new CourseGround(this.factory, path, {
-      roadHalfWidth: this.tuning.sled.roadHalfWidth,
-      groundHalfWidth: this.tuning.course.groundHalfWidth,
-      step: this.tuning.course.roadStep,
-    });
+    this.ground = new CourseGround(
+      this.factory,
+      path,
+      {
+        roadHalfWidth: this.tuning.sled.roadHalfWidth,
+        groundHalfWidth: this.tuning.course.groundHalfWidth,
+        step: this.tuning.course.roadStep,
+      },
+      this.surfaces,
+    );
     this.scene.add(...this.ground.objects);
     this.scenery.setPath(path);
     this.follow.setPath(path);
@@ -134,12 +163,15 @@ export class GameView {
     this.sim = sim;
     resetScreenFx(this.fxState);
     this.sparks.clear();
+    this.trail.clear();
+    this.carve.clear();
     this.follow.reset(this.target(sim, 1));
     this.render(sim, 1, 0);
   }
 
   /** 調整値（フォグ）の変更を反映する */
   applyTuning(): void {
+    this.snow.sync();
     if (this.scene.fog instanceof Fog) {
       this.scene.fog.near = this.tuning.scenery.fogNear;
       this.scene.fog.far = this.tuning.scenery.fogFar;
@@ -231,6 +263,21 @@ export class GameView {
     const rear = path.toWorld(distance - 0.8, tgt.x, 0, this.rear);
     this.spray.update(frameDt, sprayRate(speed, sim.airborne), rear, here.heading, tgt.vx, speed);
     this.sparks.update(frameDt);
+    // ソリの跡と、曲がるときの雪煙（012）
+    const { snow: st, sled: sledT } = this.tuning;
+    this.trail.update(path, distance, tgt.x, !sim.airborne);
+    const carve = carveRate(tgt.vx, sledT.maxLateralSpeed, sim.airborne, st.carveMinRatio);
+    const carveAt = path.toWorld(distance - 0.6, tgt.x, 0, this.carveOrigin);
+    this.carve.update(
+      frameDt,
+      carve,
+      st.carveMaxRate,
+      carveAt,
+      here.heading,
+      tgt.vx,
+      speed,
+      st.runnerOffset,
+    );
     this.follow.update(tgt, frameDt);
     const cam = this.follow.camera;
     this.lines.update(speedLineIntensity(speed, boosting), this.clock, cam.fov, cam.aspect);

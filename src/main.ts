@@ -10,6 +10,7 @@ import stage1 from './data/stages/stage1.json';
 import testStage from './data/stages/test.json';
 import { createModelFactory } from './render/models/ModelFactory.ts';
 import { createRenderer } from './render/scene/createRenderer.ts';
+import { snowCoverDecorator, SnowUniforms } from './render/snow/snowCover.ts';
 import { parseStageDef } from './sim/stage/stageDef.ts';
 import { markReady, showUnsupported } from './ui/screens.ts';
 import { BestStore, browserStore } from './ui/storage.ts';
@@ -31,10 +32,13 @@ async function boot(): Promise<void> {
   const ui = document.getElementById('ui');
   if (!root || !ui) throw new Error('#app または #ui が見つかりません');
 
+  // 雪の表現（012）。積もった雪と路面で uniform を共有する
+  const snow = new SnowUniforms(tuning.snow);
   const factory = createModelFactory({
     manifest,
     loadGltf,
     warn: (m) => console.warn(m),
+    decorate: snowCoverDecorator(snow),
   });
   await factory.preload(ASSET_IDS);
 
@@ -45,6 +49,7 @@ async function boot(): Promise<void> {
     tuning,
     stage: parseStageDef(selectStage(location.search)),
     best: new BestStore(browserStore()),
+    snow,
   });
   const view = createRenderer(root, tuning.render);
   view.onResize((size) => app.view.setAspect(size.aspect));
@@ -60,6 +65,7 @@ async function boot(): Promise<void> {
       onRenderTuningChange: () => view.refresh(),
       onSceneTuningChange: () => app.applyTuning(),
       previewScreenFx: (kind, side) => app.previewScreenFx(kind, side),
+      onSnowTuningChange: () => snow.sync(),
     });
     // 見た目の確認用（開発ビルドだけ）。例：__app.previewScreenFx('crash', 1)
     (window as unknown as { __app: App }).__app = app;

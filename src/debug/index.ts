@@ -15,6 +15,8 @@ export interface DebugOptions {
   /** シーン関連の調整値（フォグ、カメラ）が変わったとき */
   readonly onSceneTuningChange: () => void;
   /** 画面効果だけを出す（006 REQ-FEEL-11〜13 の見た目の確認用） */
+  /** 雪の表現の調整値が変わったとき（012） */
+  readonly onSnowTuningChange?: () => void;
   readonly previewScreenFx?: (kind: 'nearMiss' | 'crash' | 'scrape', side: -1 | 1) => void;
 }
 
@@ -77,6 +79,22 @@ export function installDebug(opts: DebugOptions): DebugHooks {
     };
     for (const key of Object.keys(actions) as Array<keyof typeof actions>) v.add(actions, key);
   }
+  const sn = gui.addFolder('snow');
+  const onSnow = (): void => opts.onSnowTuningChange?.();
+  sn.add(tuning.snow, 'cover', 0, 1, 0.05).onChange(onSnow);
+  sn.add(tuning.snow, 'coverEdge0', -1, 1, 0.05).onChange(onSnow);
+  sn.add(tuning.snow, 'coverEdge1', -1, 1, 0.05).onChange(onSnow);
+  sn.addColor(tuning.snow, 'roadColor').onChange(onSnow);
+  sn.addColor(tuning.snow, 'fieldColor').onChange(onSnow);
+  sn.add(tuning.snow, 'roadMottle', 0, 0.3, 0.01).onChange(onSnow);
+  sn.add(tuning.snow, 'rutOffset', 0, 3, 0.05).onChange(onSnow);
+  sn.add(tuning.snow, 'rutWidth', 0, 2, 0.05).onChange(onSnow);
+  sn.add(tuning.snow, 'rutDarken', 0, 0.4, 0.01).onChange(onSnow);
+  sn.add(tuning.snow, 'sparkle', 0, 2, 0.05).onChange(onSnow);
+  sn.add(tuning.snow, 'sparkleRange', 0, 60, 1).onChange(onSnow);
+  sn.add(tuning.snow, 'trailOpacity', 0, 1, 0.05);
+  sn.add(tuning.snow, 'carveMinRatio', 0, 1, 0.05);
+  sn.add(tuning.snow, 'carveMaxRate', 0, 600, 10);
   const d = gui.addFolder('demo');
   d.add(tuning.demo, 'scrollSpeed', 0, 80, 1);
   d.add(tuning.demo, 'fogNear', 0, 150, 1).onChange(opts.onSceneTuningChange);

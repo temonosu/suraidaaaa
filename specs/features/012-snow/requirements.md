@@ -2,7 +2,6 @@
 id: 012-snow
 status: approved
 approved_by: delegated   # 人間の委任によりエージェントが承認（要レビュー）
-owner: claude@claude/gallant-davinci-larg6o
 updated: 2026-12-04
 ---
 

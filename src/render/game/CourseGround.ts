@@ -17,6 +17,8 @@ export function buildStripGeometry(
   const rows = Math.ceil((to - from) / step) + 1;
   const pos = new Float32Array(rows * 2 * 3);
   const uv = new Float32Array(rows * 2 * 2);
+  // 道に沿った座標（横位置 m、距離 m）。雪の路面のシェーダーが使う（012）
+  const track = new Float32Array(rows * 2 * 2);
   const p = { x: 0, y: 0, z: 0 };
   for (let i = 0; i < rows; i++) {
     const s = Math.min(from + i * step, to);
@@ -31,6 +33,8 @@ export function buildStripGeometry(
       pos[o + 2] = p.z;
       uv[(i * 2 + k) * 2] = k;
       uv[(i * 2 + k) * 2 + 1] = s;
+      track[(i * 2 + k) * 2] = lateral;
+      track[(i * 2 + k) * 2 + 1] = s;
     }
   }
   const index: number[] = [];
@@ -45,12 +49,13 @@ export function buildStripGeometry(
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(pos, 3));
   g.setAttribute('uv', new BufferAttribute(uv, 2));
+  g.setAttribute('track', new BufferAttribute(track, 2));
   g.setIndex(index);
   g.computeVertexNormals();
   return g;
 }
 
-function materialOf(factory: ModelFactory, id: string): Material {
+export function materialOf(factory: ModelFactory, id: string): Material {
   let found: Material | null = null;
   factory.create(id).traverse((n) => {
     if (!found && n instanceof Mesh) found = n.material as Material;
@@ -68,14 +73,16 @@ export class CourseGround {
     factory: ModelFactory,
     path: CoursePath,
     opts: { roadHalfWidth: number; groundHalfWidth: number; step: number },
+    /** 雪の路面などに差し替えるマテリアル（012）。省略時は仮アセットのマテリアル */
+    materials?: { readonly road: Material; readonly ground: Material },
   ) {
     const road = new Mesh(
       buildStripGeometry(path, path.from, path.to, opts.step, opts.roadHalfWidth, 0),
-      materialOf(factory, 'env.road'),
+      materials?.road ?? materialOf(factory, 'env.road'),
     );
     const ground = new Mesh(
       buildStripGeometry(path, path.from, path.to, opts.step, opts.groundHalfWidth, -0.02),
-      materialOf(factory, 'env.snow-ground'),
+      materials?.ground ?? materialOf(factory, 'env.snow-ground'),
     );
     this.meshes = [ground, road];
     this.objects = this.meshes;

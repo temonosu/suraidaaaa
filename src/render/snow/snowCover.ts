@@ -1,0 +1,152 @@
+import { Color, type Material, type WebGLProgramParametersWithUniforms } from 'three';
+import { categoryOf, type AssetId } from '../../config/assets.ts';
+import type { SnowTuning } from '../../config/tuning.ts';
+
+/** 上向きの面の雪を付けないアセット（道路と地面は snowSurface が受け持つ。電線は細すぎる） */
+const NO_COVER: ReadonlySet<AssetId> = new Set<AssetId>([
+  'env.road',
+  'env.road-mark-stop',
+  'env.snow-ground',
+  'env.wires',
+]);
+
+/** 上向きの面に雪を付けるアセットか（REQ-SNOW-01）。背景と障害物だけ */
+export function hasSnowCover(id: AssetId): boolean {
+  const c = categoryOf(id);
+  return (c === 'env' || c === 'obs') && !NO_COVER.has(id);
+}
+
+const smoothstep = (a: number, b: number, x: number): number => {
+  const u = Math.min(Math.max((x - a) / (b - a), 0), 1);
+  return u * u * (3 - 2 * u);
+};
+
+/** 面の法線と「上」の内積 up から、雪の量（0..cover）を求める。シェーダーと同じ式（ノイズを除く） */
+export function snowAmount(up: number, t: SnowTuning): number {
+  return t.cover * smoothstep(t.coverEdge0, t.coverEdge1, up);
+}
+
+/** シェーダーで共有する uniform。調整値の変更は sync() で反映する */
+export class SnowUniforms {
+  readonly uSnowCover = { value: 0 };
+  readonly uSnowEdge0 = { value: 0 };
+  readonly uSnowEdge1 = { value: 1 };
+  readonly uSnowColor = { value: new Color() };
+  readonly uRoadColor = { value: new Color() };
+  readonly uFieldColor = { value: new Color() };
+  readonly uRoadMottle = { value: 0 };
+  readonly uRutOffset = { value: 0 };
+  readonly uRutWidth = { value: 0 };
+  readonly uRutDarken = { value: 0 };
+  readonly uSparkle = { value: 0 };
+  readonly uSparkleRange = { value: 0 };
+  private readonly t: SnowTuning;
+
+  constructor(t: SnowTuning) {
+    this.t = t;
+    this.sync();
+  }
+
+  sync(): void {
+    const t = this.t;
+    this.uSnowCover.value = t.cover;
+    this.uSnowEdge0.value = t.coverEdge0;
+    this.uSnowEdge1.value = t.coverEdge1;
+    // 色は sRGB で指定し、シェーダーの中（線形）に合わせる
+    this.uSnowColor.value.setHex(t.snowColor);
+    this.uRoadColor.value.setHex(t.roadColor);
+    this.uFieldColor.value.setHex(t.fieldColor);
+    this.uRoadMottle.value = t.roadMottle;
+    this.uRutOffset.value = t.rutOffset;
+    this.uRutWidth.value = t.rutWidth;
+    this.uRutDarken.value = t.rutDarken;
+    this.uSparkle.value = t.sparkle;
+    this.uSparkleRange.value = t.sparkleRange;
+  }
+}
+
+/** ワールド座標を渡すための頂点シェーダーの追加（インスタンスにも対応） */
+export const WORLD_POS_PARS = /* glsl */ `
+varying vec3 vSnowWorld;
+`;
+export const WORLD_POS_VERTEX = /* glsl */ `
+#include <begin_vertex>
+{
+  vec4 snowWp = vec4(transformed, 1.0);
+  #ifdef USE_INSTANCING
+    snowWp = instanceMatrix * snowWp;
+  #endif
+  vSnowWorld = (modelMatrix * snowWp).xyz;
+}
+`;
+
+/** 値ノイズ（雪の縁やムラ用） */
+export const NOISE_GLSL = /* glsl */ `
+float snowHash(vec2 p) {
+  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+float snowNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  float a = snowHash(i);
+  float b = snowHash(i + vec2(1.0, 0.0));
+  float c = snowHash(i + vec2(0.0, 1.0));
+  float d = snowHash(i + vec2(1.0, 1.0));
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+`;
+
+/**
+ * マテリアルに、上向きの面の雪を足す（REQ-SNOW-01。012 design）。
+ * 法線と「上」の内積から雪の量を求め、光の計算の前に拡散色を雪の色に寄せる。
+ */
+export function applySnowCover(material: Material, u: SnowUniforms): Material {
+  material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms) => {
+    Object.assign(shader.uniforms, {
+      uSnowCover: u.uSnowCover,
+      uSnowEdge0: u.uSnowEdge0,
+      uSnowEdge1: u.uSnowEdge1,
+      uSnowColor: u.uSnowColor,
+    });
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\n${WORLD_POS_PARS}`)
+      .replace('#include <begin_vertex>', WORLD_POS_VERTEX);
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+${WORLD_POS_PARS}
+uniform float uSnowCover;
+uniform float uSnowEdge0;
+uniform float uSnowEdge1;
+uniform vec3 uSnowColor;
+${NOISE_GLSL}`,
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+{
+  vec3 snowUpView = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+  float snowUp = dot(normal, snowUpView);
+  float snowN = snowNoise(vSnowWorld.xz * 1.7) + 0.5 * snowNoise(vSnowWorld.xz * 5.3);
+  float snowAmt = uSnowCover * smoothstep(uSnowEdge0 - 0.12 * snowN, uSnowEdge1, snowUp);
+  diffuseColor.rgb = mix(diffuseColor.rgb, uSnowColor, snowAmt);
+}`,
+      );
+  };
+  material.customProgramCacheKey = () => 'snow-cover';
+  material.needsUpdate = true;
+  return material;
+}
+
+/** ModelFactory の decorate に渡す、上向きの面の雪（REQ-SNOW-01） */
+export function snowCoverDecorator(u: SnowUniforms): {
+  applies(id: AssetId): boolean;
+  apply(material: Material): Material;
+} {
+  return {
+    applies: hasSnowCover,
+    apply: (material) => applySnowCover(material.clone(), u),
+  };
+}
