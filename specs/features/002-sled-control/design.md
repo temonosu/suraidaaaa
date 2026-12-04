@@ -118,6 +118,7 @@ vDes  = clamp((targetX - x) / followTime, -maxV, +maxV)
 vx   += clamp(vDes - vx, -lateralAccel*dt, +lateralAccel*dt)   // 横の加速度にも上限（急な反転でガクッとしない）
 x     = clamp(x + vx*dt, -limit, +limit)
 端で止まったら vx = 0
+目標まで 5mm 未満、かつ横速度 0.5m/s 未満なら x = targetX、vx = 0（数値誤差の尾を残さない。調整値ではなく定数）
 ```
 
 ### フリックと横ダッシュ（REQ-SLED-10〜13）
