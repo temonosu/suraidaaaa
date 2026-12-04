@@ -18,6 +18,7 @@ updated: 2026-12-04
 - [x] T-FEEL-08 `warmUpScene`、`GameView.warmUp`（シーンを後処理のターゲットと画面の両方で準備して実際に描く、作り直したら準備し直す） (NFR-FEEL-02)
 - [x] T-FEEL-09 ニアミスの演出の長さを 1.5 倍（調整値、NICE! の文字表示）、ニアミスの後のひと伸び（`surgeTimer`、`surgeSpeed`） (REQ-FEEL-02, REQ-FEEL-10, REQ-FEEL-11, REQ-FEEL-14)
 - [x] T-FEEL-15 ニアミスの演出をさらに 1.8 倍、ひと伸びを一気に（保つ時間、surge イベント、視野角の一気の広がり、集中線、揺れ） (REQ-FEEL-14, REQ-CAM-03)
+- [ ] T-FEEL-17 ソリを本番モデル（player.sled.glb）に差し替え、ジェット炎を多層のシェーダー（芯と衝撃波の菱形、乱流の噴煙、にじみ、火花の筋）で作り直す (REQ-FEEL-09) — 🔒 claude@claude/gallant-davinci-larg6o
 
 ## テスト
 - [x] T-FEEL-10 scoring と GameSim の演出まわりの単体テスト (REQ-FEEL-01〜08)
