@@ -16,12 +16,14 @@ updated: 2026-12-04
 - [x] T-FEEL-06 `screenFxState.ts`、`screenFxShader.ts`、`ScreenFx`（後処理、warmUp）と描画への接続 (REQ-FEEL-11, REQ-FEEL-12, NFR-FEEL-02)
 - [x] T-FEEL-07 `Sparks`、`EdgeGlow`、eventFeedback の scrape (REQ-FEEL-13)
 - [x] T-FEEL-08 `warmUpScene`、`GameView.warmUp`（シーンを後処理のターゲットと画面の両方で準備して実際に描く、作り直したら準備し直す） (NFR-FEEL-02)
+- [ ] T-FEEL-09 ニアミスの演出の長さを 1.5 倍（調整値、NICE! の文字表示）、ニアミスの後のひと伸び（`surgeTimer`、`surgeSpeed`） (REQ-FEEL-02, REQ-FEEL-10, REQ-FEEL-11, REQ-FEEL-14) — 🔒 claude@claude/gallant-davinci-larg6o
 
 ## テスト
 - [x] T-FEEL-10 scoring と GameSim の演出まわりの単体テスト (REQ-FEEL-01〜08)
 - [x] T-FEEL-11 intensity と eventFeedback の単体テスト (REQ-FEEL-09, REQ-FEEL-10)
 - [x] T-FEEL-12 screenFxState と scrape の単体テスト (REQ-FEEL-11, REQ-FEEL-12, REQ-FEEL-13)
 - [x] T-FEEL-13 `warmUpScene` の単体テストと、プレイ中に新しいシェーダーを作らない E2E (NFR-FEEL-02)
+- [ ] T-FEEL-14 ニアミスの後のひと伸びの単体テスト (REQ-FEEL-14) — 🔒 claude@claude/gallant-davinci-larg6o
 
 ## 手動検証（実機）
 | 項目 | 対応 | 端末 | 結果 | 日付 |
@@ -33,9 +35,10 @@ updated: 2026-12-04
 | 衝突のリソグラフ＋ピクセルソートが分かりやすく、すぐ戻る | REQ-FEEL-12 | iPhone / Android | | |
 | 道の端へ押し込むと火花と縁の光が出る（出すぎない） | REQ-FEEL-13 | iPhone / Android | | |
 | 画面効果の間も FPS が落ちすぎない。最初の効果で止まらない | NFR-FEEL-02 | ミドルレンジのスマホ | | |
+| ニアミスの演出の長さがちょうどよく、終わった後のひと伸びが気持ちいい（速すぎない） | REQ-FEEL-14 | iPhone / Android | | |
 
 ## 完了条件
-- [x] すべてのタスクが完了している
+- [ ] すべてのタスクが完了している
 - [x] 品質ゲートが通る
 - [ ] すべての受け入れ基準を検証済み
 - [ ] status を implemented にし、specs/README.md の一覧を更新した
