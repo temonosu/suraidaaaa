@@ -1,0 +1,312 @@
+import type { Tuning } from '../../config/tuning.ts';
+import { sweptOverlaps, sweptTouchesCircle } from '../collision/collide.ts';
+import {
+  addComboScore,
+  breakCombo,
+  createScoreState,
+  tickCombo,
+  trickBase,
+  trickTurns,
+  type ScoreState,
+} from '../scoring/scoring.ts';
+import { applyCrash, stepSled } from '../sled/sledPhysics.ts';
+import { copySledState, createSledState, type SledState } from '../sled/sledState.ts';
+import type { Entity } from '../stage/entity.ts';
+import { footprint, type Footprint } from '../stage/footprint.ts';
+import { generateStage } from '../stage/generateStage.ts';
+import { segmentAt, type StageDef } from '../stage/stageDef.ts';
+import { NO_INPUT, type InputFrame } from '../types.ts';
+import type { GameEvent } from './events.ts';
+
+/** minGap の印：重なっている間に一度でも空中にいた（ニアミスの対象外） */
+const AIRBORNE_PASS = -1;
+
+/**
+ * 1プレイ分の状態と、固定ステップの更新（005 / 006 / 007 design）。
+ * 純粋なロジックだけで、描画や DOM には依存しない。
+ */
+export class GameSim {
+  readonly stage: StageDef;
+  readonly entities: Entity[];
+  readonly sled: SledState;
+  /** 前のステップのソリ（描画の補間用） */
+  readonly prevSled: SledState;
+  /** プレイ開始からの時間（s、スローを反映したゲーム内の時間） */
+  time = 0;
+  /** step ごとに溜まる。描画側が読んだら clear する */
+  readonly events: GameEvent[] = [];
+  readonly score: ScoreState = createScoreState();
+
+  // 縦の運動とトリック（REQ-FEEL-06, 07）
+  y = 0;
+  prevY = 0;
+  vy = 0;
+  airborne = false;
+  spin = 0;
+  prevSpin = 0;
+  spinDir: -1 | 1 = 1;
+
+  // ブースト（REQ-FEEL-04, 05）
+  boostGauge = 0;
+  boostTime = 0;
+
+  // スロー（REQ-FEEL-02）
+  timeScale = 1;
+  slowTimer = 0;
+  slowCooldown = 0;
+
+  // ゴール（REQ-FLOW-04）
+  finished = false;
+  finishTime = 0;
+
+  private readonly t: Tuning;
+  private readonly footprints: Footprint[];
+  private readonly maxHalfD: number;
+  /** 判定を始める添字（REQ-OBS-06）。これより前は、すべてソリの後ろへ抜けた */
+  private cursor = 0;
+
+  constructor(stage: StageDef, tuning: Tuning, entities?: Entity[]) {
+    this.stage = stage;
+    this.t = tuning;
+    this.entities = entities ?? generateStage(stage, tuning).entities;
+    this.footprints = this.entities.map((e) => footprint(e.asset, e.rotY));
+    this.maxHalfD = this.footprints.reduce((m, f) => Math.max(m, f.halfD), 0);
+    this.sled = createSledState(tuning.sled);
+    this.prevSled = createSledState(tuning.sled);
+  }
+
+  get boosting(): boolean {
+    return this.boostTime > 0;
+  }
+
+  /** ソリがいる区間の巡航速度（REQ-STAGE-03） */
+  cruiseSpeed(): number {
+    const base = segmentAt(this.stage, this.sled.distance).cruiseSpeed;
+    return this.boosting ? base * this.t.feel.boostCruiseMultiplier : base;
+  }
+
+  /** 1 固定ステップ進める（006 design「1ステップの処理順」） */
+  step(rawInput: InputFrame, dt: number): void {
+    const { feel } = this.t;
+    const input = this.finished ? NO_INPUT : rawInput;
+
+    // 1. スロー。タイマーは実時間で減らす
+    const simDt = dt * this.timeScale;
+    if (this.slowTimer > 0) {
+      this.slowTimer -= dt;
+      if (this.slowTimer <= 0) {
+        this.slowTimer = 0;
+        this.timeScale = 1;
+        this.slowCooldown = feel.slowCooldown;
+      }
+    } else if (this.slowCooldown > 0) {
+      this.slowCooldown = Math.max(this.slowCooldown - dt, 0);
+    }
+    this.time += simDt;
+
+    // 2. 空中のフリックで回転の向きを変える
+    if (this.airborne && input.flick !== 0) this.spinDir = input.flick;
+
+    // 3. ソリ
+    copySledState(this.sled, this.prevSled);
+    this.prevY = this.y;
+    this.prevSpin = this.spin;
+    stepSled(this.sled, input, simDt, this.t.sled, { cruiseSpeed: this.cruiseSpeed() });
+
+    // 4. 縦の運動
+    if (this.airborne) this.stepAir(simDt);
+
+    // 5, 6. 当たり判定とニアミス
+    this.collide();
+
+    // 7. ブーストゲージ
+    this.stepBoost(simDt);
+
+    // 8. コンボの継続時間
+    tickCombo(this.score, simDt);
+  }
+
+  private stepAir(dt: number): void {
+    const { feel, score } = this.t;
+    this.vy -= feel.gravity * dt;
+    this.y += this.vy * dt;
+    this.spin += this.spinDir * feel.spinSpeed * dt;
+    if (this.y <= 0) {
+      const turns = trickTurns(this.spin);
+      const points = addComboScore(this.score, trickBase(this.spin, score), score);
+      this.score.tricks += 1;
+      this.y = 0;
+      this.vy = 0;
+      this.spin = 0;
+      this.prevSpin = 0;
+      this.airborne = false;
+      this.events.push({ type: 'land' }, { type: 'trick', turns, points });
+    }
+  }
+
+  private stepBoost(dt: number): void {
+    const { feel } = this.t;
+    if (this.boostTime > 0) {
+      this.boostTime -= dt;
+      if (this.boostTime <= 0) {
+        this.boostTime = 0;
+        this.boostGauge = 0;
+        this.events.push({ type: 'boostEnd' });
+      } else {
+        this.boostGauge = this.boostTime / feel.boostDuration;
+      }
+    } else if (this.boostGauge >= 1 && !this.finished) {
+      this.boostGauge = 1;
+      this.boostTime = feel.boostDuration;
+      this.sled.speed += feel.boostKick;
+      this.events.push({ type: 'boost' });
+    }
+  }
+
+  private addGauge(amount: number): void {
+    if (this.boosting) return;
+    this.boostGauge = Math.min(this.boostGauge + amount, 1);
+  }
+
+  private collide(): void {
+    const { sled, prevSled, entities, footprints } = this;
+    const { collision, feel, score } = this.t;
+    const halfW = this.t.sled.halfWidth;
+    const halfD = collision.sledHalfLength;
+    const rear = sled.distance - halfD;
+    const limit = sled.distance + halfD + collision.lookAhead;
+
+    // 後ろへ抜けたものは走査の対象から外す
+    while (this.cursor < entities.length) {
+      const e = entities[this.cursor] as Entity;
+      const fp = footprints[this.cursor] as Footprint;
+      const behind = e.d + fp.halfD < prevSled.distance - halfD;
+      const settled = e.kind !== 'obstacle' || e.passed || e.hit;
+      if (!(behind && settled)) break;
+      this.cursor += 1;
+    }
+
+    for (let i = this.cursor; i < entities.length; i++) {
+      const e = entities[i] as Entity;
+      const fp = footprints[i] as Footprint;
+      if (e.d - this.maxHalfD > limit) break;
+      if (e.hit && e.kind !== 'obstacle') continue;
+      const rect = { x: e.x, d: e.d, halfW: fp.halfW, halfD: fp.halfD };
+      const touching = (): boolean =>
+        sweptOverlaps(sled.x, halfW, prevSled.distance, sled.distance, halfD, rect);
+
+      switch (e.kind) {
+        case 'obstacle': {
+          if (e.hit || e.passed) break;
+          const zOverlap =
+            Math.min(prevSled.distance, sled.distance) - halfD < e.d + fp.halfD &&
+            e.d - fp.halfD < sled.distance + halfD;
+          if (touching() && this.y < fp.height) {
+            this.hitObstacle(e);
+            break;
+          }
+          if (zOverlap) {
+            if (this.airborne) e.minGap = AIRBORNE_PASS;
+            else if (e.minGap !== AIRBORNE_PASS) {
+              e.minGap = Math.min(e.minGap, Math.abs(sled.x - e.x) - (halfW + fp.halfW));
+            }
+          }
+          if (rear > e.d + fp.halfD) {
+            e.passed = true;
+            if (e.minGap >= 0 && e.minGap < feel.nearMissGap) this.nearMiss(e);
+          }
+          break;
+        }
+        case 'coin':
+        case 'fuel': {
+          const radius = fp.halfW;
+          if (
+            sweptTouchesCircle(
+              sled.x,
+              halfW,
+              prevSled.distance,
+              sled.distance,
+              halfD,
+              e.x,
+              e.d,
+              radius,
+            )
+          ) {
+            e.hit = true;
+            e.hitTime = this.time;
+            let points = 0;
+            if (e.kind === 'coin') {
+              points = addComboScore(this.score, score.coin, score);
+              this.score.coins += 1;
+            } else {
+              this.score.fuels += 1;
+              this.addGauge(feel.fuelGauge);
+            }
+            this.events.push({ type: 'pickup', entityId: e.id, kind: e.kind, points });
+          }
+          break;
+        }
+        case 'ramp': {
+          if (!this.airborne && touching()) {
+            e.hit = true;
+            e.hitTime = this.time;
+            this.airborne = true;
+            this.vy = feel.jumpVelocity;
+            this.spin = 0;
+            this.spinDir = sled.vx < 0 ? -1 : 1;
+            this.events.push({ type: 'jump', entityId: e.id });
+          }
+          break;
+        }
+        case 'boostPad': {
+          if (!this.airborne && touching()) {
+            e.hit = true;
+            e.hitTime = this.time;
+            sled.speed += feel.padBoost;
+            this.events.push({ type: 'boostPad', entityId: e.id });
+          }
+          break;
+        }
+        case 'goal': {
+          if (!this.finished && sled.distance + halfD >= e.d) {
+            e.hit = true;
+            e.hitTime = this.time;
+            this.finished = true;
+            this.finishTime = this.time;
+            this.events.push({ type: 'goal', time: this.time });
+          }
+          break;
+        }
+      }
+    }
+  }
+
+  private hitObstacle(e: Entity): void {
+    const { score } = this.t;
+    const speedBefore = this.sled.speed;
+    e.hit = true;
+    e.hitTime = this.time;
+    if (this.boosting) {
+      const points = addComboScore(this.score, score.smash, score);
+      this.score.smashes += 1;
+      this.events.push({ type: 'smash', entityId: e.id, speedBefore, points });
+    } else {
+      applyCrash(this.sled, this.t.sled);
+      breakCombo(this.score);
+      this.score.crashes += 1;
+      this.events.push({ type: 'crash', entityId: e.id, speedBefore });
+    }
+  }
+
+  private nearMiss(e: Entity): void {
+    const { feel, score } = this.t;
+    const points = addComboScore(this.score, score.nearMiss, score);
+    this.score.nearMisses += 1;
+    this.addGauge(feel.nearMissGauge);
+    if (this.slowTimer <= 0 && this.slowCooldown <= 0) {
+      this.timeScale = feel.slowScale;
+      this.slowTimer = feel.slowDuration;
+    }
+    this.events.push({ type: 'nearMiss', entityId: e.id, points });
+  }
+}

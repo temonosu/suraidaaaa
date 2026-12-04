@@ -1,0 +1,220 @@
+import { describe, expect, it } from 'vitest';
+import { tuning } from '../../../../src/config/tuning.ts';
+import { comboMultiplier } from '../../../../src/sim/scoring/scoring.ts';
+import { NO_INPUT } from '../../../../src/sim/types.ts';
+import { DT, cloneTuning, eventTypes, makeSim, run } from './helpers.ts';
+
+// ゴミ集積所：幅 1.2m。ソリの半幅 0.4 + 障害物の半幅 0.6 = 1.0m が接触の境目
+const TRASH = 'obs.trash-station' as const;
+
+describe('ニアミス', () => {
+  it('[REQ-FEEL-01] すれすれで通過するとニアミス、得点とゲージが増える', () => {
+    const sim = makeSim([['obstacle', TRASH, 1.3, 30]]); // 隙間 0.3m
+    run(sim, 1.5);
+    expect(eventTypes(sim)).toContain('nearMiss');
+    expect(sim.score.nearMisses).toBe(1);
+    expect(sim.score.points).toBe(tuning.score.nearMiss);
+    expect(sim.boostGauge).toBeCloseTo(tuning.feel.nearMissGauge);
+  });
+
+  it('[REQ-FEEL-01] 離れて通過・衝突・空中ではニアミスにならない', () => {
+    const far = makeSim([['obstacle', TRASH, 2.0, 30]]); // 隙間 1.0m
+    run(far, 1.5);
+    expect(far.score.nearMisses).toBe(0);
+
+    const crash = makeSim([['obstacle', TRASH, 0.9, 30]]);
+    run(crash, 1.5);
+    expect(crash.score.crashes).toBe(1);
+    expect(crash.score.nearMisses).toBe(0);
+
+    const t = cloneTuning();
+    t.feel.gravity = 0;
+    const air = makeSim([['obstacle', TRASH, 1.3, 30]], t);
+    air.airborne = true;
+    air.y = 3;
+    run(air, 1.5);
+    expect(air.score.nearMisses).toBe(0);
+  });
+
+  it('[REQ-FEEL-02] ニアミスでスローになり、元に戻る。クールダウン中は再発しない', () => {
+    const sim = makeSim([
+      ['obstacle', TRASH, 1.3, 30],
+      ['obstacle', TRASH, -1.3, 34],
+    ]);
+    let slowed = false;
+    let scaleAtSecond = 1;
+    let misses = 0;
+    for (let i = 0; i < 120; i++) {
+      sim.step(NO_INPUT, DT);
+      for (const e of sim.events) {
+        if (e.type !== 'nearMiss') continue;
+        misses += 1;
+        if (misses === 1) {
+          expect(sim.timeScale).toBe(tuning.feel.slowScale);
+          slowed = true;
+        } else {
+          scaleAtSecond = sim.timeScale;
+        }
+      }
+      sim.events.length = 0;
+    }
+    expect(slowed).toBe(true);
+    expect(misses).toBe(2);
+    expect(scaleAtSecond).toBe(1); // 2回目はクールダウン中
+    expect(sim.timeScale).toBe(1);
+  });
+});
+
+describe('コンボ', () => {
+  it('[REQ-FEEL-03] 倍率は 5 コンボごとに +0.5、最大 3.0', () => {
+    expect(comboMultiplier(0, tuning.score)).toBe(1);
+    expect(comboMultiplier(4, tuning.score)).toBe(1);
+    expect(comboMultiplier(5, tuning.score)).toBe(1.5);
+    expect(comboMultiplier(19, tuning.score)).toBe(2.5);
+    expect(comboMultiplier(20, tuning.score)).toBe(3);
+    expect(comboMultiplier(999, tuning.score)).toBe(3);
+  });
+
+  it('[REQ-FEEL-03] コインでコンボが増え、倍率が掛かる', () => {
+    const coins = Array.from(
+      { length: 7 },
+      (_, i) => ['coin', 'pickup.coin', 0, 20 + i * 4] as const,
+    );
+    const sim = makeSim(coins.map((c) => [...c]));
+    run(sim, 1.5);
+    expect(sim.score.combo).toBe(7);
+    // 1〜5 枚目は 1.0 倍、6・7 枚目は 1.5 倍
+    expect(sim.score.points).toBe(5 * 50 + 2 * 75);
+  });
+
+  it('[REQ-FEEL-03] 継続時間が切れるとコンボは 0', () => {
+    const sim = makeSim([['coin', 'pickup.coin', 0, 20]]);
+    run(sim, 1);
+    expect(sim.score.combo).toBe(1);
+    run(sim, tuning.score.comboTimeout + 0.1);
+    expect(sim.score.combo).toBe(0);
+    expect(sim.score.maxCombo).toBe(1);
+  });
+
+  it('[REQ-FEEL-03] 衝突するとコンボは 0', () => {
+    const sim = makeSim([
+      ['coin', 'pickup.coin', 0, 15],
+      ['coin', 'pickup.coin', 0, 19],
+      ['obstacle', TRASH, 0, 30],
+    ]);
+    run(sim, 1.5);
+    expect(sim.score.crashes).toBe(1);
+    expect(sim.score.combo).toBe(0);
+    expect(sim.score.maxCombo).toBe(2);
+  });
+});
+
+describe('ブースト', () => {
+  it('[REQ-FEEL-04] ゲージが満タンになると自動でブーストし、速度が上乗せされる', () => {
+    const sim2 = makeSim([['fuel', 'pickup.fuel', 0, 20]]);
+    sim2.boostGauge = 0.8;
+    let speedBefore = 0;
+    for (let i = 0; i < 60; i++) {
+      speedBefore = sim2.sled.speed;
+      sim2.step(NO_INPUT, DT);
+      if (sim2.events.some((e) => e.type === 'boost')) break;
+    }
+    expect(sim2.boosting).toBe(true);
+    expect(sim2.sled.speed).toBeGreaterThan(speedBefore + tuning.feel.boostKick - 1);
+  });
+
+  it('[REQ-FEEL-05] ブースト中は巡航速度が上がり、衝突しても減速せず破壊する', () => {
+    const sim = makeSim([['obstacle', 'obs.car', 0, 60]]);
+    sim.boostGauge = 1;
+    sim.step(NO_INPUT, DT);
+    expect(sim.boosting).toBe(true);
+    expect(sim.cruiseSpeed()).toBeCloseTo(40 * tuning.feel.boostCruiseMultiplier);
+    run(sim, 1.5);
+    expect(eventTypes(sim)).toContain('smash');
+    expect(eventTypes(sim)).not.toContain('crash');
+    expect(sim.score.smashes).toBe(1);
+    expect(sim.sled.speed).toBeGreaterThan(45);
+  });
+
+  it('[REQ-FEEL-05] ゲージは時間で減り、0 になるとブーストが終わる', () => {
+    const sim = makeSim([]);
+    sim.boostGauge = 1;
+    run(sim, tuning.feel.boostDuration / 2);
+    expect(sim.boostGauge).toBeGreaterThan(0.4);
+    expect(sim.boostGauge).toBeLessThan(0.6);
+    run(sim, tuning.feel.boostDuration / 2 + 0.1);
+    expect(sim.boosting).toBe(false);
+    expect(sim.boostGauge).toBe(0);
+    expect(eventTypes(sim)).toContain('boostEnd');
+  });
+});
+
+describe('ジャンプとトリック', () => {
+  it('[REQ-FEEL-06] ジャンプ台で跳び、重力で着地する。空中で低い障害物を越える', () => {
+    const sim = makeSim([
+      ['ramp', 'gimmick.ramp', 0, 20],
+      ['obstacle', 'obs.traffic-cone', 0, 36],
+    ]);
+    let maxY = 0;
+    for (let i = 0; i < 150; i++) {
+      sim.step(NO_INPUT, DT);
+      maxY = Math.max(maxY, sim.y);
+    }
+    expect(maxY).toBeGreaterThan(1.5);
+    expect(eventTypes(sim)).toContain('jump');
+    expect(eventTypes(sim)).toContain('land');
+    expect(sim.airborne).toBe(false);
+    expect(sim.y).toBe(0);
+    expect(sim.score.crashes).toBe(0);
+  });
+
+  it('[REQ-FEEL-06] 空中でも左右に動ける', () => {
+    const sim = makeSim([['ramp', 'gimmick.ramp', 0, 10]]);
+    run(sim, 0.4);
+    expect(sim.airborne).toBe(true);
+    run(sim, 0.3, (i) => ({ steer: i === 0 ? 0.2 : 0, flick: 0 }));
+    expect(sim.sled.x).toBeGreaterThan(1);
+  });
+
+  it('[REQ-FEEL-07] 空中で回転し、フリックで向きが変わり、着地でトリック得点', () => {
+    const sim = makeSim([['ramp', 'gimmick.ramp', 0, 10]]);
+    run(sim, 0.35);
+    expect(sim.airborne).toBe(true);
+    expect(sim.spin).toBeGreaterThan(0);
+    run(sim, 0.1, (i) => ({ steer: 0, flick: i === 0 ? -1 : 0 }));
+    expect(sim.spinDir).toBe(-1);
+    run(sim, 1.5);
+    const trick = sim.events.find((e) => e.type === 'trick');
+    expect(trick).toBeDefined();
+    expect(sim.score.tricks).toBe(1);
+    expect(sim.score.points).toBe(tuning.score.trickBase);
+  });
+
+  it('[REQ-FEEL-08] 加速パネルで速度が上がり、その後巡航速度へ戻る', () => {
+    const sim = makeSim([['boostPad', 'gimmick.boost-pad', 0, 10]]);
+    let peak = 0;
+    for (let i = 0; i < 60; i++) {
+      sim.step(NO_INPUT, DT);
+      peak = Math.max(peak, sim.sled.speed);
+    }
+    expect(eventTypes(sim)).toContain('boostPad');
+    expect(peak).toBeGreaterThan(40 + tuning.feel.padBoost - 1);
+    run(sim, 30);
+    expect(sim.sled.speed).toBeLessThan(41);
+  });
+});
+
+describe('決定性', () => {
+  it('[REQ-SLED-18] 同じステージと同じ入力列なら、得点まで同じ結果になる', () => {
+    const play = (): string => {
+      const sim = makeSim([
+        ['obstacle', TRASH, 1.3, 30],
+        ['coin', 'pickup.coin', -1, 50],
+        ['ramp', 'gimmick.ramp', 0, 80],
+      ]);
+      run(sim, 4, (i) => ({ steer: Math.sin(i / 20) * 0.01, flick: i === 150 ? 1 : 0 }));
+      return JSON.stringify([sim.sled, sim.score, sim.y, sim.spin]);
+    };
+    expect(play()).toBe(play());
+  });
+});

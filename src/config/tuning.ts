@@ -23,6 +23,62 @@ export interface SledTuning {
   dashMaxLateralSpeed: number;
 }
 
+export interface CameraTuning {
+  offsetY: number;
+  offsetZ: number;
+  lookAhead: number;
+  lookHeight: number;
+  followRatio: number;
+  lookRatio: number;
+  lateralTau: number;
+  heightFollow: number;
+  fovMin: number;
+  fovMax: number;
+  fovSpeedLow: number;
+  fovSpeedHigh: number;
+  fovTau: number;
+  rollPerSpeed: number;
+  maxRoll: number;
+  rollTau: number;
+  traumaDecay: number;
+  maxShake: number;
+}
+
+export interface FeelTuning {
+  nearMissGap: number;
+  nearMissGauge: number;
+  fuelGauge: number;
+  slowScale: number;
+  slowDuration: number;
+  slowCooldown: number;
+  boostDuration: number;
+  boostCruiseMultiplier: number;
+  boostKick: number;
+  jumpVelocity: number;
+  gravity: number;
+  spinSpeed: number;
+  padBoost: number;
+}
+
+export interface ScoreTuning {
+  coin: number;
+  nearMiss: number;
+  smash: number;
+  trickBase: number;
+  comboTimeout: number;
+  comboStep: number;
+  comboMaxSteps: number;
+  comboStepBonus: number;
+  clearBonus: number;
+  timeBonusPerSecond: number;
+}
+
+export interface FlowTuning {
+  countdown: number;
+  goalDuration: number;
+  goalTimeScale: number;
+}
+
 export interface FlickTuning {
   flickWindowMs: number;
   flickMinSpeed: number;
@@ -52,7 +108,31 @@ export interface Tuning {
     maxRoll: number;
     yawPerSpeed: number;
   };
-  /** 001 design: デモシーン（003 / 004 で置き換える） */
+  /** 003 design: 追従カメラ */
+  camera: CameraTuning;
+  /** 004 design: ステージ生成 */
+  stage: {
+    startClear: number;
+    goalClear: number;
+    gapMargin: number;
+    reachFactor: number;
+    coinSpacing: number;
+  };
+  /** 005 design: 当たり判定 */
+  collision: {
+    sledHalfLength: number;
+    lookAhead: number;
+    knockDuration: number;
+    knockUpSpeed: number;
+    coinSpin: number;
+  };
+  /** 006 design: 爽快演出 */
+  feel: FeelTuning;
+  /** 006 / 007 design: 得点 */
+  score: ScoreTuning;
+  /** 007 design: 画面の流れ */
+  flow: FlowTuning;
+  /** 001 design: デモシーン（ゲーム画面では使わない） */
   demo: {
     scrollSpeed: number;
     tileLength: number;
@@ -101,6 +181,72 @@ export const tuning: Tuning = {
     rollPerSpeed: 0.025,
     maxRoll: 0.35,
     yawPerSpeed: 0.012,
+  },
+  camera: {
+    offsetY: 3.2,
+    offsetZ: 7.0,
+    lookAhead: 12,
+    lookHeight: 0.8,
+    followRatio: 0.75,
+    lookRatio: 0.6,
+    lateralTau: 0.18,
+    heightFollow: 0.6,
+    fovMin: 62,
+    fovMax: 80,
+    fovSpeedLow: 20,
+    fovSpeedHigh: 65,
+    fovTau: 0.35,
+    rollPerSpeed: 0.006,
+    maxRoll: 0.08,
+    rollTau: 0.15,
+    traumaDecay: 1.6,
+    maxShake: 0.35,
+  },
+  stage: {
+    startClear: 120,
+    goalClear: 80,
+    gapMargin: 0.5,
+    reachFactor: 0.5,
+    coinSpacing: 4,
+  },
+  collision: {
+    sledHalfLength: 0.9,
+    lookAhead: 10,
+    knockDuration: 1.2,
+    knockUpSpeed: 7,
+    coinSpin: 4,
+  },
+  feel: {
+    nearMissGap: 0.6,
+    nearMissGauge: 0.2,
+    fuelGauge: 0.35,
+    slowScale: 0.45,
+    slowDuration: 0.12,
+    slowCooldown: 1.0,
+    boostDuration: 3.0,
+    boostCruiseMultiplier: 1.35,
+    boostKick: 10,
+    jumpVelocity: 10,
+    gravity: 22,
+    spinSpeed: 8,
+    padBoost: 12,
+  },
+  score: {
+    coin: 50,
+    nearMiss: 200,
+    smash: 100,
+    trickBase: 500,
+    comboTimeout: 2.5,
+    comboStep: 5,
+    comboMaxSteps: 4,
+    comboStepBonus: 0.5,
+    clearBonus: 1000,
+    timeBonusPerSecond: 100,
+  },
+  flow: {
+    countdown: 3,
+    goalDuration: 1.6,
+    goalTimeScale: 0.35,
   },
   demo: {
     scrollSpeed: 20,

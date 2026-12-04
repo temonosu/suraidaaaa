@@ -1,0 +1,78 @@
+{
+  "id": "stage1",
+  "name": "雪の住宅街",
+  "seed": 20261204,
+  "length": 2850,
+  "parTime": 62,
+  "rank": { "S": 25000, "A": 15000, "B": 8000 },
+  "segments": [
+    {
+      "from": 0,
+      "to": 700,
+      "cruiseSpeed": 38,
+      "rowSpacing": [34, 46],
+      "obstacleChance": 0.55,
+      "maxObstacles": 1,
+      "obstacles": { "obs.traffic-cone": 3, "obs.trash-station": 2, "obs.bicycle": 2 },
+      "coinChance": 0.6,
+      "fuelChance": 0.12,
+      "rampChance": 0.05,
+      "boostPadChance": 0.06
+    },
+    {
+      "from": 700,
+      "to": 1700,
+      "cruiseSpeed": 44,
+      "rowSpacing": [26, 36],
+      "obstacleChance": 0.8,
+      "maxObstacles": 2,
+      "obstacles": {
+        "obs.car": 2,
+        "obs.kei-truck": 2,
+        "obs.construction-sign": 2,
+        "obs.vending-machine": 1,
+        "obs.traffic-cone": 2,
+        "obs.bicycle": 1
+      },
+      "coinChance": 0.5,
+      "fuelChance": 0.12,
+      "rampChance": 0.08,
+      "boostPadChance": 0.08
+    },
+    {
+      "from": 1700,
+      "to": 2700,
+      "cruiseSpeed": 52,
+      "rowSpacing": [20, 28],
+      "obstacleChance": 0.95,
+      "maxObstacles": 3,
+      "obstacles": {
+        "obs.car": 2,
+        "obs.kei-truck": 2,
+        "obs.construction-sign": 2,
+        "obs.vending-machine": 1,
+        "obs.traffic-cone": 2,
+        "obs.trash-station": 1,
+        "obs.bicycle": 1,
+        "obs.utility-pole": 1
+      },
+      "coinChance": 0.45,
+      "fuelChance": 0.1,
+      "rampChance": 0.08,
+      "boostPadChance": 0.1
+    },
+    {
+      "from": 2700,
+      "to": 2850,
+      "cruiseSpeed": 55,
+      "rowSpacing": [30, 30],
+      "obstacleChance": 0,
+      "maxObstacles": 0,
+      "obstacles": {},
+      "coinChance": 0,
+      "fuelChance": 0,
+      "rampChance": 0,
+      "boostPadChance": 0
+    }
+  ]
+}
