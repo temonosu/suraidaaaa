@@ -117,8 +117,8 @@ IDは一度振ったら **再利用しない**。要件を廃止しても番号�
 
 | # | 機能 | requirements | design | tasks | マイルストーン |
 |---|---|---|---|---|---|
-| 001 | [project-setup](features/001-project-setup/) | draft | — | — | M0 |
-| 002 | [sled-control](features/002-sled-control/) | draft | — | — | M1 |
+| 001 | [project-setup](features/001-project-setup/) | approved | draft | — | M0 |
+| 002 | [sled-control](features/002-sled-control/) | approved | — | — | M1 |
 | 003 | follow-camera | — | — | — | M1 |
 | 004 | stage-generation | — | — | — | M2 |
 | 005 | obstacles-collision | — | — | — | M2 |
