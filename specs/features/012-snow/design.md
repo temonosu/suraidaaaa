@@ -9,8 +9,9 @@ updated: 2026-12-04
 
 ## 概要
 すべて描画側（`src/render/`）で行い、sim は変えない。
-- 積もった雪と路面は、既存のマテリアルのシェーダーに処理を足す（`onBeforeCompile`）。新しいメッシュは増やさない。
-- 跡と雪煙は、それぞれメッシュ1つ（ドローコール1）。頂点を使い回し、毎フレームの生成はしない。
+- 積もった雪は、既存のマテリアルのシェーダーに処理を足す（`onBeforeCompile`）。
+- 雪の地面（道路、道の外、近くの路面）は、柔らかい陰影の `MeshLambertMaterial` に処理を足す。
+- 近くの路面（ソリの溝を含む）と雪煙は、それぞれメッシュ1つ（ドローコール1）。頂点を使い回し、毎フレームの生成はしない。
 
 ## 対応する要件
 | REQ | 対応箇所 |
@@ -18,7 +19,8 @@ updated: 2026-12-04
 | REQ-SNOW-01 | `render/snow/snowCover.ts`（`snowAmount`、`hasSnowCover`、`applySnowCover`）、`ModelFactory` の `decorate` |
 | REQ-SNOW-02 | `render/snow/snowSurface.ts`（`applySnowSurface`）、`CourseGround` |
 | REQ-SNOW-05 | `render/snow/bank.ts`（`bankHeight`、`bankJitter`、`bankOffsets`、純粋）、`CourseGround` の `buildBankedGround` |
-| REQ-SNOW-03 | `render/snow/trail.ts`（`TrailPoints`、純粋）、`render/snow/SledTrail.ts` |
+| REQ-SNOW-03 | `render/snow/trail.ts`（`TrailPoints`、`sampleTrail`、純粋）、`render/snow/NearSnow.ts` |
+| REQ-SNOW-06 | `render/snow/NearSnow.ts`、`render/snow/snowSurface.ts`（`near`） |
 | REQ-SNOW-04 | `render/fx/intensity.ts` の `carveRate`、`render/fx/CarveSpray.ts` |
 | NFR-SNOW-01 | 上記の作り方。マテリアルは起動時のタイトル画面の描画でコンパイルされる |
 
@@ -35,7 +37,7 @@ updated: 2026-12-04
 - 調整値は uniform をすべてのマテリアルで共有し、lil-gui で変えるとすぐ反映される。
 
 ## 路面の質感（REQ-SNOW-02）
-- `CourseGround` の道路と地面のマテリアルを複製し、`applySnowSurface(material, kind)` で処理を足す（`kind`：`road` 圧雪、`field` 新雪）。
+- 道路と地面には、新しい `MeshLambertMaterial` に `applySnowSurface(material, kind)` で処理を足したものを使う（`kind`：`road` 圧雪、`field` 新雪、`near` 近くの路面）。トゥーンの段を使わず、陰影を滑らかにする（参考画像のふかふかの雪）。
 - 帯のジオメトリの uv（u：0〜1 で横、v：道に沿った距離 m）を使う。
 - 道路（圧雪）
   - 色：`snow.roadColor` を基本に、値ノイズ2段で ±`snow.roadMottle` の明るさのムラ
@@ -43,11 +45,11 @@ updated: 2026-12-04
 - 道の外（新雪）：`snow.fieldColor` を基本に、ムラは弱め
 - きらめき（両方）：0.15m 角のマス目ごとに乱数を引き、まれなマスだけ光らせる。カメラの位置で乱数を変えて瞬かせる。カメラから `snow.sparkleRange` m より遠いものは消す（遠くでのちらつき防止）。光は照明のあとに足す（`opaque_fragment` の前）
 - 道の外は道路より明るくし、境目を分かるようにする
-- 凹凸の陰影：ジオメトリは平らのまま、シェーダーで高さ `h(x, s)`（m）を求め、その傾きで法線を傾ける（`normal_fragment_maps` の直後。トゥーンの陰影と半球光がそのまま効く）
-  - 道路：わだちの溝（深さ `snow.rutDepth` m、わだちの中心で最も深い）と、溝の両側の盛り上がり（深さの 0.45 倍）、圧雪のでこぼこ（値ノイズ2段、高さ `snow.lumpHeight` m）
+- 凹凸の陰影：シェーダーで高さ `h(x, s)`（m）を求め、その傾きで法線を傾ける（`normal_fragment_maps` の直後）。遠くの道路と道の外はジオメトリが平らなので陰影だけ、近くの路面は実際にも同じ高さに動かす（REQ-SNOW-06）
+  - 道路：わだちの溝（深さ `snow.rutDepth` m、わだちの中心で最も深い）と、溝の両側の盛り上がり（深さの 0.45 倍）、圧雪のでこぼこ（値ノイズ2段、高さ ±0.75 × `snow.lumpHeight` m）
   - 道の外：ゆるい吹きだまりのうねり（でこぼこの 1.5 倍の高さ、長い波長）
   - 傾き：`h` を 3cm ずらして2回差を取る。道に沿った座標の向きは、画面上の微分（`dFdx`、`dFdy`）から求める
-  - トゥーンの陰影は3段なので、小さな傾きは段に埋もれて見えない。そこで、傾けた法線と元の法線の太陽の向きとの内積の差 `relief` を求め、光の計算のあとの色に `1 + snow.relief × relief` を掛けて、滑らかな明暗を足す
+  - 青みの陰：傾けた法線の太陽の向きとの内積を、平らなときの内積と比べた割合 `lit`（0..1）を求め、光の計算のあとの色に `mix(影の色, 1, lit)` を掛ける。影の色は `mix(白, snow.shadeColor, snow.shadeStrength)`。平らな面は変わらず、太陽から背いた溝の壁や土手の斜面が青くなる
   - 遠くのちらつきを防ぐため、でこぼこはカメラから `snow.bumpRange` m、わだちは その2倍で消す
   - わだちの暗さ（`snow.rutDarken`）は、溝の深さの割合で付ける
 
@@ -66,16 +68,25 @@ updated: 2026-12-04
 - 調整値を変えたら、地面だけを作り直す（`GameView.applyTuning`）
 - 道の脇の電柱、自販機、塀などは高さ 0 のまま置く（根元が雪に埋まって見える）
 
+## 近くの路面の形（REQ-SNOW-06）
+- `NearSnow`：ソリの `snow.nearBack` m 後ろから `snow.nearAhead` m 前までの道路を覆う、細かい格子のメッシュ1つ（横 `snow.nearColStep` m、縦 `snow.nearRowStep` m ごとの頂点。約 57 × 228 = 1.3 万頂点）
+  - 行は道に沿った距離 `k × nearRowStep` に揃える（ソリが動いても頂点が雪の模様の上を滑らない）
+  - 頂点の属性は（横位置 m、行の番号）だけで、変わらない。行ごとの中心の位置、向き、勾配を小さな浮動小数のテクスチャ（行の数 × 2）に入れ、毎フレーム書き換える。頂点シェーダーがそれを読んで位置と法線を作る
+  - 頂点シェーダーで、路面と同じ高さ `h` だけ上下に動かす。前方の端の `snow.nearFade` m、後ろの端の 0.6m、道の端の 0.45m では動きを 0 に戻す（遠くの平らな道路と土手につながる）
+  - ソリの真下（横 0.7m、前後 1.1m のなだらかな範囲）は、でこぼことわだちを平らにならす
+- 遠くの道路は、近くの路面の範囲（`uNearFrom`〜`uNearTo`）を描かない（`discard`）。凹んだ所が平らな道路に隠れないようにするため
+- 視錐台での省略はしない（`frustumCulled = false`）
+
 ## ソリの跡（REQ-SNOW-03）
 - `TrailPoints`（純粋）：道に沿った座標 (s, x) の点を記録する
   - `update(s, x, grounded)`：地面にいて、前の点から `snow.trailSpacing` m 以上進んだら点を足す。空中のときは「途切れ」の印を付け、次の点から新しい線にする
   - `snow.trailLength` m より後ろの点は捨てる（リングバッファ、最大 `ceil(長さ / 間隔) + 2` 点）
   - `clear()`：新しいプレイで消す
-- `SledTrail`：Mesh 1つ。2本の滑走部（ソリの中心から ±`snow.runnerOffset` m）それぞれに、幅 `snow.trailWidth` m の帯を描く
-  - 最新の点の先に、今のソリの位置をつなげ、滑走部から跡が出ているように見せる
-  - 頂点の色の透明度で、後ろへ行くほど薄くする（`snow.trailOpacity` → 0）
-  - 道路から 0.015m 浮かせ、`polygonOffset` でちらつきを防ぐ。半透明のパスで描く
-  - 頂点とインデックスは最大数で先に確保し、`drawRange` で描く数を変える
+- `sampleTrail`（純粋）：点を、ソリの `snow.trailLength` m 後ろから今の位置までの 48 個の等間隔の表（横位置、重み）に並べ直す。最新の点から今のソリの位置までもつなぐ（地面にいるとき）。途切れの区間と記録のない所は重み 0。後ろの端の 25% は重みを 0 へ下げる
+- 表を uniform（`vec2` 48 個）で近くの路面のシェーダーに渡し、高さ `h` に溝を足す。2本の滑走部（ソリの中心から ±`snow.runnerOffset` m）それぞれに
+  - 溝：深さ `snow.grooveDepth` m、幅 `snow.grooveWidth` m（ガウス形）
+  - 縁：溝の中心から 1.7 × 幅の所に、高さ `snow.grooveRidge` m の盛り上がり。値ノイズで高さを不揃いにする（押しのけた雪の塊）
+- 跡の帯のメッシュ（旧 `SledTrail`）は使わない
 
 ## 曲がるときの雪煙（REQ-SNOW-04）
 - `carveRate(vx, maxLateralSpeed, airborne, minRatio)`（純粋）：`airborne` なら 0。`r = |vx| / maxLateralSpeed` として `smoothstep(minRatio, 1, r)`（0..1）
@@ -101,17 +112,24 @@ updated: 2026-12-04
 | `snow.rutDepth` | 0.06 | m | わだちの溝の深さ（陰影の強さ） |
 | `snow.lumpHeight` | 0.03 | m | 圧雪のでこぼこの高さ |
 | `snow.bumpRange` | 30 | m | でこぼこの陰影を出す距離（わだちはその2倍） |
-| `snow.relief` | 1.5 | 倍 | 凹凸に足す滑らかな明暗の強さ |
+| `snow.shadeColor` | 0x8ea7d6 | 色 | 陰の青み |
+| `snow.shadeStrength` | 0.6 | 0..1 | 陰を青くする強さ |
+| `snow.nearBack` | 8 | m | 近くの路面のソリより後ろの長さ |
+| `snow.nearAhead` | 26 | m | 近くの路面のソリより前の長さ |
+| `snow.nearRowStep` | 0.15 | m | 近くの路面の縦の頂点の間隔（変えたら作り直し） |
+| `snow.nearColStep` | 0.125 | m | 近くの路面の横の頂点の間隔（変えたら作り直し） |
+| `snow.nearFade` | 6 | m | 近くの路面の前の端で凹凸を平らに戻す長さ |
+| `snow.grooveDepth` | 0.07 | m | ソリの溝の深さ |
+| `snow.grooveWidth` | 0.1 | m | ソリの溝の幅 |
+| `snow.grooveRidge` | 0.035 | m | 溝の縁の盛り上がりの高さ |
 | `snow.bankHeight` | 0.4 | m | 土手の頂上の高さ |
 | `snow.bankCrest` | 0.35 | m | 道の端から土手の頂上までの距離 |
 | `snow.bankWidth` | 1.5 | m | 道の端から、土手が道の外の高さに下がるまでの距離 |
 | `snow.fieldHeight` | 0.12 | m | 道の外の雪の高さ（道路より高い分） |
 | `snow.bankJitter` | 0.35 | 割合 | 土手の高さの不揃い（±） |
-| `snow.trailSpacing` | 0.4 | m | 跡の点の間隔 |
-| `snow.trailLength` | 24 | m | 跡の長さ |
-| `snow.trailWidth` | 0.12 | m | 跡1本の幅 |
+| `snow.trailSpacing` | 0.3 | m | 跡の点の間隔 |
+| `snow.trailLength` | 8 | m | 溝を残す長さ（カメラの後ろまで） |
 | `snow.runnerOffset` | 0.3 | m | 滑走部の位置（ソリの中心から） |
-| `snow.trailOpacity` | 0.45 | 0..1 | 跡のいちばん濃いところ |
 | `snow.carveMinRatio` | 0.25 | 横の最高速度に対する割合 | 雪煙が出始める横の速さ |
 | `snow.carveMaxRate` | 260 | 粒/秒 | 雪煙の最大の量 |
 
@@ -121,6 +139,7 @@ updated: 2026-12-04
 | REQ-SNOW-01 | unit | `snowAmount` が上向きほど多く、横・下向きは 0。`hasSnowCover` の対象。`ModelFactory` の decorate が対象にだけ効き、ソリのマテリアルは変わらない |
 | REQ-SNOW-02 | e2e / manual | 既存の E2E（シェーダーのエラーが出ない）。見た目は実機 |
 | REQ-SNOW-05 | unit | `bankHeight`：道の端で 0、頂上で最大、遠くで fieldHeight。`bankJitter` が範囲内で決まった値。`buildBankedGround`：道幅の内側に頂点がない、道の端の頂点の高さが道路と同じ |
-| REQ-SNOW-03 | unit | `TrailPoints`：間隔、長さの上限、空中での途切れ、clear |
+| REQ-SNOW-03 | unit | `TrailPoints`：間隔、長さの上限、空中での途切れ、clear。`sampleTrail`：点の間の補間、今の位置までのつなぎ、途切れと空中で重み 0、後ろの端で重みが下がる |
+| REQ-SNOW-06 | e2e / manual | 既存の E2E（シェーダーのエラーが出ない）。見た目と継ぎ目は実機 |
 | REQ-SNOW-04 | unit | `carveRate`：空中と遅いときは 0、横の速さに対して単調、最高速度で 1 |
 | NFR-SNOW-01 | e2e / manual | 既存の E2E。デバッグ表示のドローコール、実機の FPS |

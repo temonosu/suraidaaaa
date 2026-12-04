@@ -14,6 +14,9 @@ updated: 2026-12-04
 - [x] T-SNOW-04 `carveRate`、`CarveSpray` と GameView への接続 (REQ-SNOW-04, NFR-SNOW-01)
 - [x] T-SNOW-05 わだちと圧雪の凹凸の陰影（`snowSurface.ts`）、tuning の追加分 (REQ-SNOW-02)
 - [x] T-SNOW-06 `bank.ts`、`buildBankedGround`、GameView での地面の作り直し (REQ-SNOW-05)
+- [ ] T-SNOW-12 sampleTrail の単体テスト (REQ-SNOW-03) — 🔒 claude@claude/gallant-davinci-larg6o
+- [ ] T-SNOW-07 Lambert の雪の地面と青みの陰（`snowSurface.ts`）、tuning の追加分 (REQ-SNOW-02) — 🔒 claude@claude/gallant-davinci-larg6o
+- [ ] T-SNOW-08 `sampleTrail`、`NearSnow`（近くの路面とソリの溝）、遠くの道路の discard、`SledTrail` の削除 (REQ-SNOW-03, REQ-SNOW-06, NFR-SNOW-01) — 🔒 claude@claude/gallant-davinci-larg6o
 
 ## テスト
 - [x] T-SNOW-10 snowAmount、hasSnowCover、decorate、TrailPoints、carveRate の単体テスト (REQ-SNOW-01, REQ-SNOW-03, REQ-SNOW-04)
@@ -25,12 +28,13 @@ updated: 2026-12-04
 | 屋根や塀の上に雪が積もって見える。ソリや取得物は白くならない | REQ-SNOW-01 | iPhone / Android | | |
 | 道路が圧雪に見え、道幅が分かる。きらめきがうるさくない | REQ-SNOW-02 | iPhone / Android | | |
 | わだちとでこぼこに陰影があり、雪に厚みがある。土手が自然で、遠くでちらつかない | REQ-SNOW-02, REQ-SNOW-05 | iPhone / Android | | |
-| ソリの跡が滑走部から出て、横の動きで曲がる | REQ-SNOW-03 | iPhone / Android | | |
+| ソリの跡が溝として滑走部から出て、縁が盛り上がり、横の動きで曲がる | REQ-SNOW-03 | iPhone / Android | | |
+| 近くの路面に凹凸があり、遠くの道路や土手との継ぎ目が見えない。ソリが雪に埋もれない | REQ-SNOW-06 | iPhone / Android | | |
 | 横に動くと外側に雪煙が上がる | REQ-SNOW-04 | iPhone / Android | | |
 | 雪の表現を入れても FPS が保たれる | NFR-SNOW-01 | ミドルレンジのスマホ | | |
 
 ## 完了条件
-- [x] すべてのタスクが完了している
+- [ ] すべてのタスクが完了している
 - [x] 品質ゲートが通る
 - [ ] すべての受け入れ基準を検証済み
 - [ ] status を implemented にし、specs/README.md の一覧を更新した
