@@ -15,23 +15,24 @@ updated: 2026-12-04
 - [x] T-STAGE-04 背景：`sceneryLayout.ts` へ移動し、`Scenery` を作る (REQ-STAGE-08)
 - [x] T-STAGE-05 `town.ts`、タイルの種類ごとの配置、`Scenery` の割り当て、土手の切れ目と横道の路面、`env.tree` (REQ-STAGE-09, REQ-STAGE-10, REQ-SNOW-05)
 - [x] T-STAGE-06 stage1.json の区間を 7100m に合わせる（ひと息の区間を追加。ADR 0007） (REQ-STAGE-03)
-- [ ] T-STAGE-07 商店の区画と家の種類：アセットの登録、`town.ts`・`sceneryLayout.ts`、`Scenery` のインスタンスを詰めて並べる (REQ-STAGE-11) — 🔒 claude@claude/gallant-davinci-larg6o
+- [x] T-STAGE-07 商店の区画と家の種類：アセットの登録、`town.ts`・`sceneryLayout.ts`、`Scenery` のインスタンスを詰めて並べる (REQ-STAGE-11)
 
 ## テスト
 - [x] T-STAGE-10 stageDef と generateStage の単体テスト (REQ-STAGE-01〜07, NFR-STAGE-01)
 - [x] T-STAGE-11 背景の配置の単体テスト (REQ-STAGE-08)
 - [x] T-STAGE-12 交差点・横道・区画の単体テスト (REQ-STAGE-09, REQ-STAGE-10, REQ-SNOW-05)
-- [ ] T-STAGE-13 商店の区画と家の種類の単体テスト (REQ-STAGE-11) — 🔒 claude@claude/gallant-davinci-larg6o
+- [x] T-STAGE-13 商店の区画と家の種類の単体テスト (REQ-STAGE-11)
 
 ## 手動検証（実機）
 | 項目 | 対応 | 端末 | 結果 | 日付 |
 |---|---|---|---|---|
 | 背景が途切れず、住宅街に見える | REQ-STAGE-08 | iPhone / Android | | |
 | 一本道ではなく、横道のある街中を走っている感じがする | REQ-STAGE-09, REQ-STAGE-10 | iPhone / Android | | |
+| コンビニや商店があり、家の種類が変わって、街並みが単調でない | REQ-STAGE-11 | iPhone / Android | | |
 | 序盤はやさしく、終盤は密で盛り上がる | US-2 | iPhone / Android | | |
 
 ## 完了条件
-- [ ] すべてのタスクが完了している
+- [x] すべてのタスクが完了している
 - [x] 品質ゲートが通る
 - [ ] すべての受け入れ基準を検証済み
 - [ ] status を implemented にし、specs/README.md の一覧を更新した
@@ -57,4 +58,14 @@ updated: 2026-12-04
   - 仮アセット `env.tree` を追加（assets.md）
 - テスト: tests/unit/render/game/town.test.ts（REQ-STAGE-09、REQ-STAGE-10、REQ-SNOW-05）。course.test.ts、game.test.ts は回した部品の横幅（`placementHalfX`）を使うように直した
 - 手動検証が必要: 横道のある街中を走っている感じがするか。背景の三角形が約 23 万から約 42 万に増えたので、実機の FPS を確認する
+- 気づいた仕様の問題: なし
+
+### 2026-12-04 claude@claude/gallant-davinci-larg6o（店と家のバリエーション、ステージを長く）
+- オーナーの指示「コンビニや商店のモデルも街並みに使って」「ステージの長さも2.5倍程度にする」による
+- 完了: T-STAGE-06（stage1 の区間を 7100m に。011 と同じコミット）、T-STAGE-07、T-STAGE-13（REQ-STAGE-11）
+  - アセット `env.house-warm`・`house-modern`・`house-japanese`・`house-compact`・`convenience-store`・`shop-retro` を登録（glTF はあった。assets.md に追加）
+  - 家・店・アパート・自販機の正面を道へ向けた（自販機は右側で外を向いていたのを直した）
+  - Scenery は使う数のインスタンスだけを描くようにした（大きさ 0 で隠すのをやめた）
+- テスト: tests/unit/render/game/town.test.ts（REQ-STAGE-11 ほか）
+- 手動検証が必要: 店と家の見た目、実機の FPS（背景の三角形 約 44 万）
 - 気づいた仕様の問題: なし

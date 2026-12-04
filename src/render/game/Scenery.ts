@@ -4,19 +4,19 @@ import type { Tuning } from '../../config/tuning.ts';
 import { CoursePath, FLAT_COURSE, gradeAt, headingAt } from '../../sim/stage/course.ts';
 import type { InstancedModel, ModelFactory } from '../models/ModelFactory.ts';
 import { buildSideLayout, isTurned, type Placement } from './sceneryLayout.ts';
-import { tileKind, tileKindKey, type SideKind } from './town.ts';
+import { HOUSE_VARIANTS, houseVariant, tileKind, tileKindKey, type SideKind } from './town.ts';
 
 interface Group {
   readonly model: InstancedModel;
-  /** スロット1つあたりのインスタンスの数（どの種類のタイルでも足りる数） */
-  readonly perSlot: number;
+  /** 使っているインスタンスの数（先頭から詰めて置く） */
+  used: number;
 }
 
 /** 片側の種類としてありうるもの（インスタンスの数を決めるのに使う） */
 function allSideKinds(): SideKind[] {
   const out: SideKind[] = [];
   for (const street of [false, true]) {
-    for (const lot of ['houses', 'parking', 'park'] as const) {
+    for (const lot of ['houses', 'parking', 'park', 'shops'] as const) {
       for (const apartment of [-1, 0, 1, 2, 3]) {
         for (const vending of [-1, 8, 18, 24, 32]) out.push({ street, lot, apartment, vending });
       }
@@ -92,12 +92,10 @@ export class Scenery {
   private path: CoursePath;
   private readonly p = { x: 0, y: 0, z: 0 };
   private readonly m = new Matrix4();
-  private readonly hidden = new Matrix4().makeScale(0, 0, 0);
   private readonly q = new Quaternion();
   private readonly e = new Euler();
   private readonly v = new Vector3();
   private readonly sc = new Vector3();
-  private readonly used = new Map<AssetId, number>();
 
   constructor(factory: ModelFactory, tuning: Tuning) {
     this.tuning = tuning;
@@ -106,7 +104,8 @@ export class Scenery {
     this.slotTile = new Array<number>(this.tileCount).fill(Number.NaN);
     this.path = new CoursePath(FLAT_COURSE, -100, 100, 1);
     this.moduleLength = (id) => factory.moduleLength(id);
-    // アセットごとの、スロット1つあたりの数 = 左右それぞれの種類の中で最も多い数の和
+    // アセットごとの、スロット1つあたりの数 = 左右それぞれの種類の中で最も多い数の和。
+    // 一軒家は種類（HOUSE_VARIANTS）に差し替えるので、どの種類も一軒家の数だけ用意する
     const perSlot = new Map<AssetId, number>();
     for (const side of [-1, 1] as const) {
       const most = new Map<AssetId, number>();
@@ -117,10 +116,12 @@ export class Scenery {
       }
       for (const [id, n] of most) perSlot.set(id, (perSlot.get(id) ?? 0) + n);
     }
+    const houses = perSlot.get('env.house') ?? 0;
+    for (const id of HOUSE_VARIANTS) perSlot.set(id, houses);
     for (const [id, n] of perSlot) {
       const model = factory.createInstanced(id, n * this.tileCount);
       this.objects.push(model.object);
-      this.groups.set(id, { model, perSlot: n });
+      this.groups.set(id, { model, used: 0 });
     }
     this.update(0);
   }
@@ -150,7 +151,11 @@ export class Scenery {
     this.slotTile.fill(Number.NaN);
   }
 
-  /** ソリの距離に合わせて、表示範囲のタイルを並べる */
+  /**
+   * ソリの距離に合わせて、表示範囲のタイルを並べる。
+   * タイルが入れ替わったら、表示範囲の全タイルの配置をインスタンスの先頭から詰めて置き直し、
+   * 使う数だけを描く（使わないインスタンスの頂点の処理をしない）
+   */
   update(distance: number): void {
     const { tileLength, behind } = this.tuning.scenery;
     const { first } = visibleTiles(distance, tileLength, behind, this.tileCount);
@@ -160,42 +165,52 @@ export class Scenery {
       if (this.slotTile[slot] === tile) continue;
       this.slotTile[slot] = tile;
       changed = true;
-      this.placeTile(tile, slot);
     }
-    if (changed) for (const { model } of this.groups.values()) model.commit();
+    if (!changed) return;
+    for (const g of this.groups.values()) g.used = 0;
+    for (const tile of this.slotTile) if (Number.isFinite(tile)) this.placeTile(tile);
+    for (const { model, used } of this.groups.values()) {
+      model.setCount(used);
+      model.commit();
+    }
   }
 
-  /** タイル tile の種類の配置で、スロット slot のインスタンスを埋め、余りは隠す */
-  private placeTile(tile: number, slot: number): void {
+  /** タイル tile の種類の配置を置く。一軒家は家の種類に差し替える（REQ-STAGE-11） */
+  private placeTile(tile: number): void {
     const tileStart = tile * this.tuning.scenery.tileLength;
     const kind = tileKind(tile, this.tuning.scenery);
-    this.used.clear();
     for (const [side, k] of [
       [-1, kind.left],
       [1, kind.right],
     ] as const) {
+      let house = 0;
+      let variant = -1;
       for (const p of this.sideLayout(side, k)) {
-        const group = this.groups.get(p.id);
-        if (!group) continue;
-        const j = this.used.get(p.id) ?? 0;
-        if (j >= group.perSlot) continue;
-        this.used.set(p.id, j + 1);
-        this.place(group.model, slot * group.perSlot + j, p, tileStart);
-      }
-    }
-    for (const [id, group] of this.groups) {
-      for (let j = this.used.get(id) ?? 0; j < group.perSlot; j++) {
-        group.model.setMatrix(slot * group.perSlot + j, this.hidden);
+        let id = p.id;
+        if (id === 'env.house') {
+          variant = houseVariant(tile, side, house++, variant);
+          id = HOUSE_VARIANTS[variant] ?? id;
+        }
+        const group = this.groups.get(id);
+        if (!group || group.used >= group.model.count) continue;
+        // 色合いは元の一軒家だけに付ける（ほかの種類は glTF の色のまま）
+        this.place(group.model, group.used++, p, tileStart, id === p.id);
       }
     }
   }
 
-  private place(model: InstancedModel, index: number, p: Placement, tileStart: number): void {
+  private place(
+    model: InstancedModel,
+    index: number,
+    p: Placement,
+    tileStart: number,
+    tinted = true,
+  ): void {
     // タイル内の z（奥へ負）を、道に沿った距離に直してコースに乗せる（REQ-COURSE-05）
     const s = tileStart - p.z;
     const world = this.path.toWorld(s, p.x, p.y ?? 0, this.p);
     const rotY = (p.rotationY ?? 0) - headingAt(this.path.course, s);
-    if (p.tint !== undefined) model.setTint(index, p.tint);
+    if (tinted && p.tint !== undefined) model.setTint(index, p.tint);
     if (p.length === undefined) {
       model.setTransform(index, world, rotY);
       return;

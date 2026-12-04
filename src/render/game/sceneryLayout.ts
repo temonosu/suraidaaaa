@@ -15,13 +15,20 @@ export interface Placement {
 
 /**
  * 背景の各アセットの、回していないときの [横の半幅, 奥行の半分]（m）。
- * 道幅の外側に収まっているかを確かめるために使う（REQ-STAGE-08〜10）。
+ * 道幅の外側に収まっているか、重なっていないかを確かめるために使う（REQ-STAGE-08〜11）。
+ * 一軒家（`env.house`）は、置くときに家の種類（town.ts の houseVariant）に差し替えるので、どの種類でも収まる大きさにする。
  */
 export const SCENERY_FOOTPRINT: Readonly<Partial<Record<AssetId, readonly [number, number]>>> = {
   'env.block-wall': [0.1, 0], // 本番モデルの厚さ 0.2m の半分（仮アセットは 0.15m）。長さは length
   'env.hedge': [0.3, 0],
-  'env.house': [3.5, 4],
-  'env.apartment': [6, 4],
+  'env.house': [4.1, 4.9],
+  'env.house-warm': [3.9, 4.75],
+  'env.house-modern': [3.65, 4.75],
+  'env.house-japanese': [4.1, 4.45],
+  'env.house-compact': [2.25, 4.35],
+  'env.apartment': [6.2, 4.2],
+  'env.convenience-store': [4.6, 3.95],
+  'env.shop-retro': [3.4, 4.25],
   'obs.utility-pole': [0.2, 0.2],
   'obs.vending-machine': [0.5, 0.4],
   'env.curve-mirror': [0.4, 0.4],
@@ -53,14 +60,23 @@ const HOUSE_TINTS = [0xffffff, 0xf3e3ff, 0xffe9d6, 0xe3f0ff, 0xf0ffe6] as const;
 const WALL_OFFSET = 1.2;
 /** 道の端から、家の手前の面までの距離 */
 const HOUSE_OFFSET = 1.5;
-/** 横道の家並みで、走る道の端からいちばん近い家の中心までの距離 */
-const STREET_HOUSE_FROM = 14;
+/** 走る道沿いの家並みの、道の端から家の中心までの距離（道を向けた家の奥行の半分 4.9m を足す） */
+const MAIN_HOUSE_X = 6.5;
+/** 家並みの間隔 */
+const HOUSE_STEP = 12;
+/** 横道の家並みで、走る道の端からいちばん近い家の中心までの距離（走る道沿いの家と重ならない） */
+const STREET_HOUSE_FROM = 16;
 /** 横道の家並みの間隔 */
 const STREET_HOUSE_STEP = 10;
+/** 横道の家並みの、横道の端から家の中心までの距離 */
+const STREET_HOUSE_BACK = HOUSE_OFFSET + 4.9;
 /** 奥の家並みの、道の端から家の中心までの距離 */
-const BACK_ROW_OFFSET = 15;
-/** 奥の家並み（と公園の木）を始める、タイルの手前の端からの距離 */
-const BACK_ROW_FROM = 13;
+const BACK_ROW_OFFSET = 17;
+/**
+ * 奥の家並み（と公園の木、店）を始める、タイルの手前の端からの距離。
+ * 前のタイルの横道の家並み（タイルの手前の端から 10.8m まで）と重ならないように
+ */
+const BACK_ROW_FROM = 15;
 /** 横道沿いの電柱の間隔 */
 const STREET_POLE_STEP = 25;
 
@@ -74,6 +90,9 @@ export interface StreetShape {
 const DEFAULT_STREET: StreetShape = { width: 5, length: 48 };
 
 const QUARTER = Math.PI / 2;
+
+/** 家や店のモデルは正面が −Z。道路（side の反対）へ向ける回転 */
+const faceRoad = (side: -1 | 1): number => (side > 0 ? QUARTER : -QUARTER);
 
 /**
  * 住宅街のタイル1枚分の配置を作る（REQ-SETUP-17, REQ-STAGE-08〜10）。
@@ -106,8 +125,8 @@ export function buildSideLayout(
   const streetStart = streetEnd - street.width;
   // 走る道沿いで、区画が使える長さ（横道があればその手前まで、なければタイルの端まで）
   const near = k.street ? streetStart - 1 : tileLength;
-  // 道から離れた所（横道の家並みと重ならない範囲）
-  const far = k.street ? streetStart - 9 : tileLength - 2;
+  // 道から離れた所（横道の家並みと重ならない範囲。横道の家並みは横道の手前 11.3m まで）
+  const far = k.street ? streetStart - 11.5 : tileLength - 0.5;
   addLot(out, side, k, half, near, far);
 
   // 電柱（30m 間隔）と、次の電柱までの電線。路肩に立てる
@@ -121,7 +140,7 @@ export function buildSideLayout(
   return out;
 }
 
-/** 走る道沿いの区画（塀・生け垣と、家並み・駐車場・公園） */
+/** 走る道沿いの区画（塀・生け垣と、家並み・駐車場・公園・商店） */
 function addLot(
   out: Placement[],
   side: -1 | 1,
@@ -139,23 +158,24 @@ function addLot(
     const second: AssetId = side < 0 ? 'env.hedge' : 'env.block-wall';
     out.push({ id: first, x: wallX, z: -wallLen / 2, length: wallLen });
     out.push({ id: second, x: wallX, z: -(wallLen + hedgeLen / 2), length: hedgeLen });
-    // 家並み（塀の外側）。apartment の枠だけアパート（横道の家並みと重なる枠では一軒家のまま）
-    for (let i = 0; 6 + i * 12 + 4 <= near; i++) {
-      const z = -(6 + i * 12);
-      if (i === k.apartment && 6 + i * 12 + 6 <= Math.min(near, far + 0.5)) {
+    // 家並み（塀の外側、正面を道路へ向ける）。apartment の枠だけアパート
+    for (let i = 0; 6 + i * HOUSE_STEP + 4.5 <= near; i++) {
+      const s = 6 + i * HOUSE_STEP;
+      if (i === k.apartment && s + 6.2 <= near) {
         out.push({
           id: 'env.apartment',
-          x: side * (half + HOUSE_OFFSET + 4),
-          z,
-          rotationY: QUARTER,
+          x: side * (half + HOUSE_OFFSET + 4.2),
+          z: -s,
+          rotationY: faceRoad(side),
         });
         continue;
       }
       const tint = HOUSE_TINTS[(i + (side > 0 ? 2 : 0)) % HOUSE_TINTS.length];
       out.push({
         id: 'env.house',
-        x: side * (half + HOUSE_OFFSET + 3.5),
-        z,
+        x: side * (half + MAIN_HOUSE_X),
+        z: -s,
+        rotationY: faceRoad(side),
         ...(tint === undefined ? {} : { tint }),
       });
     }
@@ -167,9 +187,35 @@ function addLot(
         id: 'obs.vending-machine',
         x: side * (half + 0.45),
         z: -k.vending,
-        rotationY: side > 0 ? -QUARTER : QUARTER,
+        rotationY: faceRoad(side),
       });
     }
+    return;
+  }
+
+  if (k.lot === 'shops') {
+    // 商店（REQ-STAGE-11）：手前にコンビニ（前に駐車できる空き地）、その先に昔ながらの店を並べる。塀はなし
+    out.push({
+      id: 'env.convenience-store',
+      x: side * (half + 7.8),
+      z: -9,
+      rotationY: faceRoad(side),
+    });
+    out.push({
+      id: 'obs.vending-machine',
+      x: side * (half + 0.45),
+      z: -15,
+      rotationY: faceRoad(side),
+    });
+    for (let s = 19; s + 3.4 <= near; s += 7.2) {
+      out.push({
+        id: 'env.shop-retro',
+        x: side * (half + HOUSE_OFFSET + 4.4),
+        z: -s,
+        rotationY: faceRoad(side),
+      });
+    }
+    addBackRow(out, side, half + BACK_ROW_OFFSET, far, side > 0 ? 1 : 4);
     return;
   }
 
@@ -180,14 +226,14 @@ function addLot(
       const id: AssetId = i % 3 === 1 ? 'obs.kei-truck' : 'obs.car';
       out.push({ id, x: side * (half + 4.2), z: -s, rotationY: QUARTER });
     }
-    addBackRow(out, side, half + 13, far, 1);
+    addBackRow(out, side, half + 14, far, 1);
     return;
   }
 
   // 小さな公園：生け垣で囲み、中に木
   out.push({ id: 'env.hedge', x: wallX, z: -near / 2, length: near });
   let row = 0;
-  for (let s = BACK_ROW_FROM - 3; s + 1.5 <= far; s += 7, row++) {
+  for (let s = BACK_ROW_FROM - 2; s + 1.5 <= far; s += 7, row++) {
     for (const [c, dx] of [4, 9, 14].entries()) {
       if ((row + c) % 2 === 1) continue;
       out.push({ id: 'env.tree', x: side * (half + dx), z: -s });
@@ -197,7 +243,7 @@ function addLot(
 
 /**
  * 道から離れた所の家並み（道の端から x の距離に、家の中心を置く）。
- * 前のタイルの横道の家並み（タイルの手前の端から 8.5m まで）と重ならないよう、BACK_ROW_FROM から並べる
+ * 前のタイルの横道の家並みと重ならないよう、BACK_ROW_FROM から並べる
  */
 function addBackRow(
   out: Placement[],
@@ -206,12 +252,13 @@ function addBackRow(
   far: number,
   tintFrom: number,
 ): void {
-  for (let j = 0; BACK_ROW_FROM + j * 12 + 4 <= far; j++) {
+  for (let j = 0; BACK_ROW_FROM + j * HOUSE_STEP + 4.1 <= far; j++) {
     const tint = HOUSE_TINTS[(j + tintFrom) % HOUSE_TINTS.length];
     out.push({
       id: 'env.house',
       x: side * x,
-      z: -(BACK_ROW_FROM + j * 12),
+      z: -(BACK_ROW_FROM + j * HOUSE_STEP),
+      rotationY: faceRoad(side),
       ...(tint === undefined ? {} : { tint }),
     });
   }
@@ -243,23 +290,22 @@ function addStreet(
     rotationY: QUARTER,
     length: len,
   });
-  // 横道を向いた家並み（手前側と奥側）
+  // 横道を向いた家並み（手前側は正面を奥へ、奥側は正面を手前へ向ける）
   let i = 0;
-  for (let d = STREET_HOUSE_FROM; d + 4 <= street.length; d += STREET_HOUSE_STEP, i++) {
+  for (let d = STREET_HOUSE_FROM; d + 4.1 <= street.length; d += STREET_HOUSE_STEP, i++) {
     const tint = HOUSE_TINTS[(i + (side > 0 ? 3 : 1)) % HOUSE_TINTS.length];
     const t = tint === undefined ? {} : { tint };
     out.push({
       id: 'env.house',
       x: side * (half + d),
-      z: -(streetStart - HOUSE_OFFSET - 3.5),
-      rotationY: QUARTER,
+      z: -(streetStart - STREET_HOUSE_BACK),
       ...t,
     });
     out.push({
       id: 'env.house',
       x: side * (half + d),
-      z: -(streetEnd + HOUSE_OFFSET + 3.5),
-      rotationY: QUARTER,
+      z: -(streetEnd + STREET_HOUSE_BACK),
+      rotationY: Math.PI,
       ...t,
     });
   }

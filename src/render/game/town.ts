@@ -1,3 +1,4 @@
+import type { AssetId } from '../../config/assets.ts';
 import type { SceneryTuning } from '../../config/tuning.ts';
 
 /**
@@ -5,7 +6,7 @@ import type { SceneryTuning } from '../../config/tuning.ts';
  * three・DOM に依存しない純粋な関数。タイル番号だけで決まる（毎回同じ見た目）。
  */
 
-export type LotKind = 'houses' | 'parking' | 'park';
+export type LotKind = 'houses' | 'parking' | 'park' | 'shops';
 
 export interface SideKind {
   /** タイルの奥の端に、この側へ延びる横道があるか */
@@ -24,7 +25,7 @@ export interface TileKind {
 
 export type TownTuning = Pick<
   SceneryTuning,
-  'tileLength' | 'streetRate' | 'streetWidth' | 'parkingRate' | 'parkRate'
+  'tileLength' | 'streetRate' | 'streetWidth' | 'parkingRate' | 'parkRate' | 'shopsRate'
 >;
 
 /** これまでの見た目（両側に横道、両側とも家並み）。デモシーンと、種類を指定しないときに使う */
@@ -47,7 +48,13 @@ function sideKind(n: number, side: -1 | 1, t: TownTuning): SideKind {
   const street = townHash(n, o + 1) < t.streetRate;
   const r = townHash(n, o + 2);
   const lot: LotKind =
-    r < t.parkingRate ? 'parking' : r < t.parkingRate + t.parkRate ? 'park' : 'houses';
+    r < t.parkingRate
+      ? 'parking'
+      : r < t.parkingRate + t.parkRate
+        ? 'park'
+        : r < t.parkingRate + t.parkRate + t.shopsRate
+          ? 'shops'
+          : 'houses';
   const apartment = townHash(n, o + 3) < 0.45 ? Math.floor(townHash(n, o + 4) * 4) : -1;
   const vending =
     lot === 'houses' && townHash(n, o + 5) < 0.35
@@ -100,4 +107,24 @@ export function streetCut(s: number, side: -1 | 1, t: TownTuning): number {
     cut = Math.max(cut, inside);
   }
   return cut;
+}
+
+/** 一軒家の種類（REQ-STAGE-11）。配置の `env.house` を、置くときにこのどれかに差し替える */
+export const HOUSE_VARIANTS: readonly AssetId[] = [
+  'env.house',
+  'env.house-warm',
+  'env.house-modern',
+  'env.house-japanese',
+  'env.house-compact',
+];
+
+/**
+ * タイル n の側 side で i 番目の一軒家の種類（HOUSE_VARIANTS の番号）。
+ * prev は i − 1 番目の種類。前の家と同じ種類にはしない
+ */
+export function houseVariant(n: number, side: -1 | 1, i: number, prev: number): number {
+  const len = HOUSE_VARIANTS.length;
+  const h = townHash(n, 100 + (side < 0 ? 0 : 50) + i);
+  if (prev < 0) return Math.floor(h * len) % len;
+  return (prev + 1 + Math.floor(h * (len - 1))) % len;
 }

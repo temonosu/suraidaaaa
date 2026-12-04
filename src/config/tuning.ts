@@ -60,6 +60,8 @@ export interface SceneryTuning {
   parkingRate: number;
   /** 区画が小さな公園になる確率 */
   parkRate: number;
+  /** 区画が商店（コンビニと昔ながらの店）になる確率（REQ-STAGE-11） */
+  shopsRate: number;
 }
 
 export interface FeelTuning {
@@ -365,6 +367,7 @@ export const tuning: Tuning = {
     streetLength: 48,
     parkingRate: 0.15,
     parkRate: 0.12,
+    shopsRate: 0.14,
   },
   collision: {
     sledHalfLength: 0.9,

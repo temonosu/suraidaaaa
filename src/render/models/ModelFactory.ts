@@ -36,6 +36,8 @@ export interface InstancedModel {
   setMatrix(index: number, matrix: Matrix4): void;
   /** インスタンスの色合い（マテリアルの色に掛け合わせる） */
   setTint(index: number, color: number): void;
+  /** 描くインスタンスの数（先頭から n 個。上限は作ったときの数） */
+  setCount(n: number): void;
   /** setTransform / setTint の変更を GPU に送る */
   commit(): void;
 }
@@ -227,6 +229,10 @@ export function createModelFactory(deps: ModelFactoryDeps): ModelFactory {
         },
         setMatrix(index, m4) {
           for (const m of meshes) m.setMatrixAt(index, m4);
+        },
+        setCount(n) {
+          const c = Math.min(Math.max(Math.floor(n), 0), count);
+          for (const m of meshes) m.count = c;
         },
         setTint(index, tint) {
           if (!tintInitialized) {

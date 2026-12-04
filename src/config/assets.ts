@@ -31,6 +31,12 @@ export const ASSET_IDS = [
   'env.wires',
   'env.snow-ground',
   'env.tree',
+  'env.house-warm',
+  'env.house-modern',
+  'env.house-japanese',
+  'env.house-compact',
+  'env.convenience-store',
+  'env.shop-retro',
 ] as const;
 
 export type AssetId = (typeof ASSET_IDS)[number];
@@ -98,6 +104,12 @@ const COLLIDERS: Readonly<Record<AssetId, Collider | null>> = {
   'env.wires': null,
   'env.snow-ground': null,
   'env.tree': null,
+  'env.house-warm': null,
+  'env.house-modern': null,
+  'env.house-japanese': null,
+  'env.house-compact': null,
+  'env.convenience-store': null,
+  'env.shop-retro': null,
 };
 
 const VARIABLE_LENGTH: ReadonlySet<AssetId> = new Set<AssetId>([

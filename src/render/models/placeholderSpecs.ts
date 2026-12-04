@@ -192,6 +192,19 @@ export const PLACEHOLDER_SPECS: Readonly<Record<AssetId, readonly PartSpec[]>> =
     { shape: box(0.03, 0.03, 1), color: C.black, position: [0.3, 8.9, 0] },
   ],
   'env.snow-ground': [{ shape: { kind: 'plane', width: 1, depth: 1 }, color: C.snow }],
+  // 一軒家の種類と店（REQ-STAGE-11）。仮の形は箱と屋根。正面は −Z
+  'env.house-warm': [
+    { shape: box(7.7, 6, 9.4), color: C.beige },
+    { shape: { kind: 'prism', size: [7.9, 1.8, 9.6] }, color: C.roofGray, position: [0, 6, 0] },
+  ],
+  'env.house-modern': [{ shape: box(7.3, 7.2, 9.5), color: C.wallGray }],
+  'env.house-japanese': [
+    { shape: box(8.2, 5.6, 8.9), color: C.trunkBrown },
+    { shape: { kind: 'prism', size: [8.4, 1.8, 9.1] }, color: C.roofGray, position: [0, 5.6, 0] },
+  ],
+  'env.house-compact': [{ shape: box(4.5, 9.2, 8.7), color: C.wallGray }],
+  'env.convenience-store': [{ shape: box(9.2, 3.8, 7.9), color: C.snow }],
+  'env.shop-retro': [{ shape: box(6.8, 6.6, 8.5), color: C.trunkBrown }],
   'env.tree': [
     { shape: { kind: 'cylinder', radius: 0.15, height: 1.2 }, color: C.trunkBrown },
     {
