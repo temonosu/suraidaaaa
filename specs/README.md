@@ -66,6 +66,12 @@ updated: 2026-12-04
 
 **`approved` にできるのは人間（プロジェクトオーナー）だけ。** エージェントは `draft` まで書いてレビューを依頼する。
 
+**委任承認**：人間が明示的に承認を任せた場合に限り、エージェントが `approved` にしてよい。その場合はフロントマターに次の行を加え、あとで人間がまとめてレビューする。レビューが済んだら、この行を消す。
+```yaml
+approved_by: delegated   # 人間の委任によりエージェントが承認（要レビュー）
+```
+- 2026-12-04：プロジェクトオーナーが、002〜007 の要件・設計・タスクの承認を Claude に委任した（「仮アセットで進められるところまで進める」ため）。
+
 | status | 意味 |
 |---|---|
 | `draft` | 書きかけ・レビュー前 |
@@ -118,7 +124,7 @@ IDは一度振ったら **再利用しない**。要件を廃止しても番号�
 | # | 機能 | requirements | design | tasks | マイルストーン |
 |---|---|---|---|---|---|
 | 001 | [project-setup](features/001-project-setup/) | approved | approved | draft（実装済み・実機検証待ち） | M0 |
-| 002 | [sled-control](features/002-sled-control/) | approved | — | — | M1 |
+| 002 | [sled-control](features/002-sled-control/) | approved | approved※ | approved※ | M1 |
 | 003 | follow-camera | — | — | — | M1 |
 | 004 | stage-generation | — | — | — | M2 |
 | 005 | obstacles-collision | — | — | — | M2 |
@@ -129,3 +135,4 @@ IDは一度振ったら **再利用しない**。要件を廃止しても番号�
 | 010 | deploy | — | — | — | M6 |
 
 「—」はファイル未作成。着手するときに `_templates/` から作る。
+※ は委任承認（`approved_by: delegated`）。人間のレビュー待ち。
