@@ -73,11 +73,6 @@ export function stepScreenFx(s: ScreenFxState, dt: number): void {
 const ratio = (left: number, duration: number): number =>
   duration > 0 ? Math.min(Math.max(left / duration, 0), 1) : 0;
 
-const smoothstep = (a: number, b: number, x: number): number => {
-  const u = Math.min(Math.max((x - a) / (b - a), 0), 1);
-  return u * u * (3 - 2 * u);
-};
-
 /** 006 design「効果の強さ」の表 */
 export function screenFxLevels(s: ScreenFxState, t: VfxTuning): ScreenFxLevels {
   const pm = ratio(s.mosh, t.nearMissDuration);
@@ -85,7 +80,7 @@ export function screenFxLevels(s: ScreenFxState, t: VfxTuning): ScreenFxLevels {
   const pc = ratio(s.crash, t.crashDuration);
   const mosh = pm > 0 ? pm ** 0.8 : 0;
   const flash = pf > 0 ? pf ** 1.5 : 0;
-  const riso = smoothstep(0, 0.35, pc);
-  const sort = pc * pc;
+  const riso = t.crashStrength * pc;
+  const sort = t.crashStrength * pc * pc;
   return { mosh, flash, riso, sort, active: mosh > 0 || flash > 0 || riso > 0 || sort > 0 };
 }

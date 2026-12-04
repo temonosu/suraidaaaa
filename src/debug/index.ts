@@ -54,6 +54,7 @@ export function installDebug(opts: DebugOptions): DebugHooks {
   v.add(tuning.vfx, 'nearMissDuration', 0.1, 1.5, 0.05);
   v.add(tuning.vfx, 'flashDuration', 0.1, 1.5, 0.05);
   v.add(tuning.vfx, 'crashDuration', 0.1, 1.5, 0.05);
+  v.add(tuning.vfx, 'crashStrength', 0, 1, 0.05);
   v.add(tuning.vfx, 'moshBlock', 4, 64, 1);
   v.add(tuning.vfx, 'moshFlow', 0, 0.2, 0.005);
   v.add(tuning.vfx, 'flashStrength', 0, 2, 0.05);

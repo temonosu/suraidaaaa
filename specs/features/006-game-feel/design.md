@@ -106,8 +106,8 @@ addScore(score, base, kind)：points += round(base * comboMultiplier(combo))。�
 |---|---|---|
 | `mosh` | `p^0.8` | データモッシュの強さ |
 | `flash` | `p^1.5` | 光の閃きの強さ |
-| `riso` | `smoothstep(0, 0.35, p)` | リソグラフ風の混ざり具合（しばらく保ってから戻る） |
-| `sort` | `p^2` | ピクセルソートの強さ（先に消える） |
+| `riso` | `crashStrength × p` | リソグラフ風の混ざり具合（すぐ戻り始める） |
+| `sort` | `crashStrength × p^2` | ピクセルソートの強さ（先に消える） |
 | `active` | いずれかが 0 より大きい | 後処理を通すか |
 
 かすめた側（`nearMissSide`）：障害物の x がソリの x 以上なら右（+1）、それ以外は左（−1）。続けてニアミスしたら、最後の側にする。
@@ -132,6 +132,7 @@ addScore(score, base, kind)：points += round(base * comboMultiplier(combo))。�
   - `EdgeGlow`（DOM）：画面のその側の縁（幅 10%）にオレンジの光を CSS アニメーションで 0.35 秒出す（最初の不透明度 0.6。火花を隠さない。後処理は使わない）
   - 揺れ 0.12（`eventFeedback` の表に追加）。文字表示と振動はなし
   - 火花の材質は半透明（`transparent`）にする。深度を書かない粒を不透明のパスで描くと、手前から順に描くため、あとから描く道に上書きされて見えなくなる（実装時に確認）
+- 衝突の効果は、オーナーの指摘（「衝突時のエフェクトが過剰」）で弱めた（2026-12-04）。長さ 0.55 → 0.3 秒、最大の強さ 1 → 0.5（`crashStrength`）、しばらく保つのをやめてすぐ戻り始める、筋の長さ 0.18 → 0.1、版ずれ 3 → 2px。
 - 開発ビルドでは lil-gui の `vfx` フォルダーで調整値を変え、ボタンで各効果だけを出せる（`App.previewScreenFx`）。
 
 ### イベントの演出の表（追加分）
@@ -149,13 +150,14 @@ addScore(score, base, kind)：points += round(base * comboMultiplier(combo))。�
 | `feel.scrapeInterval` | 0.3 | s | 道の端の効果の最短の間隔 |
 | `vfx.nearMissDuration` | 0.4 | s | データモッシュの長さ |
 | `vfx.flashDuration` | 0.45 | s | 光の閃きの長さ |
-| `vfx.crashDuration` | 0.55 | s | リソグラフ＋ピクセルソートの長さ |
+| `vfx.crashDuration` | 0.3 | s | リソグラフ＋ピクセルソートの長さ |
+| `vfx.crashStrength` | 0.5 | 0..1 | リソグラフ＋ピクセルソートの最大の強さ（元の映像と混ぜる割合） |
 | `vfx.moshBlock` | 24 | CSS px | データモッシュのブロックの大きさ |
 | `vfx.moshFlow` | 0.06 | 画面の割合 | 1フレームでブロックが流れる量の最大 |
 | `vfx.flashStrength` | 0.9 | — | 光の閃きの明るさ |
 | `vfx.risoDot` | 5 | CSS px | 網点の間隔 |
-| `vfx.risoShift` | 3 | CSS px | 版ずれの量 |
-| `vfx.sortLength` | 0.18 | 画面幅の割合 | ピクセルソートの筋の長さの最大 |
+| `vfx.risoShift` | 2 | CSS px | 版ずれの量 |
+| `vfx.sortLength` | 0.1 | 画面幅の割合 | ピクセルソートの筋の長さの最大 |
 | `vfx.sortThreshold` | 0.62 | 明るさ 0..1 | ピクセルソートで流す明るさの下限 |
 | `vfx.sparkCount` | 28 | 粒 | 1回に出す火花の数 |
 

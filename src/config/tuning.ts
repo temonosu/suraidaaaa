@@ -67,6 +67,7 @@ export interface VfxTuning {
   nearMissDuration: number;
   flashDuration: number;
   crashDuration: number;
+  crashStrength: number;
   moshBlock: number;
   moshFlow: number;
   flashStrength: number;
@@ -296,13 +297,14 @@ export const tuning: Tuning = {
   vfx: {
     nearMissDuration: 0.4,
     flashDuration: 0.45,
-    crashDuration: 0.55,
+    crashDuration: 0.3,
+    crashStrength: 0.5,
     moshBlock: 24,
     moshFlow: 0.06,
     flashStrength: 0.9,
     risoDot: 5,
-    risoShift: 3,
-    sortLength: 0.18,
+    risoShift: 2,
+    sortLength: 0.1,
     sortThreshold: 0.62,
     sparkCount: 28,
   },

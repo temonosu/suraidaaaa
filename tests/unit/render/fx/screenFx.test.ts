@@ -52,8 +52,10 @@ describe('画面効果の強さ', () => {
     const s = createScreenFxState();
     handleScreenFxEvent(s, { type: 'crash', entityId: 0, speedBefore: 40 }, entities, 0, t);
     const start = screenFxLevels(s, t);
-    expect(start.riso).toBeCloseTo(1);
-    expect(start.sort).toBeCloseTo(1);
+    expect(start.riso).toBeCloseTo(t.crashStrength);
+    expect(start.sort).toBeCloseTo(t.crashStrength);
+    // 元の映像を残す（全部を置き換えない）
+    expect(start.riso).toBeLessThan(1);
     expect(start.mosh).toBe(0);
     stepScreenFx(s, t.crashDuration * 0.5);
     const mid = screenFxLevels(s, t);
