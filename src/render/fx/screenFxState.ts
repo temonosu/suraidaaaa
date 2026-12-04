@@ -84,3 +84,17 @@ export function screenFxLevels(s: ScreenFxState, t: VfxTuning): ScreenFxLevels {
   const sort = t.crashStrength * pc * pc;
   return { mosh, flash, riso, sort, active: mosh > 0 || flash > 0 || riso > 0 || sort > 0 };
 }
+
+const smoothstep = (a: number, b: number, x: number): number => {
+  const u = Math.min(Math.max((x - a) / (b - a), 0), 1);
+  return u * u * (3 - 2 * u);
+};
+
+/**
+ * 画面の位置（uv、0..1）での効果の倍率。端ほど 1、中央ほど centerStrength（006 design「端ほど強くする」）。
+ * シェーダー（screenFxShader.ts の edgeMask）と同じ式
+ */
+export function edgeMask(u: number, v: number, t: VfxTuning): number {
+  const d = Math.hypot((u - 0.5) * 2, (v - 0.5) * 2);
+  return t.centerStrength + (1 - t.centerStrength) * smoothstep(t.edgeInner, t.edgeOuter, d);
+}

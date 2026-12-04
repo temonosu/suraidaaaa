@@ -71,7 +71,16 @@ uniform float uRisoDot;
 uniform float uRisoShift;
 uniform float uSortLength;
 uniform float uSortThreshold;
+uniform float uCenterStrength;
+uniform float uEdgeInner;
+uniform float uEdgeOuter;
 varying vec2 vUv;
+
+// 端ほど 1、中央ほど uCenterStrength（screenFxState.ts の edgeMask と同じ式）
+float edgeMask(vec2 uv) {
+  float d = length((uv - 0.5) * 2.0);
+  return uCenterStrength + (1.0 - uCenterStrength) * smoothstep(uEdgeInner, uEdgeOuter, d);
+}
 
 vec3 toSrgb(vec3 c) {
   c = max(c, vec3(0.0));
@@ -139,9 +148,11 @@ void main() {
     float block = uMoshBlock * uPixelRatio;
     vec2 bp = floor(uv * uRes / block);
     float h = hash(bp + tick);
-    float keep = step(1.0 - uMosh * 0.7, hash(bp * 1.7 + tick + 3.1)) * (1.0 - uFresh);
     vec2 center = (bp + 0.5) * block / uRes;
-    vec2 mv = (center - uCenter) * (0.3 + h) * uMoshFlow * uMosh;
+    // ブロックの中心で端からの倍率を決める（ブロックの中で途切れないように）
+    float mosh = uMosh * edgeMask(center);
+    float keep = step(1.0 - mosh * 0.7, hash(bp * 1.7 + tick + 3.1)) * (1.0 - uFresh);
+    vec2 mv = (center - uCenter) * (0.3 + h) * uMoshFlow * mosh;
     vec3 prev = texture2D(tPrev, clamp(uv - mv, vec2(0.0), vec2(1.0))).rgb;
     vec3 shifted = vec3(
       texture2D(tPrev, clamp(uv - mv * 1.25, vec2(0.0), vec2(1.0))).r,
@@ -153,7 +164,7 @@ void main() {
 
   // 3. ピクセルソート（REQ-FEEL-12）
   if (uSort > 0.0) {
-    col = mix(col, sortedAt(uv, col), step(0.01, uSort));
+    col = mix(col, sortedAt(uv, col), step(0.01, uSort) * edgeMask(uv));
   }
 
   // 4. リソグラフ（REQ-FEEL-12）
@@ -173,7 +184,7 @@ void main() {
     vec3 blueInk = vec3(0.0, 0.47, 0.75);
     vec3 riso = paper * mix(vec3(1.0), pinkInk, pinkDot * 0.95) * mix(vec3(1.0), blueInk, blueDot * 0.95);
     riso += (hash(px + tick) - 0.5) * 0.08;
-    col = mix(col, riso, uRiso);
+    col = mix(col, riso, uRiso * edgeMask(uv));
   }
 
   gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);

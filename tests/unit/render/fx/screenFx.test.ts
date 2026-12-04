@@ -3,6 +3,7 @@ import { tuning } from '../../../../src/config/tuning.ts';
 import { eventFeedback } from '../../../../src/render/fx/eventFeedback.ts';
 import {
   createScreenFxState,
+  edgeMask,
   handleScreenFxEvent,
   nearMissSide,
   screenFxLevels,
@@ -84,5 +85,26 @@ describe('画面効果の強さ', () => {
       trauma: 0.12,
       vibrateMs: 0,
     });
+  });
+
+  it('[REQ-FEEL-11] [REQ-FEEL-12] 効果は画面の端ほど強く、中央ほど弱い', () => {
+    expect(edgeMask(0.5, 0.5, t)).toBeCloseTo(t.centerStrength);
+    for (const [u, v] of [
+      [0, 0.5],
+      [1, 0.5],
+      [0.5, 0],
+      [0.5, 1],
+      [0, 0],
+      [1, 1],
+    ] as const) {
+      expect(edgeMask(u, v, t)).toBeCloseTo(1);
+    }
+    // 中央から外へ向かって弱まらない
+    let prev = 0;
+    for (let i = 0; i <= 20; i++) {
+      const m = edgeMask(0.5 + i * 0.025, 0.5, t);
+      expect(m).toBeGreaterThanOrEqual(prev - 1e-12);
+      prev = m;
+    }
   });
 });

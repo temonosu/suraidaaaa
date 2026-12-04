@@ -68,6 +68,9 @@ export interface VfxTuning {
   flashDuration: number;
   crashDuration: number;
   crashStrength: number;
+  centerStrength: number;
+  edgeInner: number;
+  edgeOuter: number;
   moshBlock: number;
   moshFlow: number;
   flashStrength: number;
@@ -299,6 +302,9 @@ export const tuning: Tuning = {
     flashDuration: 0.45,
     crashDuration: 0.3,
     crashStrength: 0.5,
+    centerStrength: 0.1,
+    edgeInner: 0.25,
+    edgeOuter: 0.95,
     moshBlock: 24,
     moshFlow: 0.06,
     flashStrength: 0.9,

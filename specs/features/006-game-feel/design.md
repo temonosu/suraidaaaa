@@ -112,6 +112,12 @@ addScore(score, base, kind)：points += round(base * comboMultiplier(combo))。�
 
 かすめた側（`nearMissSide`）：障害物の x がソリの x 以上なら右（+1）、それ以外は左（−1）。続けてニアミスしたら、最後の側にする。
 
+### 端ほど強くする（2026-12-04 追加）
+- 画面の中心からの距離 `d = |(uv − 0.5) × 2|`（辺の中央で 1、角で約 1.41）から、強さの倍率を求める（`edgeMask`、純粋な関数とシェーダーの両方に同じ式）。
+  `mask = centerStrength + (1 − centerStrength) × smoothstep(edgeInner, edgeOuter, d)`
+- データモッシュは、ブロックを崩す確率と流れる量に `mask` を掛ける。リソグラフとピクセルソートは、元の映像と混ぜる割合に `mask` を掛ける。
+- 光の閃きは、もともと縁だけに出るので掛けない。
+
 ### シェーダー（`screenFxShader.ts`）
 シーンのターゲットは sRGB で、読むと線形の色になる。効果は見た目の明るさで扱いたいので、読んだ直後に sRGB へ戻し、そのまま画面へ書く。
 1. **データモッシュ**（`uMosh`）：画面を `moshBlock` px のブロックに分け、ブロックごと・時間の区切りごとに乱数を引く。
@@ -151,7 +157,10 @@ addScore(score, base, kind)：points += round(base * comboMultiplier(combo))。�
 | `vfx.nearMissDuration` | 0.4 | s | データモッシュの長さ |
 | `vfx.flashDuration` | 0.45 | s | 光の閃きの長さ |
 | `vfx.crashDuration` | 0.3 | s | リソグラフ＋ピクセルソートの長さ |
-| `vfx.crashStrength` | 0.5 | 0..1 | リソグラフ＋ピクセルソートの最大の強さ（元の映像と混ぜる割合） |
+| `vfx.crashStrength` | 0.5 | 0..1 | リソグラフ＋ピクセルソートの最大の強さ（元の映像と混ぜる割合。画面の端での値） |
+| `vfx.centerStrength` | 0.1 | 0..1 | 画面の中央での効果の倍率（データモッシュ、リソグラフ、ピクセルソート） |
+| `vfx.edgeInner` | 0.25 | 中心からの距離（辺で 1） | ここより内側は `centerStrength` のまま |
+| `vfx.edgeOuter` | 0.95 | 中心からの距離（辺で 1） | ここより外側は倍率 1 |
 | `vfx.moshBlock` | 24 | CSS px | データモッシュのブロックの大きさ |
 | `vfx.moshFlow` | 0.06 | 画面の割合 | 1フレームでブロックが流れる量の最大 |
 | `vfx.flashStrength` | 0.9 | — | 光の閃きの明るさ |
@@ -194,6 +203,7 @@ addScore(score, base, kind)：points += round(base * comboMultiplier(combo))。�
 | REQ-FEEL-09 | unit | intensity 関数が速度に対して単調、ブーストで強くなる |
 | REQ-FEEL-10 | unit | eventFeedback の対応表 |
 | NFR-FEEL-01 | manual | デバッグ表示 |
+| REQ-FEEL-11, 12 | unit | edgeMask：中央で centerStrength、辺と角で 1、外へ向かって弱まらない |
 | REQ-FEEL-11, 12 | unit | screenFxState：trigger で強さが 1 になり、実時間で 0 へ減り、active が切れる。かすめた側の判定 |
 | REQ-FEEL-13 | unit | 端へ押し込むと scrape、端にいなければ着いたときに出る、押し込みが足りない・反対へ操作したら出ない、間隔より短くは繰り返さない、速度は変わらない |
 | REQ-FEEL-10〜13 | unit | eventFeedback の scrape |

@@ -66,6 +66,9 @@ export class ScreenFx {
         uRisoShift: { value: tuning.risoShift },
         uSortLength: { value: tuning.sortLength },
         uSortThreshold: { value: tuning.sortThreshold },
+        uCenterStrength: { value: tuning.centerStrength },
+        uEdgeInner: { value: tuning.edgeInner },
+        uEdgeOuter: { value: tuning.edgeOuter },
       },
     });
     this.compositeMaterial = new ShaderMaterial({
@@ -148,6 +151,9 @@ export class ScreenFx {
     set('uRisoShift', t.risoShift);
     set('uSortLength', t.sortLength);
     set('uSortThreshold', t.sortThreshold);
+    set('uCenterStrength', t.centerStrength);
+    set('uEdgeInner', t.edgeInner);
+    set('uEdgeOuter', t.edgeOuter);
 
     this.quad.material = this.fxMaterial;
     renderer.setRenderTarget(this.history[write]);
