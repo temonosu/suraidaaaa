@@ -22,6 +22,7 @@ updated: 2026-12-04
 - [x] T-SNOW-17 `SnowField` を R・G の 512 × 512 に作り直す。NearSnow の 8bit テクスチャと行ごとの送信、近くの路面の高さの式と有限差分の法線、`texelFetch` をやめる (REQ-SNOW-03, REQ-SNOW-06, NFR-SNOW-01)
 - [x] T-SNOW-18 `snowShading.ts`、雪の地面と上向きの面の雪のシェーダーをラップディフューズ・リム光・きらめき・押し固めの青みに変える。`palette.ts` の削除、tuning の入れ替え、デバッグパネル (REQ-SNOW-07, REQ-SNOW-01, REQ-SNOW-02)
 - [x] T-SNOW-19 `look.ts`（ACES、露出、太陽の向き）、tuning の `light`、GameView の光、画面効果の後処理のトーンマッピング (REQ-SNOW-08)
+- [ ] T-SNOW-21 `relief.ts`、道路と地面のジオメトリ、近くの路面、ソリ・雪煙・障害物の高さへの起伏の反映、tuning の追加分 (REQ-SNOW-09, REQ-SNOW-05, REQ-SNOW-06) — 🔒 claude@claude/gallant-davinci-larg6o
 
 ## テスト
 - [x] T-SNOW-10 snowAmount、hasSnowCover、decorate、TrailPoints、carveRate の単体テスト (REQ-SNOW-01, REQ-SNOW-03, REQ-SNOW-04)
@@ -30,6 +31,7 @@ updated: 2026-12-04
 - [x] T-SNOW-13 SnowField の単体テスト（TrailPoints、sampleTrail のテストを置き換える） (REQ-SNOW-03)
 - [x] T-SNOW-16 paletteAt、bandTone、snowTone の単体テスト (REQ-SNOW-07)（T-SNOW-20 で置き換え）
 - [x] T-SNOW-20 SnowField（R・G）、snowShading、look の単体テスト。palette のテストの削除 (REQ-SNOW-03, REQ-SNOW-07, REQ-SNOW-08)
+- [ ] T-SNOW-22 roadRelief、fieldRelief、起伏を乗せた地面と道路の単体テスト (REQ-SNOW-09) — 🔒 claude@claude/gallant-davinci-larg6o
 
 ## 手動検証（実機）
 | 項目 | 対応 | 端末 | 結果 | 日付 |
@@ -42,10 +44,11 @@ updated: 2026-12-04
 | 横に動くと外側に雪煙が上がる | REQ-SNOW-04 | iPhone / Android | | |
 | 雪がもふもふに見える：柔らかい陰影、未踏の雪のリム光、きらめき、押し固めた溝の青み。日向はアイボリー〜ペールブルー、陰はアイスブルー | REQ-SNOW-07 | iPhone / Android | | |
 | 雪が白飛びせず、斜光で凹凸と溝の縁がくっきり見える。画面効果の出入りで明るさが跳ねない。家やソリの色が沈みすぎない | REQ-SNOW-08 | iPhone / Android | | |
+| 道路の雪がゆるやかにうねり、道の外に吹きだまりがある。ソリや障害物が埋もれたり浮いたりせず、道路・近くの路面・土手の継ぎ目に段差がない | REQ-SNOW-09 | iPhone / Android | | |
 | 雪の表現を入れても FPS が保たれる | NFR-SNOW-01 | ミドルレンジのスマホ | | |
 
 ## 完了条件
-- [x] すべてのタスクが完了している
+- [ ] すべてのタスクが完了している
 - [x] 品質ゲートが通る
 - [ ] すべての受け入れ基準を検証済み
 - [ ] status を implemented にし、specs/README.md の一覧を更新した
