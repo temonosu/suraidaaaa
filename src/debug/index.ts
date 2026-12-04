@@ -84,15 +84,32 @@ export function installDebug(opts: DebugOptions): DebugHooks {
   sn.add(tuning.snow, 'cover', 0, 1, 0.05).onChange(onSnow);
   sn.add(tuning.snow, 'coverEdge0', -1, 1, 0.05).onChange(onSnow);
   sn.add(tuning.snow, 'coverEdge1', -1, 1, 0.05).onChange(onSnow);
-  sn.addColor(tuning.snow, 'roadColor').onChange(onSnow);
-  sn.addColor(tuning.snow, 'fieldColor').onChange(onSnow);
+  const pal = sn.addFolder('palette');
+  for (let i = 0; i < tuning.snow.palette.length; i++) {
+    pal
+      .addColor(tuning.snow.palette as unknown as Record<string, number>, String(i))
+      .name(`${i * 25}%`)
+      .onChange(onSnow);
+  }
+  sn.add(tuning.snow, 'roadTone', 0, 1, 0.005).onChange(onSnow);
+  sn.add(tuning.snow, 'fieldTone', 0, 1, 0.005).onChange(onSnow);
+  sn.add(tuning.snow, 'coverTone', 0, 1, 0.005).onChange(onSnow);
+  sn.add(tuning.snow, 'coverRamp', 0, 1, 0.05).onChange(onSnow);
+  sn.add(tuning.snow, 'shadeRange', 0, 1, 0.01).onChange(onSnow);
+  sn.add(tuning.snow, 'cavityTone', 0, 1, 0.01).onChange(onSnow);
+  sn.add(tuning.snow, 'cavityDepth', 0.01, 0.3, 0.005).onChange(onSnow);
+  sn.add(tuning.snow, 'band', 0, 0.2, 0.005).onChange(onSnow);
+  sn.add(tuning.snow, 'bandSoft', 0, 1, 0.05).onChange(onSnow);
+  sn.add(tuning.snow, 'bandStrength', 0, 1, 0.05).onChange(onSnow);
+  sn.add(tuning.snow, 'contourLine', 0, 1, 0.05).onChange(onSnow);
+  sn.add(tuning.snow, 'grain', 0, 1.5, 0.05).onChange(onSnow);
+  sn.add(tuning.snow, 'grainRange', 0, 40, 1).onChange(onSnow);
+  sn.add(tuning.snow, 'sheen', 0, 1, 0.05).onChange(onSnow);
   sn.add(tuning.snow, 'roadMottle', 0, 0.3, 0.01).onChange(onSnow);
-  sn.add(tuning.snow, 'sparkle', 0, 2, 0.05).onChange(onSnow);
+  sn.add(tuning.snow, 'sparkle', 0, 4, 0.05).onChange(onSnow);
   sn.add(tuning.snow, 'sparkleRange', 0, 60, 1).onChange(onSnow);
   sn.add(tuning.snow, 'lumpHeight', 0, 0.08, 0.002).onChange(onSnow);
   sn.add(tuning.snow, 'bumpRange', 0, 100, 1).onChange(onSnow);
-  sn.addColor(tuning.snow, 'shadeColor').onChange(onSnow);
-  sn.add(tuning.snow, 'shadeStrength', 0, 1, 0.05).onChange(onSnow);
   sn.add(tuning.snow, 'grooveDepth', 0, 0.3, 0.005).onChange(onSnow);
   sn.add(tuning.snow, 'grooveWidth', 0.02, 0.4, 0.01).onChange(onSnow);
   sn.add(tuning.snow, 'hullDepth', 0, 0.2, 0.005).onChange(onSnow);

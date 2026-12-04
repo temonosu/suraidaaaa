@@ -118,15 +118,27 @@ export interface SnowTuning {
   coverEdge0: number;
   coverEdge1: number;
   snowColor: number;
-  roadColor: number;
-  fieldColor: number;
+  /** 雪の配色（REQ-SNOW-07。0%、25%、50%、75%、100% の位置の sRGB の色） */
+  palette: number[];
+  roadTone: number;
+  fieldTone: number;
+  coverTone: number;
+  coverRamp: number;
+  shadeRange: number;
+  cavityTone: number;
+  cavityDepth: number;
+  band: number;
+  bandSoft: number;
+  bandStrength: number;
+  contourLine: number;
+  grain: number;
+  grainRange: number;
+  sheen: number;
   roadMottle: number;
   sparkle: number;
   sparkleRange: number;
   lumpHeight: number;
   bumpRange: number;
-  shadeColor: number;
-  shadeStrength: number;
   nearBack: number;
   nearAhead: number;
   nearRowStep: number;
@@ -360,16 +372,28 @@ export const tuning: Tuning = {
     cover: 0.95,
     coverEdge0: 0.45,
     coverEdge1: 0.75,
-    snowColor: 0xf7f9fd,
-    roadColor: 0xdde3ec,
-    fieldColor: 0xf6f8fc,
+    snowColor: 0xf4eae2,
+    // Fuji morning（ADR 0005）
+    palette: [0xf4eae2, 0xecc8b8, 0xc0b7be, 0x7989a7, 0x3e5079],
+    roadTone: 0.05,
+    fieldTone: 0.02,
+    coverTone: 0.02,
+    coverRamp: 0.9,
+    shadeRange: 0.5,
+    cavityTone: 0.22,
+    cavityDepth: 0.08,
+    band: 0.055,
+    bandSoft: 0.3,
+    bandStrength: 0.75,
+    contourLine: 0.35,
+    grain: 0.35,
+    grainRange: 10,
+    sheen: 0.25,
     roadMottle: 0.05,
-    sparkle: 0.6,
+    sparkle: 1.2,
     sparkleRange: 22,
     lumpHeight: 0.03,
     bumpRange: 30,
-    shadeColor: 0x8ea7d6,
-    shadeStrength: 0.6,
     nearBack: 8,
     nearAhead: 26,
     nearRowStep: 0.15,

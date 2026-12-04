@@ -18,14 +18,14 @@ updated: 2026-12-04
 - [x] T-SNOW-08 `sampleTrail`、`NearSnow`（近くの路面とソリの溝）、遠くの道路の discard、`SledTrail` の削除 (REQ-SNOW-03, REQ-SNOW-06, NFR-SNOW-01)
 - [x] T-SNOW-09 `SnowField`（動的なハイトマップ）と、NearSnow での書き込み・テクスチャ・シェーダーへの接続。`TrailPoints`、`sampleTrail` の削除 (REQ-SNOW-03, REQ-SNOW-06)
 - [x] T-SNOW-14 車のわだち（`snow.rut*`、シェーダーの rut）を外す (REQ-SNOW-02)
-- [ ] T-SNOW-15 `palette.ts`、雪の地面と上向きの面の雪のシェーダーをパレット・帯・質感の細部に変える、tuning の追加分 (REQ-SNOW-07, REQ-SNOW-01, REQ-SNOW-02) — 🔒 claude@claude/gallant-davinci-larg6o
+- [x] T-SNOW-15 `palette.ts`、雪の地面と上向きの面の雪のシェーダーをパレット・帯・質感の細部に変える、tuning の追加分 (REQ-SNOW-07, REQ-SNOW-01, REQ-SNOW-02)
 
 ## テスト
 - [x] T-SNOW-10 snowAmount、hasSnowCover、decorate、TrailPoints、carveRate の単体テスト (REQ-SNOW-01, REQ-SNOW-03, REQ-SNOW-04)
 - [x] T-SNOW-11 bankHeight、bankJitter、buildBankedGround の単体テスト (REQ-SNOW-05)
 - [x] T-SNOW-12 sampleTrail の単体テスト (REQ-SNOW-03)（T-SNOW-13 で置き換え）
 - [x] T-SNOW-13 SnowField の単体テスト（TrailPoints、sampleTrail のテストを置き換える） (REQ-SNOW-03)
-- [ ] T-SNOW-16 paletteAt、bandTone、snowTone の単体テスト (REQ-SNOW-07) — 🔒 claude@claude/gallant-davinci-larg6o
+- [x] T-SNOW-16 paletteAt、bandTone、snowTone の単体テスト (REQ-SNOW-07)
 
 ## 手動検証（実機）
 | 項目 | 対応 | 端末 | 結果 | 日付 |
@@ -40,7 +40,7 @@ updated: 2026-12-04
 | 雪の表現を入れても FPS が保たれる | NFR-SNOW-01 | ミドルレンジのスマホ | | |
 
 ## 完了条件
-- [ ] すべてのタスクが完了している
+- [x] すべてのタスクが完了している
 - [x] 品質ゲートが通る
 - [ ] すべての受け入れ基準を検証済み
 - [ ] status を implemented にし、specs/README.md の一覧を更新した
@@ -81,3 +81,11 @@ updated: 2026-12-04
 - 完了: T-SNOW-14。車のわだち（シェーダー、`snow.rutOffset`、`rutWidth`、`rutDarken`、`rutDepth`）を削除。道に残る跡はソリの跡だけ
 - 確認: スクリーンショットで、前方の道路に跡がなく、ソリの後ろだけに溝が残ることを確認。三角形は約 195k（近くの路面の頂点を細かくした分を含む）
 - 手動検証が必要: 実機での FPS
+
+### 2026-12-04 claude@claude/gallant-davinci-larg6o（雪の配色と質感）
+- オーナーの指示「雪のシェーダーの品質を高める。配色は添付画像を参考にすること。最終的にこのゲームはトゥーン＆写実的な質感にします」による（ADR 0005、product.md D2 を変更、REQ-SNOW-07 を追加）
+- 完了: T-SNOW-15、T-SNOW-16
+- 雪の地面（道路、道の外、近くの路面）は光の計算の結果を使わず、パレット Fuji morning（#F4EAE2 → #3E5079）上の位置で色を決める。日の当たり方と凹みの深さで紺の側に進め、5.5% ごとの明るさの帯と淡い等高線を付けた。近くだけ、雪の粒（法線のゆらぎ）、きらめき（ハーフベクトルに向いた小さな面）、斜めからの照り返しを足した。上向きの面の雪も、光の計算のあとでパレットの色に寄せる
+- 調整: 最初の値（roadTone 0.1、shadeRange 0.55、cavityTone 0.3）では道路が赤みに寄りすぎ、溝が紺になりすぎたため、0.05、0.5、0.22 にした。粒で帯の境目がうねるため、帯は粒を足す前の法線で決めるようにした（design に追記）
+- 確認: スクリーンショットで、クリーム色の道路と道の外、溝と土手の陰の青紫、帯の線、きらめきを確認。シェーダーのエラーなし
+- 手動検証が必要: 実機で、帯と線がうるさくないか、きらめきの量、空とフォグ（まだパレットに合わせていない）との調和、FPS（フラグメントシェーダーのノイズの回数が増えた）

@@ -1,4 +1,5 @@
 import type { IUniform, Material, WebGLProgramParametersWithUniforms } from 'three';
+import { PALETTE_GLSL } from './palette.ts';
 import { NOISE_GLSL, type SnowUniforms, WORLD_POS_PARS, WORLD_POS_VERTEX } from './snowCover.ts';
 
 /** road：遠くの道路（圧雪）、field：道の外（新雪）、near：近くの路面（形も動かす。REQ-SNOW-06） */
@@ -104,7 +105,8 @@ vSnowWorld = transformed; // メッシュはワールド座標のまま置く
  * 雪の地面の質感（REQ-SNOW-02、06。012 design「路面の質感」「近くの路面の形」）。
  * road と field はジオメトリの `track` 属性（横位置 m、道に沿った距離 m）を使う。
  * near は NearSnow のジオメトリと、extra の uniform（行のテクスチャ、ソリの溝の表）を使う。
- * 柔らかい陰影にするため、MeshLambertMaterial に使う。
+ * 色は光の計算を使わず、パレット・帯・質感の細部で決める（REQ-SNOW-07。012 design「雪の配色と質感」）。
+ * MeshLambertMaterial に使う。
  */
 export function applySnowSurface(
   material: Material,
@@ -114,14 +116,24 @@ export function applySnowSurface(
 ): Material {
   material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms) => {
     Object.assign(shader.uniforms, {
-      uRoadColor: u.uRoadColor,
-      uFieldColor: u.uFieldColor,
+      uPalette: u.uPalette,
+      uBand: u.uBand,
+      uBandSoft: u.uBandSoft,
+      uBandStrength: u.uBandStrength,
+      uShadeRange: u.uShadeRange,
+      uCavityTone: u.uCavityTone,
+      uCavityDepth: u.uCavityDepth,
+      uContourLine: u.uContourLine,
+      uGrain: u.uGrain,
+      uGrainRange: u.uGrainRange,
+      uSheen: u.uSheen,
+      uRoadTone: u.uRoadTone,
+      uFieldTone: u.uFieldTone,
       uRoadMottle: u.uRoadMottle,
       uSparkle: u.uSparkle,
       uSparkleRange: u.uSparkleRange,
       uLumpHeight: u.uLumpHeight,
       uBumpRange: u.uBumpRange,
-      uShadeTint: u.uShadeTint,
       uNearFrom: u.uNearFrom,
       uNearTo: u.uNearTo,
       ...extra,
@@ -148,13 +160,18 @@ ${HEIGHT_GLSL}`;
         '#include <common>',
         `#include <common>
 ${common}
-uniform vec3 uRoadColor;
-uniform vec3 uFieldColor;
+${PALETTE_GLSL}
+uniform float uCavityDepth;
+uniform float uContourLine;
+uniform float uGrain;
+uniform float uGrainRange;
+uniform float uSheen;
+uniform float uRoadTone;
+uniform float uFieldTone;
 uniform float uRoadMottle;
 uniform float uSparkle;
 uniform float uSparkleRange;
 uniform float uBumpRange;
-uniform vec3 uShadeTint;
 uniform float uNearFrom;
 uniform float uNearTo;
 #ifdef SNOW_NEAR
@@ -175,20 +192,24 @@ if (vSnowTrack.y > uNearFrom + 0.05 && vSnowTrack.y < uNearTo - 0.05) discard;`
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
+// パレット上の基本の位置（REQ-SNOW-07）。道路（圧雪）と道の外（新雪）で変え、ムラを足す
+float snowBase;
 {
   vec2 tr = vSnowTrack;
   float n = snowNoise(tr * vec2(0.6, 0.12)) + 0.5 * snowNoise(tr * vec2(2.3, 0.8)) - 0.75;
   #ifdef SNOW_ROAD
-    vec3 c = uRoadColor * (1.0 + n * uRoadMottle * 2.0);
+    snowBase = uRoadTone + n * uRoadMottle;
   #else
-    vec3 c = uFieldColor * (1.0 + n * uRoadMottle);
+    snowBase = uFieldTone + n * uRoadMottle * 0.5;
   #endif
-  diffuseColor.rgb = max(c, vec3(0.0));
+  diffuseColor.rgb = snowSrgbToLinear(snowPaletteAt(snowBase));
 }`,
       )
       .replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
+float snowFieldV = 0.0; // ハイトマップの値（近くの路面だけ。凹みの奥の色に使う）
+float snowDist = length(vSnowWorld - cameraPosition);
 {
   // 凹凸の陰影：高さ h の傾きで法線を傾ける。遠くは消す（ちらつき防止）
   float dist = length(vSnowWorld - cameraPosition);
@@ -204,6 +225,7 @@ if (vSnowTrack.y > uNearFrom + 0.05 && vSnowTrack.y < uNearTo - 0.05) discard;`
     #ifdef SNOW_NEAR
       // ハイトマップの傾きは1マスずらした差で、でこぼこの傾きは 3cm の差で求める
       float field = snowFieldAt(tr);
+      snowFieldV = field;
       float packed = snowPacked(field);
       vec2 fc = uFieldInfo.zw;
       float hxF = (snowFieldAt(tr + vec2(fc.x, 0.0)) - snowFieldAt(tr - vec2(fc.x, 0.0))) / (2.0 * fc.x);
@@ -238,32 +260,61 @@ if (vSnowTrack.y > uNearFrom + 0.05 && vSnowTrack.y < uNearTo - 0.05) discard;`
     }
     #endif
   }
+}
+// 帯と線は粒を足す前の法線で決める（粒で帯の境目がうねらないように）
+vec3 snowSmoothNormal = normal;
+{
+  // 雪の粒（近くだけ）：約 5cm のワールド座標の値ノイズの傾きで、法線を少し傾ける
+  float gk = uGrain * (1.0 - smoothstep(uGrainRange * 0.5, uGrainRange, snowDist));
+  if (gk > 0.0) {
+    vec2 p = vSnowWorld.xz / 0.05;
+    float gx = snowNoise(p + vec2(0.35, 0.0)) - snowNoise(p - vec2(0.35, 0.0));
+    float gz = snowNoise(p + vec2(0.0, 0.35)) - snowNoise(p - vec2(0.0, 0.35));
+    vec3 wx = (viewMatrix * vec4(1.0, 0.0, 0.0, 0.0)).xyz;
+    vec3 wz = (viewMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz;
+    normal = normalize(normal - gk * (gx * wx + gz * wz));
+  }
 }`,
       )
       .replace(
         '#include <opaque_fragment>',
-        `#if NUM_DIR_LIGHTS > 0
-{
-  // 青みの陰：平らな地面より太陽に背いた面ほど、陰の色に寄せる
-  vec3 sunDir = directionalLights[0].direction;
+        `{
+  // 雪の色（REQ-SNOW-07。ADR 0005）：光の計算の結果は使わず、パレットの色を出す
   vec3 upView = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+  #if NUM_DIR_LIGHTS > 0
+    vec3 sunDir = directionalLights[0].direction;
+  #else
+    vec3 sunDir = upView;
+  #endif
+  // 平らな面で 1、太陽に背くほど 0
   float refK = max(dot(upView, sunDir), 0.05);
-  float lit = clamp(dot(normal, sunDir) / refK, 0.0, 1.0);
-  outgoingLight *= mix(uShadeTint, vec3(1.0), lit);
-}
-#endif
-{
-  // きらめき：0.15m 角のまれなマスに小さな粒。カメラが動くと瞬く。遠くは消す
-  vec2 g = vSnowWorld.xz / 0.15;
-  vec2 cell = floor(g);
-  float h = snowHash(cell);
-  vec2 spot = vec2(snowHash(cell + 7.1), snowHash(cell + 3.7));
-  float dot_ = 1.0 - smoothstep(0.08, 0.16, length(fract(g) - spot));
-  float tw = snowHash(cell + floor(cameraPosition.xz * 0.7) * 0.37);
-  float dist = length(vSnowWorld - cameraPosition);
-  float sp = step(0.975, h) * step(0.55, tw) * dot_;
-  sp *= 1.0 - smoothstep(uSparkleRange * 0.6, uSparkleRange, dist);
-  outgoingLight += vec3(sp * uSparkle);
+  float lit = clamp(dot(snowSmoothNormal, sunDir) / refK, 0.0, 1.0);
+  float litGrain = clamp(dot(normal, sunDir) / refK, 0.0, 1.0);
+  float cavity = smoothstep(0.0, max(uCavityDepth, 1e-3), -snowFieldV);
+  float tone = snowToneOf(snowBase, lit, cavity);
+  // トゥーン：明るさの帯と、帯の境目の淡い線。粒の明暗は帯のあとに連続した差として足す
+  float banded = snowBandTone(tone) + (lit - litGrain) * uShadeRange;
+  vec3 col = snowPaletteAt(banded);
+  col = mix(col, uPalette[0], snowContour(tone) * uContourLine);
+  col = snowSrgbToLinear(col);
+  // 照り返し：斜めから見るほど、パレットの 50% の色（空の色）に寄せる
+  vec3 viewDir = normalize(vViewPosition);
+  float fres = pow(1.0 - clamp(dot(normal, viewDir), 0.0, 1.0), 5.0);
+  col = mix(col, snowSrgbToLinear(uPalette[2]), fres * uSheen);
+  // きらめき：6cm 角のマスごとに乱数で向けた小さな面が、太陽と視線の中間の向きに近いときだけ光る
+  float sk = uSparkle * (1.0 - smoothstep(uSparkleRange * 0.6, uSparkleRange, snowDist));
+  if (sk > 0.0) {
+    vec2 g = vSnowWorld.xz / 0.06;
+    vec2 cell = floor(g);
+    vec3 r = vec3(snowHash(cell), snowHash(cell + 7.1), snowHash(cell + 3.7)) - 0.5;
+    vec3 facet = normalize((viewMatrix * vec4(r.x * 3.0, 1.0, r.z * 3.0, 0.0)).xyz);
+    vec2 spot = vec2(snowHash(cell + 1.3), snowHash(cell + 9.2)) * 0.6 + 0.2;
+    float pt = 1.0 - smoothstep(0.05, 0.2, length(fract(g) - spot));
+    vec3 hv = normalize(sunDir + viewDir);
+    float sp = pow(max(dot(facet, hv), 0.0), 600.0) * step(0.0, r.y) * pt;
+    col += snowSrgbToLinear(uPalette[0]) * sp * sk;
+  }
+  outgoingLight = col;
 }
 #include <opaque_fragment>`,
       );
