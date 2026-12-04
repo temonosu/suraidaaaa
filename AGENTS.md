@@ -99,20 +99,25 @@ Three.js、TypeScript、Viteで作り、Cloudflare Workers（Static Assets）で
 - 衝突しても減速するだけ。操作は奪わない（product.md D4）。
 
 ## コマンド
-001-project-setup の実装時に確定する。予定は次のとおり。
+初回は `npm install` を実行する。Node.js は `.nvmrc`（24）を推奨、最低 22.18。
 
 | コマンド | 内容 |
 |---|---|
-| `npm run dev` | 開発サーバー（LAN内の実機からアクセスできる） |
-| `npm run typecheck` | 型チェック |
-| `npm run lint` | ESLint と Prettier |
-| `npm run test` | 単体テスト（Vitest） |
-| `npm run test:e2e` | E2Eテスト（Playwright、スマホ縦画面） |
-| `npm run trace` | テストのない REQ ID を一覧表示する |
+| `npm run dev` | 開発サーバー。LAN 内の実機から `Network:` のアドレスで開ける。FPS 表示と lil-gui（調整値パネル）付き |
+| `npm run typecheck` | 型チェック（全体と、DOM の型を外した sim 用の2回） |
+| `npm run lint` | ESLint と Prettier のチェック（`npm run format` で整形） |
+| `npm run test` | 単体テスト（Vitest。`npm run test:watch` で監視モード） |
+| `npm run test:e2e` | E2E テスト（Playwright）。ビルドしてから、スマホ縦・スマホ横・PC の3種類の画面で確認する |
+| `npm run trace` | テストから参照されていない REQ ID を一覧表示する（`-- --strict` で implemented の機能に漏れがあれば失敗） |
 | `npm run build` | 本番ビルド（`dist/`） |
-| `npm run deploy` | ビルドして Cloudflare Workers にデプロイする（人間の指示があるときだけ実行する） |
+| `npm run check` | 品質ゲート（typecheck、lint、test、build）をまとめて実行する |
+| `npm run deploy` | ビルドして Cloudflare Workers にデプロイする。**人間の指示があるときだけ実行する**。初回は `npx wrangler login` が必要 |
 
-マージ前の品質ゲート：typecheck、lint、test、build がすべて通ること。
+E2E テストの準備
+- 通常の環境：初回に `npx playwright install chromium` を実行する。
+- ブラウザがあらかじめ入っている環境（クラウドのエージェント環境など）：環境変数 `PW_CHROMIUM_PATH` にその Chromium の実行ファイルを指定する（例：`PW_CHROMIUM_PATH=/opt/pw-browsers/chromium npm run test:e2e`）。
+
+マージ前の品質ゲート：`npm run check` が通ること。UI や描画に関わる変更では `npm run test:e2e` も通すこと。
 
 ## 言語
 - 仕様書、コメント、コミットメッセージは日本語でよい。コードの識別子は英語にする。

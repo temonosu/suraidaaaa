@@ -226,8 +226,9 @@ export function findUntested(reqs: ReqEntry[], referenced: Set<string>): ReqEntr
 ```html
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <body>
-  <div id="app"></div>                     <!-- canvas を入れる -->
-  <div id="ui"></div>                      <!-- HUD など（007 以降）。セーフエリアの内側 -->
+  <div id="app">                           <!-- canvas を入れる -->
+    <div id="ui"></div>                    <!-- HUD など（007 以降）。セーフエリアの内側 -->
+  </div>
   <div id="rotate-overlay">縦向きにしてください</div>
   <div id="unsupported" hidden>お使いのブラウザは WebGL2 に対応していません</div>
 </body>
@@ -481,6 +482,21 @@ if (import.meta.env.DEV) {
 | REQ-SETUP-19 | e2e | `desktop-wide` で `#app` の縦横比が 9:19.5 になり、中央に置かれる |
 
 ---
+
+## 実装時の補足（2026-12-04）
+実装の中で決めた細部。要件や全体の方針は変えていない。
+
+| 項目 | 内容 |
+|---|---|
+| `#ui` の位置 | `#app` の **中** に置いた。PC の縦長表示（REQ-SETUP-19）のときも、HUD がゲーム領域に重なるようにするため |
+| `InstancedModel` | `count` と `setTint(index, color)` を追加した。一軒家の色違い（assets.md）をインスタンスごとの色合いで出すため。最初の `setTint` で全インスタンスを白に初期化する（three の instanceColor は 0＝黒で作られるため） |
+| `ModelFactory.create` | 引数を `string` にした。外部データから来た未知の ID でもマゼンタの箱を返せるようにするため。`isGltf(id)` を追加した（テストとデバッグ用） |
+| `startLoop` | `maxFrameDt` を省略可能な引数にした（既定 0.25 秒） |
+| lint の対象 | sim の制約（import とグローバル）を `src/config/**` にも適用した。config は sim から使われるため |
+| ビルド | three 本体が 600kB 前後（gzip 後 160kB 程度）になるため、`build.chunkSizeWarningLimit` を 800 にした |
+| trace | `--strict` の判定を `strictFailures()` として分け、テスト可能にした |
+| 軽トラ | 運転席の箱を帯よりわずかに小さくした（ちらつき対策）。外寸は assets.md のまま |
+| assets.md | 表に寸法がなかったもの（ゴールゲート、加速パネルの判定、塀・生け垣・電線の向き、道路と地面の平面）を追記した |
 
 ## 却下した案
 | 案 | 却下した理由 |
