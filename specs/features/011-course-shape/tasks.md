@@ -17,7 +17,7 @@ updated: 2026-12-04
 - [x] T-COURSE-06 stage1.json を 7100m にし、大きな坂とうねりを入れ、試走で基準タイムとランクのしきい値を合わせ直す (REQ-COURSE-08)
 - [x] T-COURSE-07 カーブのバンク：`turnRateAt`・`bankAt`、道路の起伏の横の傾きに足す、ソリ・カメラ・道の端の背景 (REQ-COURSE-10)
 - [x] T-COURSE-08 陸橋と立体交差：`lifts`・`liftAt`、地面と背景を周りの高さに、擁壁・欄干・くぐり口・橋・横切る道、区間の横道をなくす、stage1 に3か所 (REQ-COURSE-11)
-- [ ] T-COURSE-09 道の分岐と合流 (REQ-COURSE-12)
+- [ ] T-COURSE-09 道の分岐と合流 (REQ-COURSE-12) — 🔒 claude@claude/gallant-davinci-larg6o
 
 ## テスト
 - [x] T-COURSE-10 course と GameSim の坂の単体テスト (REQ-COURSE-01〜04, REQ-COURSE-08, NFR-COURSE-01)
