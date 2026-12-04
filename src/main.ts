@@ -48,6 +48,8 @@ async function boot(): Promise<void> {
   });
   const view = createRenderer(root, tuning.render);
   view.onResize((size) => app.view.setAspect(size.aspect));
+  // 画面効果のシェーダーを先に準備する（NFR-FEEL-02）
+  app.view.screenFx.warmUp(view.renderer);
 
   let debug: { frame(): void } | null = null;
   if (import.meta.env.DEV) {
@@ -57,7 +59,10 @@ async function boot(): Promise<void> {
       tuning,
       onRenderTuningChange: () => view.refresh(),
       onSceneTuningChange: () => app.applyTuning(),
+      previewScreenFx: (kind, side) => app.previewScreenFx(kind, side),
     });
+    // 見た目の確認用（開発ビルドだけ）。例：__app.previewScreenFx('crash', 1)
+    (window as unknown as { __app: App }).__app = app;
   }
 
   startLoop({
@@ -65,7 +70,7 @@ async function boot(): Promise<void> {
     update: (dt) => app.update(dt),
     render: (alpha) => {
       app.render(alpha);
-      view.renderer.render(app.view.scene, app.view.follow.camera);
+      app.view.draw(view.renderer);
       debug?.frame();
       markReady();
     },

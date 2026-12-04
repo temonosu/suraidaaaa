@@ -9,7 +9,7 @@ import {
   trickTurns,
   type ScoreState,
 } from '../scoring/scoring.ts';
-import { applyCrash, stepSled } from '../sled/sledPhysics.ts';
+import { applyCrash, lateralLimit, stepSled } from '../sled/sledPhysics.ts';
 import { copySledState, createSledState, type SledState } from '../sled/sledState.ts';
 import type { Entity } from '../stage/entity.ts';
 import { footprint, type Footprint } from '../stage/footprint.ts';
@@ -55,6 +55,11 @@ export class GameSim {
   timeScale = 1;
   slowTimer = 0;
   slowCooldown = 0;
+
+  // 道の端への押し込み（REQ-FEEL-13）
+  pushSide: -1 | 0 | 1 = 0;
+  pushAmount = 0;
+  scrapeCooldown = 0;
 
   // ゴール（REQ-FLOW-04）
   finished = false;
@@ -115,6 +120,10 @@ export class GameSim {
     // 2. 空中のフリックで回転の向きを変える
     if (this.airborne && input.flick !== 0) this.spinDir = input.flick;
 
+    // 道の端より先への操作を溜める（REQ-FEEL-13）
+    if (this.scrapeCooldown > 0) this.scrapeCooldown = Math.max(this.scrapeCooldown - dt, 0);
+    this.accumulatePush(input);
+
     // 3. ソリ
     copySledState(this.sled, this.prevSled);
     this.prevY = this.y;
@@ -128,6 +137,8 @@ export class GameSim {
       this.sled.speed = grade > 0 ? Math.max(next, Math.min(this.t.sled.minSpeed, before)) : next;
     }
 
+    this.checkScrape();
+
     // 4. 縦の運動
     if (this.airborne) this.stepAir(simDt);
 
@@ -139,6 +150,35 @@ export class GameSim {
 
     // 8. コンボの継続時間
     tickCombo(this.score, simDt);
+  }
+
+  /** この入力をそのまま足した目標横位置（端で切る前）が、端を超えた量を溜める */
+  private accumulatePush(input: InputFrame): void {
+    const { sled: st } = this.t;
+    const move = input.steer * st.steerGain + input.flick * st.dashDistance;
+    if (move === 0) return;
+    const dir: -1 | 1 = move > 0 ? 1 : -1;
+    if (this.pushSide !== 0 && dir !== this.pushSide) {
+      this.pushSide = 0;
+      this.pushAmount = 0;
+    }
+    const over = Math.abs(this.sled.targetX + move) - lateralLimit(st);
+    if (over <= 0) return;
+    this.pushSide = dir;
+    this.pushAmount += Math.min(over, Math.abs(move));
+  }
+
+  /** 押し込みが足りていて、ソリがその側の端にいれば scrape を出す */
+  private checkScrape(): void {
+    const { feel } = this.t;
+    if (this.pushSide === 0 || this.pushAmount < feel.scrapeMinPush || this.scrapeCooldown > 0) {
+      return;
+    }
+    const edge = lateralLimit(this.t.sled);
+    if (this.sled.x * this.pushSide < edge - feel.scrapeEdgeZone) return;
+    this.events.push({ type: 'scrape', side: this.pushSide, push: this.pushAmount });
+    this.pushAmount = 0;
+    this.scrapeCooldown = feel.scrapeInterval;
   }
 
   private stepAir(dt: number): void {

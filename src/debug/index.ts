@@ -14,6 +14,8 @@ export interface DebugOptions {
   readonly onRenderTuningChange: () => void;
   /** シーン関連の調整値（フォグ、カメラ）が変わったとき */
   readonly onSceneTuningChange: () => void;
+  /** 画面効果だけを出す（006 REQ-FEEL-11〜13 の見た目の確認用） */
+  readonly previewScreenFx?: (kind: 'nearMiss' | 'crash' | 'scrape', side: -1 | 1) => void;
 }
 
 /**
@@ -48,6 +50,29 @@ export function installDebug(opts: DebugOptions): DebugHooks {
   const r = gui.addFolder('render');
   r.add(tuning.render, 'maxPixelRatio', 0.5, 3, 0.25).onChange(opts.onRenderTuningChange);
   r.add(tuning.render, 'fov', 30, 100, 1).onChange(opts.onSceneTuningChange);
+  const v = gui.addFolder('vfx');
+  v.add(tuning.vfx, 'nearMissDuration', 0.1, 1.5, 0.05);
+  v.add(tuning.vfx, 'flashDuration', 0.1, 1.5, 0.05);
+  v.add(tuning.vfx, 'crashDuration', 0.1, 1.5, 0.05);
+  v.add(tuning.vfx, 'moshBlock', 4, 64, 1);
+  v.add(tuning.vfx, 'moshFlow', 0, 0.2, 0.005);
+  v.add(tuning.vfx, 'flashStrength', 0, 2, 0.05);
+  v.add(tuning.vfx, 'risoDot', 2, 16, 0.5);
+  v.add(tuning.vfx, 'risoShift', 0, 12, 0.5);
+  v.add(tuning.vfx, 'sortLength', 0, 0.5, 0.01);
+  v.add(tuning.vfx, 'sortThreshold', 0, 1, 0.01);
+  v.add(tuning.vfx, 'sparkCount', 0, 96, 1);
+  const preview = opts.previewScreenFx;
+  if (preview) {
+    const actions = {
+      nearMissLeft: () => preview('nearMiss', -1),
+      nearMissRight: () => preview('nearMiss', 1),
+      crash: () => preview('crash', 1),
+      scrapeLeft: () => preview('scrape', -1),
+      scrapeRight: () => preview('scrape', 1),
+    };
+    for (const key of Object.keys(actions) as Array<keyof typeof actions>) v.add(actions, key);
+  }
   const d = gui.addFolder('demo');
   d.add(tuning.demo, 'scrollSpeed', 0, 80, 1);
   d.add(tuning.demo, 'fogNear', 0, 150, 1).onChange(opts.onSceneTuningChange);

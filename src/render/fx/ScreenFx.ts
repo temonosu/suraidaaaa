@@ -1,0 +1,179 @@
+import {
+  Mesh,
+  OrthographicCamera,
+  PlaneGeometry,
+  Scene,
+  ShaderMaterial,
+  SRGBColorSpace,
+  Vector2,
+  WebGLRenderTarget,
+  type Camera,
+  type WebGLRenderer,
+} from 'three';
+import type { VfxTuning } from '../../config/tuning.ts';
+import type { ScreenFxLevels } from './screenFxState.ts';
+import { compositeFragment, fullscreenVertex, screenFxFragment } from './screenFxShader.ts';
+
+/** 後処理に渡す、効果の強さ以外の値 */
+export interface ScreenFxFrame {
+  readonly levels: ScreenFxLevels;
+  readonly side: -1 | 1;
+  /** 消失点（uv、左下が 0,0） */
+  readonly center: { readonly x: number; readonly y: number };
+  readonly time: number;
+}
+
+/**
+ * 画面効果の後処理（REQ-FEEL-11, 12、NFR-FEEL-02。006 design「全体の流れ」）。
+ * 効果が出ていないフレームは、シーンを画面へ直接描く。
+ */
+export class ScreenFx {
+  private readonly tuning: VfxTuning;
+  private readonly sceneTarget: WebGLRenderTarget;
+  private readonly history: [WebGLRenderTarget, WebGLRenderTarget];
+  private readonly fxMaterial: ShaderMaterial;
+  private readonly compositeMaterial: ShaderMaterial;
+  private readonly quad: Mesh;
+  private readonly quadScene = new Scene();
+  private readonly quadCamera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  private readonly size = new Vector2();
+  private read: 0 | 1 = 0;
+  private fresh = true;
+
+  constructor(tuning: VfxTuning, samples = 4) {
+    this.tuning = tuning;
+    this.sceneTarget = new WebGLRenderTarget(1, 1, { samples, colorSpace: SRGBColorSpace });
+    this.history = [new WebGLRenderTarget(1, 1), new WebGLRenderTarget(1, 1)];
+    this.fxMaterial = new ShaderMaterial({
+      vertexShader: fullscreenVertex,
+      fragmentShader: screenFxFragment,
+      depthTest: false,
+      depthWrite: false,
+      uniforms: {
+        tScene: { value: this.sceneTarget.texture },
+        tPrev: { value: this.history[0].texture },
+        uRes: { value: new Vector2(1, 1) },
+        uPixelRatio: { value: 1 },
+        uTime: { value: 0 },
+        uCenter: { value: new Vector2(0.5, 0.6) },
+        uFresh: { value: 1 },
+        uMosh: { value: 0 },
+        uRiso: { value: 0 },
+        uSort: { value: 0 },
+        uMoshBlock: { value: tuning.moshBlock },
+        uMoshFlow: { value: tuning.moshFlow },
+        uRisoDot: { value: tuning.risoDot },
+        uRisoShift: { value: tuning.risoShift },
+        uSortLength: { value: tuning.sortLength },
+        uSortThreshold: { value: tuning.sortThreshold },
+      },
+    });
+    this.compositeMaterial = new ShaderMaterial({
+      vertexShader: fullscreenVertex,
+      fragmentShader: compositeFragment,
+      depthTest: false,
+      depthWrite: false,
+      uniforms: {
+        tMap: { value: this.history[0].texture },
+        uRes: { value: new Vector2(1, 1) },
+        uTime: { value: 0 },
+        uCenter: { value: new Vector2(0.5, 0.6) },
+        uFlash: { value: 0 },
+        uSide: { value: 1 },
+        uFlashStrength: { value: tuning.flashStrength },
+      },
+    });
+    this.quad = new Mesh(new PlaneGeometry(2, 2), this.fxMaterial);
+    this.quad.frustumCulled = false;
+    this.quadScene.add(this.quad);
+  }
+
+  private resize(renderer: WebGLRenderer): void {
+    renderer.getDrawingBufferSize(this.size);
+    const w = Math.max(this.size.x, 1);
+    const h = Math.max(this.size.y, 1);
+    if (this.sceneTarget.width === w && this.sceneTarget.height === h) return;
+    this.sceneTarget.setSize(w, h);
+    this.history[0].setSize(w, h);
+    this.history[1].setSize(w, h);
+    this.fresh = true;
+  }
+
+  /** 起動時に、シェーダーのコンパイルとターゲットの確保を済ませる（NFR-FEEL-02） */
+  warmUp(renderer: WebGLRenderer): void {
+    this.resize(renderer);
+    const prev = renderer.getRenderTarget();
+    for (const target of [this.sceneTarget, ...this.history]) {
+      renderer.setRenderTarget(target);
+      renderer.clear();
+    }
+    renderer.setRenderTarget(prev);
+    this.quad.material = this.fxMaterial;
+    renderer.compile(this.quadScene, this.quadCamera);
+    this.quad.material = this.compositeMaterial;
+    renderer.compile(this.quadScene, this.quadCamera);
+  }
+
+  /** シーンを描く。効果が出ているときだけ後処理を通す */
+  render(renderer: WebGLRenderer, scene: Scene, camera: Camera, frame: ScreenFxFrame): void {
+    const { levels } = frame;
+    if (!levels.active) {
+      this.fresh = true;
+      renderer.setRenderTarget(null);
+      renderer.render(scene, camera);
+      return;
+    }
+    this.resize(renderer);
+    renderer.setRenderTarget(this.sceneTarget);
+    renderer.render(scene, camera);
+
+    const write: 0 | 1 = this.read === 0 ? 1 : 0;
+    const t = this.tuning;
+    const u = this.fxMaterial.uniforms as Record<string, { value: unknown }>;
+    const set = (name: string, value: unknown): void => {
+      (u[name] as { value: unknown }).value = value;
+    };
+    set('tPrev', this.history[this.read].texture);
+    (u['uRes']?.value as Vector2).copy(this.size);
+    set('uPixelRatio', renderer.getPixelRatio());
+    set('uTime', frame.time);
+    (u['uCenter']?.value as Vector2).set(frame.center.x, frame.center.y);
+    set('uFresh', this.fresh ? 1 : 0);
+    set('uMosh', levels.mosh);
+    set('uRiso', levels.riso);
+    set('uSort', levels.sort);
+    set('uMoshBlock', t.moshBlock);
+    set('uMoshFlow', t.moshFlow);
+    set('uRisoDot', t.risoDot);
+    set('uRisoShift', t.risoShift);
+    set('uSortLength', t.sortLength);
+    set('uSortThreshold', t.sortThreshold);
+
+    this.quad.material = this.fxMaterial;
+    renderer.setRenderTarget(this.history[write]);
+    renderer.render(this.quadScene, this.quadCamera);
+
+    const c = this.compositeMaterial.uniforms as Record<string, { value: unknown }>;
+    (c['tMap'] as { value: unknown }).value = this.history[write].texture;
+    (c['uRes']?.value as Vector2).copy(this.size);
+    (c['uTime'] as { value: unknown }).value = frame.time;
+    (c['uCenter']?.value as Vector2).set(frame.center.x, frame.center.y);
+    (c['uFlash'] as { value: unknown }).value = levels.flash;
+    (c['uSide'] as { value: unknown }).value = frame.side;
+    (c['uFlashStrength'] as { value: unknown }).value = t.flashStrength;
+    this.quad.material = this.compositeMaterial;
+    renderer.setRenderTarget(null);
+    renderer.render(this.quadScene, this.quadCamera);
+
+    this.read = write;
+    this.fresh = false;
+  }
+
+  dispose(): void {
+    this.sceneTarget.dispose();
+    for (const h of this.history) h.dispose();
+    this.fxMaterial.dispose();
+    this.compositeMaterial.dispose();
+    this.quad.geometry.dispose();
+  }
+}

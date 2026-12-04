@@ -36,6 +36,8 @@ export function eventFeedback(ev: GameEvent): Feedback {
       };
     case 'boostPad':
       return { text: 'DASH!', className: 'pop-dash', trauma: 0.2, vibrateMs: 0 };
+    case 'scrape':
+      return { ...NONE, trauma: 0.12 };
     case 'pickup':
     case 'land':
     case 'boostEnd':

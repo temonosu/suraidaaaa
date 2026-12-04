@@ -58,6 +58,23 @@ export interface FeelTuning {
   gravity: number;
   spinSpeed: number;
   padBoost: number;
+  scrapeMinPush: number;
+  scrapeEdgeZone: number;
+  scrapeInterval: number;
+}
+
+export interface VfxTuning {
+  nearMissDuration: number;
+  flashDuration: number;
+  crashDuration: number;
+  moshBlock: number;
+  moshFlow: number;
+  flashStrength: number;
+  risoDot: number;
+  risoShift: number;
+  sortLength: number;
+  sortThreshold: number;
+  sparkCount: number;
 }
 
 export interface ScoreTuning {
@@ -150,6 +167,8 @@ export interface Tuning {
   course: CourseTuning;
   /** 006 design: 爽快演出 */
   feel: FeelTuning;
+  /** 006 design: 画面効果（後処理、火花） */
+  vfx: VfxTuning;
   /** 006 / 007 design: 得点 */
   score: ScoreTuning;
   /** 007 design: 画面の流れ */
@@ -270,6 +289,22 @@ export const tuning: Tuning = {
     gravity: 22,
     spinSpeed: 8,
     padBoost: 12,
+    scrapeMinPush: 0.3,
+    scrapeEdgeZone: 0.25,
+    scrapeInterval: 0.3,
+  },
+  vfx: {
+    nearMissDuration: 0.4,
+    flashDuration: 0.45,
+    crashDuration: 0.55,
+    moshBlock: 24,
+    moshFlow: 0.06,
+    flashStrength: 0.9,
+    risoDot: 5,
+    risoShift: 3,
+    sortLength: 0.18,
+    sortThreshold: 0.62,
+    sparkCount: 28,
   },
   score: {
     coin: 50,

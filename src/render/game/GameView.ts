@@ -1,4 +1,12 @@
-import { Color, DirectionalLight, Fog, HemisphereLight, Scene } from 'three';
+import {
+  Color,
+  DirectionalLight,
+  Fog,
+  HemisphereLight,
+  Scene,
+  Vector3,
+  type WebGLRenderer,
+} from 'three';
 import type { Tuning } from '../../config/tuning.ts';
 import type { GameEvent } from '../../sim/game/events.ts';
 import type { GameSim } from '../../sim/game/GameSim.ts';
@@ -7,7 +15,18 @@ import type { StageDef } from '../../sim/stage/stageDef.ts';
 import type { CameraTarget } from '../camera/cameraRig.ts';
 import { FollowCamera } from '../camera/FollowCamera.ts';
 import { flameScale, speedLineIntensity, sprayRate } from '../fx/intensity.ts';
+import { ScreenFx } from '../fx/ScreenFx.ts';
+import {
+  createScreenFxState,
+  handleScreenFxEvent,
+  resetScreenFx,
+  screenFxLevels,
+  stepScreenFx,
+  triggerCrash,
+  triggerNearMiss,
+} from '../fx/screenFxState.ts';
 import { SnowSpray } from '../fx/SnowSpray.ts';
+import { Sparks } from '../fx/Sparks.ts';
 import { SpeedLines } from '../fx/SpeedLines.ts';
 import type { ModelFactory } from '../models/ModelFactory.ts';
 import { CourseGround } from './CourseGround.ts';
@@ -18,6 +37,9 @@ import { SledView } from './SledView.ts';
 /** スタートの後ろと、ゴールの先に描く道の長さ（m） */
 const PATH_BEFORE = 100;
 const PATH_AFTER = 300;
+
+/** 画面効果の消失点に使う、ソリの前方の距離（m） */
+const VANISH_AHEAD = 60;
 
 const lerp = (a: number, b: number, k: number): number => a + (b - a) * k;
 
@@ -36,6 +58,13 @@ export class GameView {
   private readonly sled: SledView;
   private readonly spray = new SnowSpray();
   private readonly lines = new SpeedLines();
+  private readonly sparks = new Sparks();
+  /** 画面効果（REQ-FEEL-11, 12） */
+  readonly screenFx: ScreenFx;
+  private readonly fxState = createScreenFxState();
+  private readonly vanish = new Vector3();
+  private readonly vanishUv = { x: 0.5, y: 0.6 };
+  private sim: GameSim | null = null;
   private entities: EntityView | null = null;
   private ground: CourseGround | null = null;
   private stage: StageDef | null = null;
@@ -60,7 +89,8 @@ export class GameView {
     this.scenery = new Scenery(factory, tuning);
     this.scene.add(...this.scenery.objects);
     this.sled = new SledView(factory, tuning);
-    this.scene.add(...this.sled.objects, this.spray.object);
+    this.scene.add(...this.sled.objects, this.spray.object, this.sparks.object);
+    this.screenFx = new ScreenFx(tuning.vfx, tuning.render.antialias ? 4 : 0);
 
     this.follow = new FollowCamera(tuning);
     this.follow.camera.add(this.lines.object);
@@ -101,6 +131,9 @@ export class GameView {
     }
     this.entities = new EntityView(this.factory, sim.entities, this.tuning, path);
     this.scene.add(...this.entities.objects);
+    this.sim = sim;
+    resetScreenFx(this.fxState);
+    this.sparks.clear();
     this.follow.reset(this.target(sim, 1));
     this.render(sim, 1, 0);
   }
@@ -125,9 +158,39 @@ export class GameView {
   ): void {
     for (const ev of events) {
       this.entities?.handleEvent(ev, sim.sled.x);
+      handleScreenFxEvent(this.fxState, ev, sim.entities, sim.sled.x, this.tuning.vfx);
+      if (ev.type === 'scrape') this.scrape(sim, ev.side);
       const amount = trauma(ev);
       if (amount > 0) this.follow.shake(amount);
     }
+  }
+
+  /** 道の端の火花（REQ-FEEL-13） */
+  private scrape(sim: GameSim, side: -1 | 1): void {
+    if (!this.path) return;
+    const d = sim.sled.distance;
+    const x = sim.sled.x + side * this.tuning.sled.halfWidth;
+    const origin = this.path.toWorld(d, x, sim.y, this.rear);
+    const { heading } = this.path.sample(d);
+    this.sparks.burst(this.tuning.vfx.sparkCount, origin, heading, side, sim.sled.speed);
+  }
+
+  /** 開発ビルドで見た目を確かめるため、画面効果だけを出す */
+  previewScreenFx(kind: 'nearMiss' | 'crash' | 'scrape', side: -1 | 1 = 1): void {
+    if (kind === 'nearMiss') triggerNearMiss(this.fxState, side, this.tuning.vfx);
+    else if (kind === 'crash') triggerCrash(this.fxState, this.tuning.vfx);
+    else if (this.sim) this.scrape(this.sim, side);
+  }
+
+  /** シーンを画面へ描く。画面効果が出ている間だけ後処理を通す（NFR-FEEL-02） */
+  draw(renderer: WebGLRenderer): void {
+    const levels = screenFxLevels(this.fxState, this.tuning.vfx);
+    this.screenFx.render(renderer, this.scene, this.follow.camera, {
+      levels,
+      side: this.fxState.side,
+      center: this.vanishUv,
+      time: this.clock,
+    });
   }
 
   /** 道に沿った座標でのカメラの追う先（003） */
@@ -167,8 +230,20 @@ export class GameView {
     this.sled.flame.update(flameScale(speed, boosting, this.clock), boosting);
     const rear = path.toWorld(distance - 0.8, tgt.x, 0, this.rear);
     this.spray.update(frameDt, sprayRate(speed, sim.airborne), rear, here.heading, tgt.vx, speed);
+    this.sparks.update(frameDt);
     this.follow.update(tgt, frameDt);
     const cam = this.follow.camera;
     this.lines.update(speedLineIntensity(speed, boosting), this.clock, cam.fov, cam.aspect);
+
+    // 画面効果の時間（実時間）と消失点
+    stepScreenFx(this.fxState, frameDt);
+    if (screenFxLevels(this.fxState, this.tuning.vfx).active) {
+      const ahead = path.toWorld(distance + VANISH_AHEAD, 0, 0, this.world);
+      this.vanish.set(ahead.x, ahead.y, ahead.z);
+      cam.updateMatrixWorld();
+      this.vanish.project(cam);
+      this.vanishUv.x = Math.min(Math.max(this.vanish.x * 0.5 + 0.5, 0), 1);
+      this.vanishUv.y = Math.min(Math.max(this.vanish.y * 0.5 + 0.5, 0), 1);
+    }
   }
 }

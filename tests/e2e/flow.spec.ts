@@ -16,7 +16,7 @@ async function swipe(page: Page, dir: -1 | 1): Promise<void> {
 const phase = (page: Page) => page.locator('body');
 
 test.describe('ゲームの流れ', () => {
-  test('[REQ-FLOW-01][REQ-FLOW-02][REQ-FLOW-03][REQ-FLOW-04][REQ-FLOW-06][REQ-FLOW-07][REQ-FLOW-10] タイトルからリザルトまで進み、リトライとタイトルに戻れる', async ({
+  test('[REQ-FLOW-01][REQ-FLOW-02][REQ-FLOW-03][REQ-FLOW-04][REQ-FLOW-06][REQ-FLOW-07][REQ-FLOW-10][NFR-FEEL-02] タイトルからリザルトまで進み、リトライとタイトルに戻れる（起動時に画面効果のシェーダーを準備してもエラーが出ない）', async ({
     page,
   }, testInfo) => {
     test.skip(testInfo.project.name === 'mobile-landscape', '横向きでは案内を表示する');

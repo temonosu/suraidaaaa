@@ -8,6 +8,7 @@ import { GameSim } from '../sim/game/GameSim.ts';
 import { finalScore } from '../sim/scoring/finalScore.ts';
 import type { StageDef } from '../sim/stage/stageDef.ts';
 import { NO_INPUT } from '../sim/types.ts';
+import { EdgeGlow } from '../ui/EdgeGlow.ts';
 import { countdownLabel } from '../ui/format.ts';
 import { GameScreens } from '../ui/GameScreens.ts';
 import { vibrate } from '../ui/haptics.ts';
@@ -38,6 +39,7 @@ export class App {
   private readonly hud: Hud;
   private readonly screens: GameScreens;
   private readonly popups: Popups;
+  private readonly edgeGlow: EdgeGlow;
   private flow: FlowState = INITIAL_FLOW;
   private sim: GameSim;
   private lastRender: number | null = null;
@@ -47,6 +49,7 @@ export class App {
     const { root, ui, factory, tuning } = deps;
     this.view = new GameView(factory, tuning);
     this.hud = new Hud(ui, tuning.score);
+    this.edgeGlow = new EdgeGlow(ui);
     this.popups = new Popups(ui);
     this.screens = new GameScreens(ui, GAME_NAME);
     this.input = new SwipeInput(root, tuning.input);
@@ -89,6 +92,7 @@ export class App {
       case 'title': {
         if (prev !== 'title') this.sim = this.newSim();
         this.popups.clear();
+        this.edgeGlow.clear();
         this.screens.setTitle(this.deps.stage.name, this.deps.best.load(this.deps.stage.id));
         break;
       }
@@ -97,6 +101,7 @@ export class App {
         if (prev === 'result' || prev === 'title') {
           this.sim = this.newSim();
           this.popups.clear();
+          this.edgeGlow.clear();
         }
         this.screens.setCountdown(countdownLabel(0, this.deps.tuning.flow.countdown));
         this.updateHud();
@@ -146,6 +151,7 @@ export class App {
     for (const ev of events) {
       const fb = eventFeedback(ev);
       if (fb.text) this.popups.show(fb.text, fb.className);
+      if (ev.type === 'scrape') this.edgeGlow.flash(ev.side);
       vibrate(fb.vibrateMs);
     }
   }
@@ -172,6 +178,12 @@ export class App {
     const moving = this.flow.phase === 'playing' || this.flow.phase === 'goal';
     this.view.render(this.sim, moving ? alpha : 1, frameDt);
     this.updateHud();
+  }
+
+  /** 開発ビルドで見た目を確かめるため、画面効果だけを出す（006 REQ-FEEL-11〜13） */
+  previewScreenFx(kind: 'nearMiss' | 'crash' | 'scrape', side: -1 | 1): void {
+    this.view.previewScreenFx(kind, side);
+    if (kind === 'scrape') this.edgeGlow.flash(side);
   }
 
   /** 調整値（フォグなど）の変更をシーンに反映する */
