@@ -133,8 +133,10 @@ updated: 2026-12-04
   - 縦は道に沿った距離で輪のように使う（行 = floor(s / fieldCellS) mod fieldRows）。ソリが進んだら、前の新しい行を 0 に戻してから使う。今の行から fieldRows − 4 行より後ろは「古い」として描かない（後ろの端の 1m で薄くする）
   - 距離が戻ったら（新しいプレイ）全部 0 に戻す
 - 描き込み（地面にいる間、毎フレーム）：前のフレームから今までにソリの後ろ（中心の `snow.stampOffset` m）が通った行ごとに、横位置を補間して筆を置く（1フレームで 10m より飛んだら、つながず今の行だけ）
-  - 滑走部の筆：±`snow.runnerOffset` m を中心に、幅 `snow.grooveWidth` m のガウス形 `b`（中心で 1）。`R = max(R, b)`
-  - 外周の輪：滑走部の中心からの距離 `d` について `ring = exp(−((|d| − rimRadius) / rimWidth)²)`。左右の滑走部の大きい方を取り、`rimStrength` 倍する
+  - 筆を置く位置は、ソリの前の端（中心の `snow.stampOffset` m 前）。行はソリの前の端が通ったときに押されるので、ソリの下の雪はソリ全体で押し固められている
+  - 底の筆：中心から ±`snow.hullWidth` m（ソリの幅）を `snow.hullPress` の R で押す。縁は幅 `snow.hullEdge` m でなだらかにする
+  - 滑走部の筆：±`snow.runnerOffset` m を中心に、幅 `snow.grooveWidth` m のガウス形（中心で 1）。`b = max(底, 滑走部)`、`R = max(R, b)`
+  - 外周の輪：ソリの幅の端からの距離 `e = |d| − hullWidth` について `ring = exp(−((e − rimRadius) / rimWidth)²)`（e > 0 の外側だけ）。`rimStrength` 倍する
   - 曲がるときの外側：横の滑り `slip = |Δx / Δs|`、`k = min(slip / snow.turnSlip, 1)`。外側（横に動く向きの反対側。CarveSpray と同じ）の輪を `1 + snow.turnRim × k` 倍にする
   - `G = max(G × (1 − b), ring × (1 − R))`（溝の中の盛り上がりは消し、押し固めた所には盛らない）。値は 0..1 に収める
 - 着地：空中から地面に戻ったフレームに、ソリの位置に楕円（横 0.6m、前後 1.0m）の凹み `R = max(R, snow.landPress × (1 − smoothstep(0.6, 1, e)))` と、その周りの輪 `G`（e = 1.15 の所）を置く（e は楕円で正規化した距離）
@@ -142,6 +144,7 @@ updated: 2026-12-04
 - 描画：8bit の RGBA テクスチャ（512 × 512、R = 沈み込み、G = 盛り上がり。線形補間、縦は繰り返し。WebGL1 でも使える形式）。毎フレーム、書き換えた行だけを 0..255 に直し、行ごとの部分更新（`addUpdateRange`）で送る。作り直しや全部消したときは全体を送る
   - 高さ `h` = でこぼこ × (1 − R) × ソリの真下のならし − R × `snow.snowDepth` ＋ G × `snow.rimHeight`（`snowHeight`）
   - 陰影の法線：フラグメントでハイトマップを3回読み（その点、横に1マス、前に1マス）、差から高さの傾きを求めて法線を傾ける（有限差分）。手続きのでこぼこの傾きは 3cm の差で求めて足す
+- ソリの沈み込み：ソリの中心の下の R × `snow.snowDepth` だけ、ソリ（体と影）を低く描く（`NearSnow.depthUnder`）。急に変わらないよう、1秒に 12 の速さで追う。sim の高さは変えない
 - 旧方式（押し固めと押しのけの体積、崩れ）、色の帯の跡のメッシュ（旧 `SledTrail`）、点の記録（旧 `TrailPoints`、`sampleTrail`）は使わない
 
 ## 曲がるときの雪煙（REQ-SNOW-04）
@@ -179,17 +182,20 @@ updated: 2026-12-04
 | `snow.nearRowStep` | 0.15 | m | 近くの路面の縦の頂点の間隔（変えたら作り直し） |
 | `snow.nearColStep` | 0.1 | m | 近くの路面の横の頂点の間隔（変えたら作り直し） |
 | `snow.nearFade` | 6 | m | 近くの路面の前の端で凹凸を平らに戻す長さ |
-| `snow.snowDepth` | 0.1 | m | R = 1 の沈み込みの深さ |
+| `snow.snowDepth` | 0.18 | m | R = 1 の沈み込みの深さ（雪の深さ） |
 | `snow.rimHeight` | 0.06 | m | G = 1 の盛り上がりの高さ |
 | `snow.grooveWidth` | 0.12 | m | 滑走部の筆の幅 |
-| `snow.rimRadius` | 0.2 | m | 滑走部の中心から盛り上がりの頂上までの距離 |
+| `snow.hullWidth` | 0.4 | m | ソリの底で押す幅（中心から片側。ソリの幅） |
+| `snow.hullPress` | 0.8 | 0..1 | ソリの底で押す R |
+| `snow.hullEdge` | 0.06 | m | ソリの底の筆の縁のなだらかさ |
+| `snow.rimRadius` | 0.1 | m | ソリの幅の端から盛り上がりの頂上までの距離 |
 | `snow.rimWidth` | 0.07 | m | 盛り上がりの輪の幅 |
 | `snow.rimStrength` | 0.7 | 0..1 | 盛り上がりの強さ（G） |
 | `snow.turnRim` | 1.0 | 倍 | 曲がる外側の盛り上がりを強める量 |
 | `snow.turnSlip` | 0.4 | Δx/Δs | 外側の盛り上がりがいちばん強くなる横の滑り |
 | `snow.landPress` | 0.7 | 0..1 | 着地の凹みの R |
 | `snow.recover` | 0 | 1/秒 | 降雪で跡が浅くなる速さ（0 で回復しない） |
-| `snow.stampOffset` | -0.5 | m | 筆を置く位置（ソリの中心から前後） |
+| `snow.stampOffset` | 0.8 | m | 筆を置く位置（ソリの中心から前。ソリの前の端） |
 | `snow.fieldCols` | 512 | マス | 動的テクスチャの横のマス数（変えたら作り直し） |
 | `snow.fieldRows` | 512 | マス | 動的テクスチャの縦のマス数（変えたら作り直し） |
 | `snow.fieldCellS` | 0.04 | m | 動的テクスチャの縦の1マス（変えたら作り直し） |
@@ -224,7 +230,7 @@ updated: 2026-12-04
 | REQ-SNOW-08 | unit / e2e / manual | `applyLook` が ACES・露出・sRGB を設定する、`sunDirection` の高度と方位、調整値の露出が 0.85〜0.90。見た目は実機 |
 | REQ-SNOW-02 | e2e / manual | 既存の E2E（シェーダーのエラーが出ない）。見た目は実機 |
 | REQ-SNOW-05 | unit | `bankHeight`：道の端で 0、頂上で最大、遠くで fieldHeight。`bankJitter` が範囲内で決まった値。`buildBankedGround`：道幅の内側に頂点がない、道の端の頂点の高さが道路と同じ |
-| REQ-SNOW-03 | unit | `SnowField`：2本の溝の R と中央の未踏、外周の G、曲がる外側の G が強い、空中では変わらない、着地の凹み、回復、前の行の消去、距離が戻ったら消える、8bit への変換。`snowHeight` の式 |
+| REQ-SNOW-03 | unit | `SnowField`：ソリの幅いっぱいの R と滑走部のさらに深い R、幅の外の未踏、幅の外側の G、曲がる外側の G が強い、空中では変わらない、着地の凹み、回復、前の行の消去、距離が戻ったら消える、8bit への変換。`snowHeight` の式 |
 | REQ-SNOW-06 | e2e / manual | 既存の E2E（シェーダーのエラーが出ない）。見た目と継ぎ目は実機 |
 | REQ-SNOW-09 | unit / manual | `roadRelief`：大きさの範囲、x に対して直線、決まった値、場所で変わる。`fieldRelief`：0 以上、道の端の近くで 0、最大以下。`buildBankedGround`：道の端の頂点が道路の起伏と同じ高さ。`buildStripGeometry`：起伏が乗る |
 | REQ-SNOW-04 | unit | `carveRate`：空中と遅いときは 0、横の速さに対して単調、最高速度で 1 |
