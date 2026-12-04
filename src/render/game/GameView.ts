@@ -49,6 +49,8 @@ const PATH_AFTER = 300;
 
 /** 画面効果の消失点に使う、ソリの前方の距離（m） */
 const VANISH_AHEAD = 60;
+/** ソリの沈み込みを追う速さ（1/s。012 design「ソリの跡：動的圧雪」） */
+const SINK_RATE = 12;
 
 const lerp = (a: number, b: number, k: number): number => a + (b - a) * k;
 
@@ -89,6 +91,8 @@ export class GameView {
   /** 道路の雪の起伏（REQ-SNOW-09）。地面を作ると決まる */
   private relief: RoadReliefSampler | null = null;
   private clock = 0;
+  /** ソリが押し固めた雪に沈む深さ（m。なめらかに追う） */
+  private sink = 0;
   private bankKey = '';
   private readonly world = { x: 0, y: 0, z: 0 };
   private readonly floor = { x: 0, y: 0, z: 0 };
@@ -197,6 +201,7 @@ export class GameView {
     resetScreenFx(this.fxState);
     this.sparks.clear();
     this.near.clear();
+    this.sink = 0;
     this.carve.clear();
     this.follow.reset(this.target(sim, 1));
     this.render(sim, 1, 0);
@@ -302,7 +307,11 @@ export class GameView {
 
     this.scenery.update(distance);
     this.entities?.update(distance, sim.time);
-    const hereRelief = this.reliefAt(distance, tgt.x);
+    // 近くの路面とソリの溝（012）。ソリは自分が押し固めた雪に沈んで見える（REQ-SNOW-03）
+    this.near.update(path, distance, tgt.x, !sim.airborne, frameDt, this.relief);
+    const sinkTo = this.near.depthUnder(distance, tgt.x);
+    this.sink += (sinkTo - this.sink) * Math.min(1, SINK_RATE * frameDt);
+    const hereRelief = this.reliefAt(distance, tgt.x) - this.sink;
     this.sled.update({
       // 道路の雪の起伏に合わせて描く（REQ-SNOW-09。sim の高さは変えない）
       world: path.toWorld(distance, tgt.x, tgt.y + hereRelief, this.world),
@@ -324,9 +333,8 @@ export class GameView {
     );
     this.spray.update(frameDt, sprayRate(speed, sim.airborne), rear, here.heading, tgt.vx, speed);
     this.sparks.update(frameDt);
-    // 近くの路面とソリの溝、曲がるときの雪煙（012）
+    // 曲がるときの雪煙（012）
     const { snow: st, sled: sledT } = this.tuning;
-    this.near.update(path, distance, tgt.x, !sim.airborne, frameDt, this.relief);
     const carve = carveRate(tgt.vx, sledT.maxLateralSpeed, sim.airborne, st.carveMinRatio);
     const carveAt = path.toWorld(
       distance - 0.6,

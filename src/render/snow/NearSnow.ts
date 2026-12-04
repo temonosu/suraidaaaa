@@ -227,6 +227,11 @@ export class NearSnow {
     (this.uniforms.uSledPos as IUniform<Vector2>).value.set(s, x);
   }
 
+  /** ソリの下の沈み込みの深さ（m）。ソリを押し固めた雪に沈めて描くのに使う（REQ-SNOW-03） */
+  depthUnder(s: number, x: number): number {
+    return this.field.depthAt(x, s) * this.t.snowDepth;
+  }
+
   dispose(): void {
     this.object.geometry.dispose();
     (this.object.material as MeshLambertMaterial).dispose();

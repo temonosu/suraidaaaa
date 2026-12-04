@@ -23,7 +23,7 @@ updated: 2026-12-04
 - [x] T-SNOW-18 `snowShading.ts`、雪の地面と上向きの面の雪のシェーダーをラップディフューズ・リム光・きらめき・押し固めの青みに変える。`palette.ts` の削除、tuning の入れ替え、デバッグパネル (REQ-SNOW-07, REQ-SNOW-01, REQ-SNOW-02)
 - [x] T-SNOW-19 `look.ts`（ACES、露出、太陽の向き）、tuning の `light`、GameView の光、画面効果の後処理のトーンマッピング (REQ-SNOW-08)
 - [x] T-SNOW-21 `relief.ts`、道路と地面のジオメトリ、近くの路面、ソリ・雪煙・障害物の高さへの起伏の反映、tuning の追加分 (REQ-SNOW-09, REQ-SNOW-05, REQ-SNOW-06)
-- [ ] T-SNOW-23 ソリの底全体の筆、ソリの前の端から押す、ソリの沈み込み、雪の深さ 0.18m (REQ-SNOW-03) — 🔒 claude@claude/gallant-davinci-larg6o
+- [x] T-SNOW-23 ソリの底全体の筆、ソリの前の端から押す、ソリの沈み込み、雪の深さ 0.18m (REQ-SNOW-03)
 
 ## テスト
 - [x] T-SNOW-10 snowAmount、hasSnowCover、decorate、TrailPoints、carveRate の単体テスト (REQ-SNOW-01, REQ-SNOW-03, REQ-SNOW-04)
@@ -33,7 +33,7 @@ updated: 2026-12-04
 - [x] T-SNOW-16 paletteAt、bandTone、snowTone の単体テスト (REQ-SNOW-07)（T-SNOW-20 で置き換え）
 - [x] T-SNOW-20 SnowField（R・G）、snowShading、look の単体テスト。palette のテストの削除 (REQ-SNOW-03, REQ-SNOW-07, REQ-SNOW-08)
 - [x] T-SNOW-22 roadRelief、fieldRelief、起伏を乗せた地面と道路の単体テスト (REQ-SNOW-09)
-- [ ] T-SNOW-24 SnowField のソリの底全体の筆の単体テスト (REQ-SNOW-03) — 🔒 claude@claude/gallant-davinci-larg6o
+- [x] T-SNOW-24 SnowField のソリの底全体の筆の単体テスト (REQ-SNOW-03)
 
 ## 手動検証（実機）
 | 項目 | 対応 | 端末 | 結果 | 日付 |
@@ -50,7 +50,7 @@ updated: 2026-12-04
 | 雪の表現を入れても FPS が保たれる | NFR-SNOW-01 | ミドルレンジのスマホ | | |
 
 ## 完了条件
-- [ ] すべてのタスクが完了している
+- [x] すべてのタスクが完了している
 - [x] 品質ゲートが通る
 - [ ] すべての受け入れ基準を検証済み
 - [ ] status を implemented にし、specs/README.md の一覧を更新した
@@ -120,3 +120,11 @@ updated: 2026-12-04
 - 調整: 最初の値（±0.1m、16m、0.35m）ではゲームのカメラからほとんど見えなかったため、0.15m、14m、0.4m にした
 - 確認: スクリーンショットで、前方の道路のうねりの陰影、土手のうねり、コインが道路の起伏に沿うこと、継ぎ目の段差がないこと、シェーダーのエラーがないことを確認
 - 手動検証が必要: 実機で、うねりの見え方、ソリと障害物が埋もれたり浮いたりしないか、家々の間から見える吹きだまり、FPS（三角形の増加分）
+
+### 2026-12-04 claude@claude/gallant-davinci-larg6o（ソリの底全体の押し固め）
+- 完了: T-SNOW-23, T-SNOW-24（REQ-SNOW-03）
+- オーナーの指示「ソリの移動跡しか今圧雪しない。ソリ全体が圧接するように。雪の深さは今の1.8倍に」による
+- SnowField：ソリの幅（±hullWidth 0.4m）を hullPress 0.8 で押し、滑走部はさらに深く（R = 1）。盛り上がりはソリの幅の端の外側（rimRadius 0.1m）。筆はソリの前の端（stampOffset 0.8m）に置く。着地の凹みはソリの中心に付ける
+- ソリ（体と影）は、ソリの中心の下の沈み込み（R × snowDepth）だけ低く描く（NearSnow.depthUnder、1秒に 12 の速さで追う）。sim は変えない
+- snowDepth 0.1m → 0.18m。調整パネルに hullWidth、hullPress、hullEdge、stampOffset を追加
+- 手動検証が必要: 実機で、ソリの幅いっぱいの溝の見え方、ソリが溝に沈んで見えること、溝の壁の陰、曲がるときの外側の盛り上がり

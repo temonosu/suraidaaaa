@@ -12,6 +12,9 @@ export type SnowFieldTuning = Pick<
   | 'fieldCellS'
   | 'grooveWidth'
   | 'runnerOffset'
+  | 'hullWidth'
+  | 'hullPress'
+  | 'hullEdge'
   | 'rimRadius'
   | 'rimWidth'
   | 'rimStrength'
@@ -189,7 +192,7 @@ export class SnowField {
 
   /**
    * 毎フレーム呼ぶ。s と x はソリの中心の道に沿った距離と横位置。
-   * 地面にいれば、前のフレームから通った行に滑走部の筆を置く。着地したら凹みを付ける。回復を進める。
+   * 地面にいれば、ソリの前の端が前のフレームから通った行にソリの底の筆を置く。着地したら凹みを付ける。回復を進める。
    */
   update(dt: number, s: number, x: number, grounded: boolean): void {
     const t = this.t;
@@ -198,7 +201,7 @@ export class SnowField {
     this.ensure(Math.max(s, ps));
     const row = Math.floor(ps / this.cellS);
     if (grounded) {
-      if (!this.wasGrounded) this.land(ps, x);
+      if (!this.wasGrounded) this.land(s, x);
       if (this.hasLast && ps >= this.lastS && ps - this.lastS <= MAX_JUMP) {
         const ds = ps - this.lastS;
         const dx = x - this.lastX;
@@ -229,7 +232,7 @@ export class SnowField {
     return this.head !== null && abs <= this.head && abs > this.head - this.rows + STALE_ROWS;
   }
 
-  /** 2本の滑走部の筆（中心が R、外周の輪が G）を行 abs に置く */
+  /** ソリの底の筆（底全体と2本の滑走部が R、ソリの幅の外側の輪が G）を行 abs に置く */
   private stampRunners(abs: number, xs: number, slip: number, out: number): void {
     if (!this.live(abs)) return;
     const t = this.t;
@@ -240,19 +243,25 @@ export class SnowField {
     const rw = Math.max(t.rimWidth, 1e-3);
     const k = t.turnSlip > 0 ? Math.min(slip / t.turnSlip, 1) : 0;
     const outer = 1 + t.turnRim * k;
+    const hw = Math.max(t.hullWidth, 0);
+    const edge = Math.max(t.hullEdge, 1e-3);
     // 筆が届く横の範囲だけを回す
-    const reach = t.runnerOffset + Math.max(t.rimRadius + 3 * rw, 3 * w);
+    const reach = Math.max(hw + edge, hw + t.rimRadius + 3 * rw, t.runnerOffset + 3 * w);
     const c0 = Math.max(0, Math.floor((xs - reach + this.halfWidth) / this.cellX));
     const c1 = Math.min(this.cols - 1, Math.ceil((xs + reach + this.halfWidth) / this.cellX));
     for (let c = c0; c <= c1; c++) {
       const d = this.colX(c) - xs;
       const dl = d + t.runnerOffset;
       const dr = d - t.runnerOffset;
-      const b = Math.max(Math.exp(-((dl / w) ** 2)), Math.exp(-((dr / w) ** 2)));
-      const ringL = Math.exp(-(((Math.abs(dl) - t.rimRadius) / rw) ** 2));
-      const ringR = Math.exp(-(((Math.abs(dr) - t.rimRadius) / rw) ** 2));
+      const ad = Math.abs(d);
+      const hull = t.hullPress * (1 - smoothstep(hw - edge, hw + edge, ad));
+      const runner = Math.max(Math.exp(-((dl / w) ** 2)), Math.exp(-((dr / w) ** 2)));
+      const b = Math.max(hull, runner);
+      // 盛り上がりはソリの幅の端から外側
+      const e = ad - hw;
+      const ring = e > 0 ? Math.exp(-(((e - t.rimRadius) / rw) ** 2)) : 0;
       const side = Math.sign(d) === out ? outer : 1;
-      this.brush(o + c, b, t.rimStrength * Math.max(ringL, ringR) * side);
+      this.brush(o + c, b, t.rimStrength * ring * side);
     }
     this.markDirty(ring);
   }

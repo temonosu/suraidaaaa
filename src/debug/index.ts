@@ -106,6 +106,10 @@ export function installDebug(opts: DebugOptions): DebugHooks {
   press.add(st, 'snowDepth', 0, 0.3, 0.005).onChange(onSnow);
   press.add(st, 'rimHeight', 0, 0.2, 0.005).onChange(onSnow);
   press.add(st, 'grooveWidth', 0.02, 0.4, 0.01).onChange(onSnow);
+  press.add(st, 'hullWidth', 0, 0.8, 0.01).onChange(onSnow);
+  press.add(st, 'hullPress', 0, 1, 0.05).onChange(onSnow);
+  press.add(st, 'hullEdge', 0.01, 0.3, 0.01).onChange(onSnow);
+  press.add(st, 'stampOffset', -1, 1.5, 0.05).onChange(onSnow);
   press.add(st, 'rimRadius', 0, 0.6, 0.01).onChange(onSnow);
   press.add(st, 'rimWidth', 0.01, 0.3, 0.005).onChange(onSnow);
   press.add(st, 'rimStrength', 0, 1, 0.05).onChange(onSnow);

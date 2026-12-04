@@ -145,6 +145,12 @@ export interface SnowTuning {
   snowDepth: number;
   rimHeight: number;
   grooveWidth: number;
+  /** ソリの底で押す幅（m。中心から片側） */
+  hullWidth: number;
+  /** ソリの底で押す R（0..1） */
+  hullPress: number;
+  /** ソリの底の筆の縁のなだらかさ（m） */
+  hullEdge: number;
   rimRadius: number;
   rimWidth: number;
   rimStrength: number;
@@ -413,17 +419,20 @@ export const tuning: Tuning = {
     nearRowStep: 0.15,
     nearColStep: 0.1,
     nearFade: 6,
-    snowDepth: 0.1,
+    snowDepth: 0.18,
     rimHeight: 0.06,
     grooveWidth: 0.12,
-    rimRadius: 0.2,
+    hullWidth: 0.4,
+    hullPress: 0.8,
+    hullEdge: 0.06,
+    rimRadius: 0.1,
     rimWidth: 0.07,
     rimStrength: 0.7,
     turnRim: 1.0,
     turnSlip: 0.4,
     landPress: 0.7,
     recover: 0,
-    stampOffset: -0.5,
+    stampOffset: 0.8,
     fieldCols: 512,
     fieldRows: 512,
     fieldCellS: 0.04,

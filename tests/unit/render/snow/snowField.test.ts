@@ -6,6 +6,7 @@ const t = { ...tuning.snow };
 const HALF = 3.5;
 const DT = 1 / 60;
 const OFF = t.runnerOffset;
+const HW = t.hullWidth;
 
 /** ソリを s0 から s1 まで、横位置 x で走らせる */
 function run(f: SnowField, s0: number, s1: number, x: number, grounded = true): number {
@@ -32,24 +33,38 @@ describe('動的圧雪 SnowField', () => {
     expect(f.cols * f.cellX).toBeCloseTo(HALF * 2, 6);
   });
 
-  it('[REQ-SNOW-03] 2本の滑走部の所の R が 1 近くになり、中央と遠くは未踏のまま', () => {
+  it('[REQ-SNOW-03] ソリの幅いっぱいが押し固められ、2本の滑走部の所はさらに深く、幅の外は未踏のまま', () => {
     const f = new SnowField(HALF, t);
     run(f, 0, 6, 0);
     const s = 3;
     expect(f.depthAt(-OFF, s)).toBeGreaterThan(0.95);
     expect(f.depthAt(OFF, s)).toBeGreaterThan(0.95);
-    expect(f.depthAt(0, s)).toBeLessThan(0.05);
+    expect(f.depthAt(0, s)).toBeCloseTo(t.hullPress, 2);
+    expect(f.depthAt(HW - 0.1, s)).toBeGreaterThan(t.hullPress * 0.9);
+    expect(f.depthAt(-(HW - 0.1), s)).toBeGreaterThan(t.hullPress * 0.9);
+    expect(f.depthAt(HW + 0.2, s)).toBeLessThan(0.01);
     expect(f.depthAt(2, s)).toBe(0);
   });
 
-  it('[REQ-SNOW-03] 溝の外周に G（盛り上がり）が付き、溝の底には付かない', () => {
+  it('[REQ-SNOW-03] ソリの前の端から押すので、ソリの下（中心より前も）はもう押し固められている', () => {
+    const f = new SnowField(HALF, t);
+    const end = run(f, 0, 3, 0) - 0.3;
+    expect(t.stampOffset).toBeGreaterThan(0);
+    for (const ds of [-0.8, 0, 0.4, t.stampOffset - 0.1]) {
+      expect(f.depthAt(0, end + ds)).toBeGreaterThan(t.hullPress * 0.9);
+    }
+    expect(f.depthAt(0, end + t.stampOffset + 0.2)).toBe(0);
+  });
+
+  it('[REQ-SNOW-03] ソリの幅の外側に G（盛り上がり）が付き、押し固めた所には付かない', () => {
     const f = new SnowField(HALF, t);
     run(f, 0, 6, 0);
     const s = 3;
-    const outer = OFF + t.rimRadius;
+    const outer = HW + t.rimRadius;
     expect(f.rimAt(outer, s)).toBeGreaterThan(0.5);
     expect(f.rimAt(-outer, s)).toBeGreaterThan(0.5);
     expect(f.rimAt(OFF, s)).toBeLessThan(0.05);
+    expect(f.rimAt(0, s)).toBeLessThan(0.05);
     expect(f.rimAt(2, s)).toBe(0);
   });
 
@@ -65,8 +80,8 @@ describe('動的圧雪 SnowField', () => {
     }
     const at = 4;
     const xs = -1 + ((at - t.stampOffset) / 0.3) * 0.1;
-    const left = maxRim(f, at, xs - OFF - 0.5, xs - OFF);
-    const right = maxRim(f, at, xs + OFF, xs + OFF + 0.5);
+    const left = maxRim(f, at, xs - HW - 0.5, xs - HW);
+    const right = maxRim(f, at, xs + HW, xs + HW + 0.5);
     expect(left).toBeGreaterThan(right);
   });
 
@@ -75,13 +90,13 @@ describe('動的圧雪 SnowField', () => {
     run(f, 0, 2, 0);
     run(f, 2, 6, 0, false);
     expect(f.depthAt(OFF, 4)).toBe(0);
-    expect(f.rimAt(OFF + t.rimRadius, 4)).toBe(0);
+    expect(f.rimAt(HW + t.rimRadius, 4)).toBe(0);
   });
 
   it('[REQ-SNOW-03] 着地すると、ソリの大きさの凹みと周りの盛り上がりが付く', () => {
     const f = new SnowField(HALF, t);
     run(f, 0, 2, 0, false);
-    f.update(DT, 4 - t.stampOffset, 1, true);
+    f.update(DT, 4, 1, true);
     expect(f.depthAt(1, 4)).toBeCloseTo(t.landPress, 2);
     expect(f.rimAt(1 + 0.6 * 1.15, 4)).toBeGreaterThan(0.5);
   });
@@ -107,7 +122,7 @@ describe('動的圧雪 SnowField', () => {
     run(f, 5, 5 + f.rows * f.cellS + 5, 0, false);
     const s = 5 + f.rows * f.cellS + 3;
     expect(f.depthAt(OFF, s)).toBe(0);
-    expect(f.rimAt(OFF + t.rimRadius, s)).toBe(0);
+    expect(f.rimAt(HW + t.rimRadius, s)).toBe(0);
   });
 
   it('[REQ-SNOW-03] 距離が戻ったら（新しいプレイ）全部消える', () => {
