@@ -387,6 +387,26 @@
         "to": 6820,
         "rise": -4
       }
+    ],
+    "lifts": [
+      {
+        "from": 2390,
+        "to": 2590,
+        "height": 7,
+        "approach": 70
+      },
+      {
+        "from": 4110,
+        "to": 4290,
+        "height": -7,
+        "approach": 70
+      },
+      {
+        "from": 5260,
+        "to": 5390,
+        "height": 5,
+        "approach": 50
+      }
     ]
   }
 }

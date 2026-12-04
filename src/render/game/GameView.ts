@@ -12,7 +12,7 @@ import {
 import type { Tuning } from '../../config/tuning.ts';
 import type { GameEvent } from '../../sim/game/events.ts';
 import type { GameSim } from '../../sim/game/GameSim.ts';
-import { bankAt, CoursePath } from '../../sim/stage/course.ts';
+import { bankAt, CoursePath, liftAt } from '../../sim/stage/course.ts';
 import type { StageDef } from '../../sim/stage/stageDef.ts';
 import type { CameraTarget } from '../camera/cameraRig.ts';
 import { FollowCamera } from '../camera/FollowCamera.ts';
@@ -147,7 +147,9 @@ export class GameView {
     // 道の端の背景（電柱など）は、バンクで上下する道の外の地面に合わせる（011 REQ-COURSE-10）
     const roll = this.rollOf(path);
     const half = this.tuning.sled.roadHalfWidth;
-    this.scenery.setPath(path, (s, x) => edgeGroundShift(s, x, half, this.tuning.snow, roll));
+    // 陸橋・立体交差では、土手より外の背景を周りの地面の高さに置く（REQ-COURSE-11）
+    const lift = path.course.lifts ? (s: number) => liftAt(path.course, s) : undefined;
+    this.scenery.setPath(path, (s, x) => edgeGroundShift(s, x, half, this.tuning.snow, roll, lift));
     this.follow.setPath(path);
     return path;
   }

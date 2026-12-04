@@ -4,7 +4,19 @@ import type { Tuning } from '../../config/tuning.ts';
 import { CoursePath, FLAT_COURSE, gradeAt, headingAt } from '../../sim/stage/course.ts';
 import type { InstancedModel, ModelFactory } from '../models/ModelFactory.ts';
 import { buildSideLayout, isTurned, type Placement } from './sceneryLayout.ts';
-import { HOUSE_VARIANTS, houseVariant, tileKind, tileKindKey, type SideKind } from './town.ts';
+import { CROSS_WIDTH, crossingAt } from './CourseGround.ts';
+import {
+  HOUSE_VARIANTS,
+  blockStreetsIn,
+  houseVariant,
+  tileKind,
+  tileKindKey,
+  type SideKind,
+  type StreetBlock,
+} from './town.ts';
+
+/** 陸橋・立体交差を横切る道の中心から、背景を置かない範囲（道に沿った距離の半分。m） */
+const CROSS_CLEAR = CROSS_WIDTH / 2 + 3;
 
 interface Group {
   readonly model: InstancedModel;
@@ -92,6 +104,10 @@ export class Scenery {
   private path: CoursePath;
   /** 横位置 x の道の外の地面の起伏（m。道の端の背景を地面に合わせる。011 REQ-COURSE-10） */
   private shift: (s: number, x: number) => number = () => 0;
+  /** 横道を作らないタイル（陸橋・立体交差の区間。011 REQ-COURSE-11） */
+  private blocked: StreetBlock | undefined;
+  /** 陸橋・立体交差を横切る道の中心（道に沿った距離） */
+  private crossings: number[] = [];
   private readonly p = { x: 0, y: 0, z: 0 };
   private readonly m = new Matrix4();
   private readonly q = new Quaternion();
@@ -151,6 +167,9 @@ export class Scenery {
   setPath(path: CoursePath, shift: (s: number, x: number) => number = () => 0): void {
     this.path = path;
     this.shift = shift;
+    const lifts = path.course.lifts ?? [];
+    this.blocked = lifts.length > 0 ? blockStreetsIn(lifts, this.tuning.scenery) : undefined;
+    this.crossings = lifts.map(crossingAt);
     this.slotTile.fill(Number.NaN);
   }
 
@@ -181,7 +200,7 @@ export class Scenery {
   /** タイル tile の種類の配置を置く。一軒家は家の種類に差し替える（REQ-STAGE-11） */
   private placeTile(tile: number): void {
     const tileStart = tile * this.tuning.scenery.tileLength;
-    const kind = tileKind(tile, this.tuning.scenery);
+    const kind = tileKind(tile, this.tuning.scenery, this.blocked);
     for (const [side, k] of [
       [-1, kind.left],
       [1, kind.right],
@@ -189,6 +208,9 @@ export class Scenery {
       let house = 0;
       let variant = -1;
       for (const p of this.sideLayout(side, k)) {
+        // 陸橋・立体交差を横切る道の上には置かない
+        const s = tileStart - p.z;
+        if (this.crossings.some((c) => Math.abs(s - c) < CROSS_CLEAR)) continue;
         let id = p.id;
         if (id === 'env.house') {
           variant = houseVariant(tile, side, house++, variant);

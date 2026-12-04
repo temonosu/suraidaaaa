@@ -14,9 +14,23 @@ export interface SlopeDef {
   readonly rise: number;
 }
 
+/**
+ * 陸橋・立体交差の区間（REQ-COURSE-11）。height は走る道を周りの地面より持ち上げる高さ（m）。
+ * 正なら陸橋（下を横切る道を越える）、負なら立体交差（掘り下げて、上を横切る橋をくぐる）。
+ * from から approach m かけて持ち上げ、to の approach m 手前から戻す。真ん中で道が横切る
+ */
+export interface LiftDef {
+  readonly from: number;
+  readonly to: number;
+  readonly height: number;
+  readonly approach: number;
+}
+
 export interface CourseDef {
   readonly curves: readonly CurveDef[];
   readonly slopes: readonly SlopeDef[];
+  /** 省略時はなし */
+  readonly lifts?: readonly LiftDef[];
 }
 
 export const FLAT_COURSE: CourseDef = { curves: [], slopes: [] };
@@ -99,7 +113,85 @@ export function parseCourse(raw: unknown, length: number, limits: CourseLimits):
       return { from, to, rise: value };
     },
   );
-  return { curves, slopes };
+  const lifts = readLifts(raw['lifts'], length, limits);
+  return lifts.length > 0 ? { curves, slopes, lifts } : { curves, slopes };
+}
+
+function readLifts(raw: unknown, length: number, limits: CourseLimits): LiftDef[] {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw)) throw new CourseDefError('course.lifts は配列で指定してください');
+  const lifts = raw.map((r: unknown, i): LiftDef => {
+    const path = `course.lifts[${i}]`;
+    if (!isObj(r)) throw new CourseDefError(`${path} はオブジェクトで指定してください`);
+    const { from, to, height, approach } = r;
+    if (
+      typeof from !== 'number' ||
+      typeof to !== 'number' ||
+      typeof height !== 'number' ||
+      typeof approach !== 'number'
+    ) {
+      throw new CourseDefError(`${path} の from・to・height・approach は数値で指定してください`);
+    }
+    if (!(from >= 0 && to > from && to <= length)) {
+      throw new CourseDefError(
+        `${path} は 0 ≤ from < to ≤ ステージの長さ（${length}m）にしてください`,
+      );
+    }
+    if (!(approach > 0 && 2 * approach < to - from)) {
+      throw new CourseDefError(
+        `${path} の approach は 0 より大きく、区間の長さの半分より短くしてください`,
+      );
+    }
+    if (height === 0) throw new CourseDefError(`${path} の height は 0 以外にしてください`);
+    if ((1.5 * Math.abs(height)) / approach > limits.maxGrade) {
+      throw new CourseDefError(
+        `${path} の前後の坂が急すぎます（最大勾配 ${limits.maxGrade * 100}%。approach を長くするか高さを小さくしてください）`,
+      );
+    }
+    return { from, to, height, approach };
+  });
+  for (let i = 1; i < lifts.length; i++) {
+    if ((lifts[i] as LiftDef).from < (lifts[i - 1] as LiftDef).to) {
+      throw new CourseDefError(`course.lifts[${i}] が前の区間と重なっているか、順番が逆です`);
+    }
+  }
+  return lifts;
+}
+
+/** 陸橋・立体交差で、走る道を周りの地面より持ち上げている高さ（m。REQ-COURSE-11） */
+export function liftAt(c: CourseDef, s: number): number {
+  let h = 0;
+  for (const k of c.lifts ?? []) {
+    if (s <= k.from || s >= k.to) continue;
+    const up = smooth(progress(s, k.from, k.from + k.approach));
+    const down = smooth(progress(s, k.to - k.approach, k.to));
+    h += k.height * (up - down);
+  }
+  return h;
+}
+
+/** 持ち上げの傾き（m/m） */
+function liftGrade(c: CourseDef, s: number): number {
+  let g = 0;
+  for (const k of c.lifts ?? []) {
+    if (s <= k.from || s >= k.to) continue;
+    const a = k.approach;
+    if (s < k.from + a) g += (k.height * smoothSlope(progress(s, k.from, k.from + a))) / a;
+    if (s > k.to - a) g -= (k.height * smoothSlope(progress(s, k.to - a, k.to))) / a;
+  }
+  return g;
+}
+
+/** 持ち上げの曲がり具合（1/m） */
+function liftCurvature(c: CourseDef, s: number): number {
+  let q = 0;
+  for (const k of c.lifts ?? []) {
+    if (s <= k.from || s >= k.to) continue;
+    const a = k.approach;
+    if (s < k.from + a) q += (k.height * (6 - 12 * progress(s, k.from, k.from + a))) / (a * a);
+    if (s > k.to - a) q -= (k.height * (6 - 12 * progress(s, k.to - a, k.to))) / (a * a);
+  }
+  return q;
 }
 
 /** 道の向き（rad）。0 で −Z 方向、正で右へ曲がる */
@@ -109,16 +201,16 @@ export function headingAt(c: CourseDef, s: number): number {
   return h;
 }
 
-/** 地面の高さ（m） */
+/** 走る道の高さ（m）。陸橋・立体交差の持ち上げを含む（周りの地面は heightAt − liftAt） */
 export function heightAt(c: CourseDef, s: number): number {
-  let h = 0;
+  let h = liftAt(c, s);
   for (const k of c.slopes) h += k.rise * smooth(progress(s, k.from, k.to));
   return h;
 }
 
 /** 勾配（高さの傾き）。正なら上り */
 export function gradeAt(c: CourseDef, s: number): number {
-  let g = 0;
+  let g = liftGrade(c, s);
   for (const k of c.slopes) {
     if (s <= k.from || s >= k.to) continue;
     g += (k.rise * smoothSlope(progress(s, k.from, k.to))) / (k.to - k.from);
@@ -151,7 +243,7 @@ export function bankAt(
 
 /** 地面の高さの曲がり具合（高さの2階微分、1/m）。負なら坂の頂上のように上に凸（REQ-COURSE-09） */
 export function curvatureAt(c: CourseDef, s: number): number {
-  let k = 0;
+  let k = liftCurvature(c, s);
   for (const sl of c.slopes) {
     if (s <= sl.from || s >= sl.to) continue;
     const len = sl.to - sl.from;

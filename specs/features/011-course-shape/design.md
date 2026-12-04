@@ -39,7 +39,8 @@ sim（道に沿った座標）          render（ワールド座標）
 ```jsonc
 "course": {
   "curves": [{ "from": 200, "to": 380, "turn": 25 }],   // turn：曲がる角度（度）。正なら右
-  "slopes": [{ "from": 300, "to": 450, "rise": -10 }]    // rise：上る高さ（m）。負なら下り
+  "slopes": [{ "from": 300, "to": 450, "rise": -10 }],   // rise：上る高さ（m）。負なら下り
+  "lifts": [{ "from": 2390, "to": 2590, "height": 7, "approach": 70 }]  // 陸橋（height > 0）・立体交差（< 0）。省略可
 }
 ```
 - `curves` どうし、`slopes` どうしは重ならないこと（カーブと坂は重なってよい：曲がりながら下る坂）。
@@ -49,7 +50,8 @@ sim（道に沿った座標）          render（ワールド座標）
 ```ts
 export interface CurveDef { from: number; to: number; turn: number }   // turn は度
 export interface SlopeDef { from: number; to: number; rise: number }
-export interface CourseDef { curves: CurveDef[]; slopes: SlopeDef[] }   // StageDef.course（省略時は空）
+export interface LiftDef { from: number; to: number; height: number; approach: number }
+export interface CourseDef { curves: CurveDef[]; slopes: SlopeDef[]; lifts?: LiftDef[] }   // StageDef.course（省略時は空）
 ```
 
 ## なめらかな形（REQ-COURSE-02）
@@ -90,6 +92,20 @@ f = clamp(1 − gradeAt(s) × slopeCruiseGain, minCruiseFactor, maxCruiseFactor)
   - ソリ：路面の横の傾きの角度だけ横に傾ける（影も）
   - カメラ：バンクの角度 × `course.cameraBankRatio` だけ傾ける（道路が少し水平に近く見え、傾いた道を走る感じを出す）
 - 例：35 度・200m のカーブの真ん中で、曲がる速さ 約 0.0046 rad/m、バンク 約 7.9 度（道幅 7m で端の高さの差 約 1m）。
+
+## 陸橋と立体交差（REQ-COURSE-11。2026-12-04 追加）
+- 定義 `lifts`：区間 [from, to] で、走る道を周りの地面より `height`（m）持ち上げる（負なら掘り下げる）。前後 `approach`（m）で smoothstep の坂にする。
+  - 検証：`0 ≤ from < to ≤ 長さ`、`0 < approach`、`2 × approach < to − from`、`height ≠ 0`、前後の坂の最大勾配 `1.5 × |height| / approach ≤ maxGrade`、lifts どうしは重ならず順に並ぶ。坂（slopes）とは重なってよい。
+- `liftAt(s)` = `Σ height × (smooth(入口の進み) − smooth(出口の進み))`。`heightAt`・`gradeAt`・`curvatureAt` に含める（ソリの坂の加減速、頂上で浮くこと、配置の生成の届く距離にそのまま効く）。周りの地面の高さは `heightAt − liftAt`。
+- 描画（`CourseGround`）：
+  - 地面：道の端から `bankWidth`（土手）より外の列を `−liftAt(s)` 下げる。土手の外の端のすぐ外（+0.05m）に列を足し、段差を垂直にする。
+  - 擁壁と欄干：道の端から `bankWidth` の所に、走る道と周りの地面の低い方の 0.3m 下から、高い方の 1.0m 上まで立てる（持ち上げが 0.25m 未満の所は作らない）。コンクリートの色の両面のマテリアル。
+  - 横切る道：区間の真ん中（`(from + to) / 2`）で、幅 5m の道（`env.road`）を、周りの地面の高さで擁壁の外から左右に延ばす。そこの地面の雪は横道と同じく下げる（`crossCut`）。
+  - 陸橋（height > 0）：擁壁の外の面の横切る道の所に、くぐり口（暗い面。高さ最大 4m）を貼る。
+  - 立体交差（height < 0）：横切る道の所に、周りの地面の高さで走る道をまたぐ橋（長さ = 道幅 + 土手 + 両側 5m、幅 7m、厚さ 0.9m）と、両側の欄干（高さ 1.0m）を架ける。
+  - 区間（前後 10m を含む）のタイルには横道（004 REQ-STAGE-09）を作らない（`blockStreetsIn`）。
+- 描画（`Scenery`）：土手より外の背景は周りの地面の高さ（`edgeGroundShift` が `−liftAt` を返す）に置く。横切る道の中心から ±5.5m の背景は置かない。
+- 調整値は加えない（形はステージ定義で決める。構造物の寸法は CourseGround の定数）。
 
 ## CoursePath（sim/stage/course.ts。three に依存しない）
 - `new CoursePath(course, from, to, step)`：`[from, to]` を `step`（1m）ごとに、中心線の位置（x, z）、向き、高さを事前に計算する。位置は向きを中点で積分する：`x += sin θ·ds`、`z −= cos θ·ds`。
@@ -144,6 +160,7 @@ f = clamp(1 − gradeAt(s) × slopeCruiseGain, minCruiseFactor, maxCruiseFactor)
   - カーブ：左右交互に 20 か所（15〜35 度、長さ 100〜200m）。
   - 坂：大きな下り 7 か所（高さ 18〜32m、勾配 最大 13〜16%）、上り 6 か所（9〜14m）、ほかに短いうねり（長さ 60m・高さ 4〜5m の上りと下りの組）を 9 か所（2つ続く所もある）。速いと、うねりの頂上で浮く（REQ-COURSE-09）。クライマックス（4900m〜）の下りは高さを 18〜24m に抑え、最高速が上がりすぎないようにした。
   - 試走（隙間をたどる自動操作）：122.2 秒（最高 397km/h、浮いた回数 5）。操作なし：208.5 秒。改訂前のステージは同じ自動操作で 55.5 秒。基準タイムを 130 秒、ランクのしきい値を S 76000、A 46000、B 27000 にした（自動操作の得点 63900 との比を、改訂前と同じにした）。
+- 2026-12-04 陸橋と立体交差を追加（REQ-COURSE-11）：陸橋 2390〜2590m（高さ 7m、前後 70m）、立体交差 4110〜4290m（深さ 7m、前後 70m）、陸橋 5260〜5390m（高さ 5m、前後 50m）。坂やうねりの間の平らな所に置いた。試走：自動操作 116.7 秒（最高 390km/h、浮いた回数 14）、操作なし 204.4 秒。基準タイムとランクのしきい値は変えない。
 - 試走の結果（2026-12-04、改訂前）：隙間をたどる自動操作で 51.8 秒（最高 358 km/h、ブーストと下り坂が重なったとき）、操作なしで 85.8 秒。坂を入れる前は 57.3 秒と 89.7 秒。基準タイムを 62 秒から 58 秒に、B のしきい値を 8000 から 9000 に変えた。
 
 ## テスト方針
@@ -157,6 +174,7 @@ f = clamp(1 − gradeAt(s) × slopeCruiseGain, minCruiseFactor, maxCruiseFactor)
 | REQ-COURSE-06 | unit | カメラがソリの後方（コースに沿って）にあり、注視点がカーブの先にある |
 | REQ-COURSE-07 | unit | 下り坂でソリが前に傾く（pitch が負） |
 | REQ-COURSE-08 | unit | stage1 にカーブと上り・下りの坂があり、自動操作の試走で約 60 秒（50〜70 秒） |
+| REQ-COURSE-11 | unit | lifts の読み込みと検証、持ち上げの連続性（勾配・曲がり具合が数値微分と一致、最大勾配以内）、土手の外の地面と背景の高さ、擁壁・くぐり口・橋、区間の横道を作らないこと、stage1 に陸橋と立体交差がある |
 | NFR-COURSE-01 | unit | `sample` の計算時間 |
 
 ## 却下した案

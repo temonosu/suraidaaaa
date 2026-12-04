@@ -63,9 +63,28 @@ function sideKind(n: number, side: -1 | 1, t: TownTuning): SideKind {
   return { street, lot, apartment, vending };
 }
 
-/** タイル番号 n の種類 */
-export function tileKind(n: number, t: TownTuning): TileKind {
-  return { left: sideKind(n, -1, t), right: sideKind(n, 1, t) };
+/** 横道を作らないタイルか（陸橋・立体交差の区間。011 REQ-COURSE-11）。省略時はどのタイルも作れる */
+export type StreetBlock = (n: number) => boolean;
+
+/** タイル番号 n の種類。blocked のタイルには横道を作らない */
+export function tileKind(n: number, t: TownTuning, blocked?: StreetBlock): TileKind {
+  const k = { left: sideKind(n, -1, t), right: sideKind(n, 1, t) };
+  if (!blocked?.(n)) return k;
+  return { left: { ...k.left, street: false }, right: { ...k.right, street: false } };
+}
+
+/**
+ * 区間 [from, to] の前後 margin m に横道が掛かるタイルを、横道なしにする（陸橋・立体交差の区間）
+ */
+export function blockStreetsIn(
+  spans: readonly { readonly from: number; readonly to: number }[],
+  t: TownTuning,
+  margin = 10,
+): StreetBlock {
+  return (n) => {
+    const r = streetRange(n, t);
+    return spans.some((k) => r.to > k.from - margin && r.from < k.to + margin);
+  };
 }
 
 /** 種類を表す文字列（同じ配置を使い回すためのキー） */
@@ -92,12 +111,12 @@ const CUT_EDGE = 1;
  * 道に沿った距離 s、側 side で、横道がどれだけ横切っているか（横道とその外 0.5m で 1、さらに外へ 1m かけて 0）。
  * 土手と道の外の雪を、横道の所で下げるのに使う（012 REQ-SNOW-05）
  */
-export function streetCut(s: number, side: -1 | 1, t: TownTuning): number {
+export function streetCut(s: number, side: -1 | 1, t: TownTuning, blocked?: StreetBlock): number {
   const n = Math.floor(s / t.tileLength);
   let cut = 0;
   // 横道はタイルの奥の端にあるので、隣のタイルの横道も切れ目の範囲に入りうる
   for (const m of [n - 1, n, n + 1]) {
-    const k = tileKind(m, t);
+    const k = tileKind(m, t, blocked);
     if (!(side < 0 ? k.left : k.right).street) continue;
     const { from, to } = streetRange(m, t);
     // 横道の幅より 0.5m 広く切り、そこから 1m かけて戻す（地面の行は 2m ごとなので、横道の端まで下がるように）

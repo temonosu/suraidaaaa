@@ -149,7 +149,7 @@ describe('ステージ1の起伏', () => {
 
   it('[REQ-COURSE-04] カーブの有無で、配置の生成結果は変わらない', () => {
     const def = parseStageDef(stage1Raw);
-    const straight = { ...def, course: { curves: [], slopes: def.course.slopes } };
+    const straight = { ...def, course: { ...def.course, curves: [] } };
     expect(generateStage(straight, tuning).entities).toEqual(generateStage(def, tuning).entities);
   });
 });
