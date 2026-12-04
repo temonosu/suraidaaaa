@@ -23,6 +23,9 @@ updated: 2026-12-04
 | REQ-FEEL-08 | ジャンプ台・加速パネルの判定（trigger） |
 | REQ-FEEL-09 | `render/fx/intensity.ts`（純粋）、`SpeedLines`、`JetFlame`、`SnowSpray` |
 | REQ-FEEL-10 | `render/fx/eventFeedback.ts`（純粋）、`ui/Popups.ts`、`ui/haptics.ts` |
+| REQ-FEEL-11, 12 | `render/fx/screenFxState.ts`（純粋）、`render/fx/ScreenFx.ts`（後処理）、`render/fx/screenFxShader.ts` |
+| REQ-FEEL-13 | `GameSim` の押し込みの判定（`scrape` イベント）、`render/fx/Sparks.ts`、`ui/EdgeGlow.ts` |
+| NFR-FEEL-02 | `ScreenFx.render`（効果がないときは直接描く）、`ScreenFx.warmUp` |
 
 ## 状態の追加（GameSim）
 ```ts
@@ -85,6 +88,75 @@ addScore(score, base, kind)：points += round(base * comboMultiplier(combo))。�
 - 集中線・炎・雪しぶきの強さは、速度 25〜65 m/s の範囲で 0 から最大まで変える（`intensity.ts` の定数。実機で調整する）。
 - ソリの傾き（002 REQ-SLED-19）は `render/game/sledPose.ts` の `sledTilt`（純粋）で計算し、`SledView` で、ヨー＋トリックの回転、ロールの順に掛ける。
 
+## 画面効果（REQ-FEEL-11〜13、NFR-FEEL-02。2026-12-04 追加）
+
+### 全体の流れ
+- `ScreenFx` が後処理を受け持つ。効果が出ていないフレームは、これまでどおりシーンを画面へ直接描く（追加の負荷なし）。
+- 効果が出ている間だけ、次の順に描く。
+  1. シーンを、画面と同じ大きさのレンダーターゲット（sRGB、MSAA 4）へ描く
+  2. 全画面の板に効果のシェーダーを掛け、履歴用のターゲット（2枚を交互に使う）へ描く
+  3. 履歴用のターゲットを画面へ写す
+- 履歴（前のフレームの出力）は、データモッシュの「前の映像が残る」に使う。効果の最初のフレームは履歴が古いので使わない（`uFresh`）。
+- 起動時に `warmUp` でシェーダーをコンパイルし、ターゲットを確保しておく（NFR-FEEL-02）。
+- 効果の時間は描画フレームの実時間（`frameDt`）で数える。スロー（REQ-FEEL-02）で長引かない。
+
+### 効果の強さ（`screenFxState.ts`、純粋）
+状態は残り時間だけ持つ。`trigger*` で時間をセットし、`stepScreenFx(state, dt)` で減らす。`p = 残り時間 / 長さ`（1→0）。
+| 値 | 式 | 意味 |
+|---|---|---|
+| `mosh` | `p^0.8` | データモッシュの強さ |
+| `flash` | `p^1.5` | 光の閃きの強さ |
+| `riso` | `smoothstep(0, 0.35, p)` | リソグラフ風の混ざり具合（しばらく保ってから戻る） |
+| `sort` | `p^2` | ピクセルソートの強さ（先に消える） |
+| `active` | いずれかが 0 より大きい | 後処理を通すか |
+
+かすめた側（`nearMissSide`）：障害物の x がソリの x 以上なら右（+1）、それ以外は左（−1）。続けてニアミスしたら、最後の側にする。
+
+### シェーダー（`screenFxShader.ts`）
+シーンのターゲットは sRGB で、読むと線形の色になる。効果は見た目の明るさで扱いたいので、読んだ直後に sRGB へ戻し、そのまま画面へ書く。
+1. **データモッシュ**（`uMosh`）：画面を `moshBlock` px のブロックに分け、ブロックごと・時間の区切りごとに乱数を引く。
+   - 動きのベクトル：消失点（ソリの 60m 先を画面に投影した点）から外向き × 乱数 × `moshFlow`
+   - 乱数が `1 − uMosh × 0.85` を超えたブロックは、前のフレームの出力を動きのベクトルだけずらして読む（崩れながら残る）。ほかは今のフレーム
+   - ずらしたブロックには少し色ずれを足す
+2. **光の閃き**（`uFlash`、`uSide`）：かすめた側の縁に向かって強くなるシアンの光と、消失点から放射状に外へ流れる細い光の筋（かすめた側の半分だけ）を足す
+3. **ピクセルソート**（`uSort`）：行を数 px ごとの帯に分け、帯ごとに乱数で対象を選ぶ。対象の帯では、左へ `sortLength`（画面幅の割合）まで 12 点を読み、明るさが `sortThreshold` を超える中で最も明るい色に置き換える（明るい色が右へ流れる筋になる）
+4. **リソグラフ**（`uRiso`）：色からピンク（#ff48b0）と青（#0078bf）の2色のインクの濃さを求め、角度を変えた網点（`risoDot` px）にする。インクごとに `risoShift` px ずらし（版ずれ）、紙の色に乗算し、粒状のノイズを足す。元の色と `uRiso` で混ぜる
+
+### 道の端（REQ-FEEL-13）
+- ソリは目標の横位置へ減速しながら近づくので、端に着くときの横速度はほぼ 0 になる（実測 0.3 m/s）。そのため「端より先への操作の量」で判定する。
+- `GameSim.step` の 2 と 3 の間で、この入力をそのまま足した目標横位置（端で切る前）を求め、端を超えた量を、超えた側の「押し込み量」に足す。反対向きの操作が来たら押し込み量を 0 に戻す。
+- ソリを進めたあと、押し込み量が `feel.scrapeMinPush` 以上で、ソリがその側の端から `feel.scrapeEdgeZone` 以内にいて、前回から `feel.scrapeInterval`（実時間）が過ぎていれば、`scrape { side, push }` イベントを出し、押し込み量を 0 に戻す。
+- 速度・コンボには触れない。ゴール後は操作がないので出ない。
+- 演出：
+  - `Sparks`：Points 1つ（最大 96 粒、加算合成、オレンジ〜黄色）。ソリのその側の下から `vfx.sparkCount` 粒を出す。前へはソリより少し遅く進むので後ろへ流れて見える。リングバッファで、毎フレームの生成はなし
+  - `EdgeGlow`（DOM）：画面のその側の縁にオレンジの光を CSS アニメーションで 0.35 秒出す（後処理は使わない）
+  - 揺れ 0.12（`eventFeedback` の表に追加）。文字表示と振動はなし
+
+### イベントの演出の表（追加分）
+| イベント | 文字 | 揺れ | 振動 | 画面効果 |
+|---|---|---|---|---|
+| nearMiss | （変更なし） | 0.15 | — | データモッシュ＋光の閃き |
+| crash | （変更なし） | 0.7 | 60ms | リソグラフ＋ピクセルソート |
+| scrape | — | 0.12 | — | 火花＋縁の光 |
+
+### 調整値（tuning の `vfx` セクションと `feel` の追加分）
+| キー | 初期値 | 単位 | 説明 |
+|---|---|---|---|
+| `feel.scrapeMinPush` | 0.3 | m | 道の端の効果を出す、端より先への操作の量 |
+| `feel.scrapeEdgeZone` | 0.25 | m | 端からこの距離以内なら「端にいる」とみなす |
+| `feel.scrapeInterval` | 0.3 | s | 道の端の効果の最短の間隔 |
+| `vfx.nearMissDuration` | 0.4 | s | データモッシュの長さ |
+| `vfx.flashDuration` | 0.45 | s | 光の閃きの長さ |
+| `vfx.crashDuration` | 0.55 | s | リソグラフ＋ピクセルソートの長さ |
+| `vfx.moshBlock` | 24 | CSS px | データモッシュのブロックの大きさ |
+| `vfx.moshFlow` | 0.06 | 画面の割合 | 1フレームでブロックが流れる量の最大 |
+| `vfx.flashStrength` | 0.9 | — | 光の閃きの明るさ |
+| `vfx.risoDot` | 5 | CSS px | 網点の間隔 |
+| `vfx.risoShift` | 3 | CSS px | 版ずれの量 |
+| `vfx.sortLength` | 0.18 | 画面幅の割合 | ピクセルソートの筋の長さの最大 |
+| `vfx.sortThreshold` | 0.62 | 明るさ 0..1 | ピクセルソートで流す明るさの下限 |
+| `vfx.sparkCount` | 28 | 粒 | 1回に出す火花の数 |
+
 ## 調整値（tuning の `feel` セクション）
 | キー | 初期値 | 単位 | 説明 |
 |---|---|---|---|
@@ -118,3 +190,7 @@ addScore(score, base, kind)：points += round(base * comboMultiplier(combo))。�
 | REQ-FEEL-09 | unit | intensity 関数が速度に対して単調、ブーストで強くなる |
 | REQ-FEEL-10 | unit | eventFeedback の対応表 |
 | NFR-FEEL-01 | manual | デバッグ表示 |
+| REQ-FEEL-11, 12 | unit | screenFxState：trigger で強さが 1 になり、実時間で 0 へ減り、active が切れる。かすめた側の判定 |
+| REQ-FEEL-13 | unit | 端へ押し込むと scrape、端にいなければ着いたときに出る、押し込みが足りない・反対へ操作したら出ない、間隔より短くは繰り返さない、速度は変わらない |
+| REQ-FEEL-10〜13 | unit | eventFeedback の scrape |
+| NFR-FEEL-02 | e2e / manual | 既存の E2E（コンソールエラーなし）。実機の FPS |
