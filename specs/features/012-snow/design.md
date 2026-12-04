@@ -17,6 +17,7 @@ updated: 2026-12-04
 | REQ | 対応箇所 |
 |---|---|
 | REQ-SNOW-01 | `render/snow/snowCover.ts`（`snowAmount`、`hasSnowCover`、`applySnowCover`）、`ModelFactory` の `decorate` |
+| REQ-SNOW-07 | `render/snow/palette.ts`（純粋）、`render/snow/snowSurface.ts`、`render/snow/snowCover.ts` |
 | REQ-SNOW-02 | `render/snow/snowSurface.ts`（`applySnowSurface`）、`CourseGround` |
 | REQ-SNOW-05 | `render/snow/bank.ts`（`bankHeight`、`bankJitter`、`bankOffsets`、純粋）、`CourseGround` の `buildBankedGround` |
 | REQ-SNOW-03 | `render/snow/snowField.ts`（`SnowField`、純粋）、`render/snow/NearSnow.ts` |
@@ -34,15 +35,13 @@ updated: 2026-12-04
   diffuseColor.rgb = mix(diffuseColor.rgb, snowColor, amount)
   ```
   `normal_fragment_maps` の直後に入れる（光の計算の前。トゥーンの陰影はそのまま効く）。インスタンスの色合い（家の色違い）には雪の色は染まらない。
+  光の計算のあと、雪の量に `snow.coverRamp` を掛けた割合で、色をパレットの色（REQ-SNOW-07。`tone = coverTone + (1 − lit) × shadeRange` を帯にしたもの）に置き換える。
 - 調整値は uniform をすべてのマテリアルで共有し、lil-gui で変えるとすぐ反映される。
 
 ## 路面の質感（REQ-SNOW-02）
 - 道路と地面には、新しい `MeshLambertMaterial` に `applySnowSurface(material, kind)` で処理を足したものを使う（`kind`：`road` 圧雪、`field` 新雪、`near` 近くの路面）。トゥーンの段を使わず、陰影を滑らかにする（参考画像のふかふかの雪）。
 - 帯のジオメトリの uv（u：0〜1 で横、v：道に沿った距離 m）を使う。
-- 道路（圧雪）
-  - 色：`snow.roadColor` を基本に、値ノイズ2段で ±`snow.roadMottle` の明るさのムラ
-- 道の外（新雪）：`snow.fieldColor` を基本に、ムラは弱め
-- きらめき（両方）：0.15m 角のマス目ごとに乱数を引き、まれなマスだけ光らせる。カメラの位置で乱数を変えて瞬かせる。カメラから `snow.sparkleRange` m より遠いものは消す（遠くでのちらつき防止）。光は照明のあとに足す（`opaque_fragment` の前）
+- 色は REQ-SNOW-07 の「雪の配色と質感」で決める。道路（圧雪）は `snow.roadTone`、道の外（新雪）は `snow.fieldTone` を基本の位置にし、値ノイズ2段で ±`snow.roadMottle` だけずらす（道の外はその半分）
 - 最初から付いている跡（車のわだち）は描かない。道に残る跡はソリの跡（ハイトマップ）だけ
 - 道の外は道路より明るくし、境目を分かるようにする
 - 凹凸の陰影：シェーダーで高さ `h(x, s)`（m）を求め、その傾きで法線を傾ける（`normal_fragment_maps` の直後）。遠くの道路と道の外はジオメトリが平らなので陰影だけ、近くの路面は実際にも同じ高さに動かす（REQ-SNOW-06）
@@ -50,8 +49,24 @@ updated: 2026-12-04
   - 道の外：ゆるい吹きだまりのうねり（でこぼこの 1.5 倍の高さ、長い波長）
   - ノイズは5次の補間の値ノイズで、段ごとに向きを回す（陰影に格子のマス目が出ないように）。ハッシュは三角関数を使わない軽いもの
   - 傾き：`h` を 3cm ずらして2回差を取る。道に沿った座標の向きは、画面上の微分（`dFdx`、`dFdy`）から求める
-  - 青みの陰：傾けた法線の太陽の向きとの内積を、平らなときの内積と比べた割合 `lit`（0..1）を求め、光の計算のあとの色に `mix(影の色, 1, lit)` を掛ける。影の色は `mix(白, snow.shadeColor, snow.shadeStrength)`。平らな面は変わらず、太陽から背いた溝の壁や土手の斜面が青くなる
   - 遠くのちらつきを防ぐため、でこぼこはカメラから `snow.bumpRange` m で消す
+
+## 雪の配色と質感（REQ-SNOW-07。ADR 0005）
+- パレット：`snow.palette`（5色。0%、25%、50%、75%、100% の位置）。補間は sRGB の値のまま直線で行い（CSS のグラデーションと同じ）、最後に線形に直して出す。uniform には変換しない sRGB の値を入れる
+- パレット上の位置 `tone`（0 が明るいクリーム、1 が紺）：
+  ```
+  lit    = clamp(dot(法線, 太陽) / dot(上, 太陽), 0, 1)       // 平らな面で 1、太陽に背くほど 0
+  cavity = smoothstep(0, snow.cavityDepth, −ハイトマップの値)   // 凹みの奥（近くの路面だけ）
+  tone   = 基本の位置 + ムラ + (1 − lit) × snow.shadeRange + cavity × snow.cavityTone
+  ```
+- トゥーン（明るさの帯）：`q = tone / snow.band` の整数部ごとに段にし、段の境目（小数部 0.5）を幅 `snow.bandSoft` でなだらかにつなぐ。`snow.bandStrength` で元の `tone` と混ぜる（`bandTone`）
+- 帯の境目の線：小数部が 0.5 の所に、画面上の幅 1.5px の淡い線（パレットの 0% の色）を `snow.contourLine` の強さで引く。画面上で帯が細かくなる遠くでは消す（`fwidth` で判断）
+- 写実的な質感（近くだけ）
+  - 雪の粒：ワールド座標の細かい値ノイズ（約 5cm）で法線を少し傾ける。強さ `snow.grain`、カメラから `snow.grainRange` m で消す
+  - きらめき：ワールド座標の 6cm 角のマスごとに、乱数で傾けた小さな面の向きを決め、太陽と視線の中間の向き（ハーフベクトル）に近い面だけを光らせる（鋭いハイライト）。見る向きが変わると瞬く。明るさ `snow.sparkle`、カメラから `snow.sparkleRange` m で消す
+  - 照り返し：斜めから見るほど（フレネル、5乗）、パレットの 50% の色（空の色）に `snow.sheen` だけ寄せる
+- 出力：光の計算の結果は使わず、パレットの色をそのまま出す（トーンマッピングなし。フォグは掛かる）
+- 純粋な関数（`render/snow/palette.ts`）：`paletteAt(t, palette)`、`bandTone(t, band, soft, strength)`、`snowTone(base, lit, cavity, t)`。シェーダーと同じ式で、単体テストで確かめる
 
 ## 雪の厚み（REQ-SNOW-05）
 - 道の外の地面を、平らな帯から「断面を持つ帯」に変える（`buildBankedGround`。メッシュは1つのまま）。道幅の内側には地面を作らない（道路と重ならない）
@@ -108,16 +123,27 @@ updated: 2026-12-04
 | `snow.cover` | 0.95 | 0..1 | 上向きの面の雪の濃さ |
 | `snow.coverEdge0` | 0.45 | 内積 | これより上向きでない面には積もらない |
 | `snow.coverEdge1` | 0.75 | 内積 | これより上向きの面は雪の濃さいっぱい |
-| `snow.snowColor` | 0xf7f9fd | 色 | 積もった雪の色 |
-| `snow.roadColor` | 0xdde3ec | 色 | 圧雪の道路の色 |
-| `snow.fieldColor` | 0xf6f8fc | 色 | 道の外の新雪の色 |
+| `snow.snowColor` | 0xf4eae2 | 色 | 積もった雪の色（光の計算の前） |
+| `snow.palette` | [0xf4eae2, 0xecc8b8, 0xc0b7be, 0x7989a7, 0x3e5079] | 色×5 | 雪のパレット（Fuji morning） |
+| `snow.roadTone` | 0.1 | 0..1 | 道路（圧雪）の基本の位置 |
+| `snow.fieldTone` | 0.02 | 0..1 | 道の外（新雪）の基本の位置 |
+| `snow.coverTone` | 0.02 | 0..1 | 上向きの面の雪の基本の位置 |
+| `snow.coverRamp` | 0.9 | 0..1 | 上向きの面の雪をパレットの色に置き換える割合 |
+| `snow.shadeRange` | 0.55 | 0..1 | 太陽に背いたときにパレット上で進む量 |
+| `snow.cavityTone` | 0.3 | 0..1 | 凹みの奥でパレット上で進む量 |
+| `snow.cavityDepth` | 0.08 | m | 凹みの奥とみなす深さ |
+| `snow.band` | 0.055 | 0..1 | 明るさの帯の幅（5.5%） |
+| `snow.bandSoft` | 0.3 | 0..1 | 帯の境目のなだらかさ |
+| `snow.bandStrength` | 0.75 | 0..1 | 帯にする強さ |
+| `snow.contourLine` | 0.35 | 0..1 | 帯の境目の線の強さ |
+| `snow.grain` | 0.35 | 傾き | 雪の粒の凹凸の強さ |
+| `snow.grainRange` | 10 | m | 雪の粒を出す距離 |
+| `snow.sheen` | 0.25 | 0..1 | 斜めから見たときの照り返し |
 | `snow.roadMottle` | 0.05 | 明るさ | 道路のムラの強さ |
-| `snow.sparkle` | 0.6 | 明るさ | きらめきの明るさ |
+| `snow.sparkle` | 1.2 | 明るさ | きらめきの明るさ |
 | `snow.sparkleRange` | 22 | m | きらめきを出す距離 |
 | `snow.lumpHeight` | 0.03 | m | 圧雪のでこぼこの高さ |
 | `snow.bumpRange` | 30 | m | でこぼこの陰影を出す距離 |
-| `snow.shadeColor` | 0x8ea7d6 | 色 | 陰の青み |
-| `snow.shadeStrength` | 0.6 | 0..1 | 陰を青くする強さ |
 | `snow.nearBack` | 8 | m | 近くの路面のソリより後ろの長さ |
 | `snow.nearAhead` | 26 | m | 近くの路面のソリより前の長さ |
 | `snow.nearRowStep` | 0.15 | m | 近くの路面の縦の頂点の間隔（変えたら作り直し） |
@@ -147,6 +173,7 @@ updated: 2026-12-04
 | REQ | 種類 | 内容 |
 |---|---|---|
 | REQ-SNOW-01 | unit | `snowAmount` が上向きほど多く、横・下向きは 0。`hasSnowCover` の対象。`ModelFactory` の decorate が対象にだけ効き、ソリのマテリアルは変わらない |
+| REQ-SNOW-07 | unit / e2e / manual | `paletteAt`（端と中間の色）、`bandTone`（強さ 0 で元のまま、1 で段になる）、`snowTone`（太陽に背くほど・凹むほど大きい、0..1 に収まる）。見た目は実機 |
 | REQ-SNOW-02 | e2e / manual | 既存の E2E（シェーダーのエラーが出ない）。見た目は実機 |
 | REQ-SNOW-05 | unit | `bankHeight`：道の端で 0、頂上で最大、遠くで fieldHeight。`bankJitter` が範囲内で決まった値。`buildBankedGround`：道幅の内側に頂点がない、道の端の頂点の高さが道路と同じ |
 | REQ-SNOW-03 | unit | `SnowField`：押した所が凹む、押しのけで体積が保たれ両側に積もる、崩れで縁がなだらかになり体積が保たれる、空中では変わらない、着地の凹み、前の行の消去、距離が戻ったら消える |

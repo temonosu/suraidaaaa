@@ -18,12 +18,14 @@ updated: 2026-12-04
 - [x] T-SNOW-08 `sampleTrail`、`NearSnow`（近くの路面とソリの溝）、遠くの道路の discard、`SledTrail` の削除 (REQ-SNOW-03, REQ-SNOW-06, NFR-SNOW-01)
 - [x] T-SNOW-09 `SnowField`（動的なハイトマップ）と、NearSnow での書き込み・テクスチャ・シェーダーへの接続。`TrailPoints`、`sampleTrail` の削除 (REQ-SNOW-03, REQ-SNOW-06)
 - [x] T-SNOW-14 車のわだち（`snow.rut*`、シェーダーの rut）を外す (REQ-SNOW-02)
+- [ ] T-SNOW-15 `palette.ts`、雪の地面と上向きの面の雪のシェーダーをパレット・帯・質感の細部に変える、tuning の追加分 (REQ-SNOW-07, REQ-SNOW-01, REQ-SNOW-02) — 🔒 claude@claude/gallant-davinci-larg6o
 
 ## テスト
 - [x] T-SNOW-10 snowAmount、hasSnowCover、decorate、TrailPoints、carveRate の単体テスト (REQ-SNOW-01, REQ-SNOW-03, REQ-SNOW-04)
 - [x] T-SNOW-11 bankHeight、bankJitter、buildBankedGround の単体テスト (REQ-SNOW-05)
 - [x] T-SNOW-12 sampleTrail の単体テスト (REQ-SNOW-03)（T-SNOW-13 で置き換え）
 - [x] T-SNOW-13 SnowField の単体テスト（TrailPoints、sampleTrail のテストを置き換える） (REQ-SNOW-03)
+- [ ] T-SNOW-16 paletteAt、bandTone、snowTone の単体テスト (REQ-SNOW-07) — 🔒 claude@claude/gallant-davinci-larg6o
 
 ## 手動検証（実機）
 | 項目 | 対応 | 端末 | 結果 | 日付 |
@@ -34,10 +36,11 @@ updated: 2026-12-04
 | ソリの跡が溝として滑走部から出て、縁が盛り上がり、横の動きで曲がる | REQ-SNOW-03 | iPhone / Android | | |
 | 近くの路面に凹凸があり、遠くの道路や土手との継ぎ目が見えない。ソリが雪に埋もれない | REQ-SNOW-06 | iPhone / Android | | |
 | 横に動くと外側に雪煙が上がる | REQ-SNOW-04 | iPhone / Android | | |
+| 雪の色がパレット（Fuji morning）に沿い、帯と線がうるさくない。粒、きらめき、照り返しが近くで自然 | REQ-SNOW-07 | iPhone / Android | | |
 | 雪の表現を入れても FPS が保たれる | NFR-SNOW-01 | ミドルレンジのスマホ | | |
 
 ## 完了条件
-- [x] すべてのタスクが完了している
+- [ ] すべてのタスクが完了している
 - [x] 品質ゲートが通る
 - [ ] すべての受け入れ基準を検証済み
 - [ ] status を implemented にし、specs/README.md の一覧を更新した
