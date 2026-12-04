@@ -72,6 +72,7 @@ approved_by: delegated   # 人間の委任によりエージェントが承認�
 ```
 - 2026-12-04：プロジェクトオーナーが、002〜007 の要件・設計・タスクの承認を Claude に委任した（「仮アセットで進められるところまで進める」ため）。
 - 2026-12-04：プロジェクトオーナーが、011（コースの起伏とカーブ）の承認も Claude に委任した。
+- 2026-12-04：プロジェクトオーナーが、012（雪の表現）の承認も Claude に委任した。
 
 | status | 意味 |
 |---|---|
@@ -107,6 +108,7 @@ approved_by: delegated   # 人間の委任によりエージェントが承認�
 | `PERF` | 009 モバイル最適化 |
 | `DEPLOY` | 010 デプロイ・CI |
 | `COURSE` | 011 コースの起伏とカーブ |
+| `SNOW` | 012 雪の表現 |
 
 IDは一度振ったら **再利用しない**。要件を廃止しても番号は欠番のまま残す。
 
@@ -136,6 +138,7 @@ IDは一度振ったら **再利用しない**。要件を廃止しても番号�
 | 009 | mobile-performance | — | — | — | M6 |
 | 010 | deploy | — | — | — | M6 |
 | 011 | [course-shape](features/011-course-shape/) | approved※ | approved※ | approved※（実装済み・実機検証待ち） | M3 |
+| 012 | [snow](features/012-snow/) | approved※ | approved※ | approved※（実装中） | M3 |
 
 「—」はファイル未作成。着手するときに `_templates/` から作る。
 ※ は委任承認（`approved_by: delegated`）。人間のレビュー待ち。
