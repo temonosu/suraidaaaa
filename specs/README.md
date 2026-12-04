@@ -125,11 +125,11 @@ IDは一度振ったら **再利用しない**。要件を廃止しても番号�
 |---|---|---|---|---|---|
 | 001 | [project-setup](features/001-project-setup/) | approved | approved | draft（実装済み・実機検証待ち） | M0 |
 | 002 | [sled-control](features/002-sled-control/) | approved | approved※ | approved※ | M1 |
-| 003 | follow-camera | — | — | — | M1 |
-| 004 | stage-generation | — | — | — | M2 |
-| 005 | obstacles-collision | — | — | — | M2 |
-| 006 | game-feel | — | — | — | M3 |
-| 007 | game-flow-ui | — | — | — | M4 |
+| 003 | [follow-camera](features/003-follow-camera/) | approved※ | approved※ | approved※ | M1 |
+| 004 | [stage-generation](features/004-stage-generation/) | approved※ | approved※ | approved※ | M2 |
+| 005 | [obstacles-collision](features/005-obstacles-collision/) | approved※ | approved※ | approved※ | M2 |
+| 006 | [game-feel](features/006-game-feel/) | approved※ | approved※ | approved※ | M3 |
+| 007 | [game-flow-ui](features/007-game-flow-ui/) | approved※ | approved※ | approved※ | M4 |
 | 008 | audio | — | — | — | M5 |
 | 009 | mobile-performance | — | — | — | M6 |
 | 010 | deploy | — | — | — | M6 |
