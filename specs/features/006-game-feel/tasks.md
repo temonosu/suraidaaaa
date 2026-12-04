@@ -15,11 +15,13 @@ updated: 2026-12-04
 - [x] T-FEEL-05 tuning の `vfx` セクションと `feel` の追加分、GameSim の `scrape` イベント (REQ-FEEL-13)
 - [x] T-FEEL-06 `screenFxState.ts`、`screenFxShader.ts`、`ScreenFx`（後処理、warmUp）と描画への接続 (REQ-FEEL-11, REQ-FEEL-12, NFR-FEEL-02)
 - [x] T-FEEL-07 `Sparks`、`EdgeGlow`、eventFeedback の scrape (REQ-FEEL-13)
+- [ ] T-FEEL-08 `compileForTargets`、`GameView.warmUp`（シーンを画面と後処理のターゲットの両方で準備、作り直したら準備し直す） (NFR-FEEL-02) — 🔒 claude@claude/gallant-davinci-larg6o
 
 ## テスト
 - [x] T-FEEL-10 scoring と GameSim の演出まわりの単体テスト (REQ-FEEL-01〜08)
 - [x] T-FEEL-11 intensity と eventFeedback の単体テスト (REQ-FEEL-09, REQ-FEEL-10)
 - [x] T-FEEL-12 screenFxState と scrape の単体テスト (REQ-FEEL-11, REQ-FEEL-12, REQ-FEEL-13)
+- [ ] T-FEEL-13 `compileForTargets` の単体テストと、プレイ中に新しいシェーダーを作らない E2E (NFR-FEEL-02) — 🔒 claude@claude/gallant-davinci-larg6o
 
 ## 手動検証（実機）
 | 項目 | 対応 | 端末 | 結果 | 日付 |
@@ -33,7 +35,7 @@ updated: 2026-12-04
 | 画面効果の間も FPS が落ちすぎない。最初の効果で止まらない | NFR-FEEL-02 | ミドルレンジのスマホ | | |
 
 ## 完了条件
-- [x] すべてのタスクが完了している
+- [ ] すべてのタスクが完了している
 - [x] 品質ゲートが通る
 - [ ] すべての受け入れ基準を検証済み
 - [ ] status を implemented にし、specs/README.md の一覧を更新した
