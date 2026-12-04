@@ -33,6 +33,29 @@ describe('コースに沿った描画', () => {
     expect(Math.max(...ends)).toBeLessThanOrEqual(0 + 1e-9);
   });
 
+  it('[REQ-STAGE-08] [REQ-COURSE-05] glTF の塀は部品の長さに近い区間に分け、模様を引き伸ばさない', () => {
+    const layout = buildTileLayout(60, 7);
+    const unit = 4;
+    const split = splitLongPlacements(layout, tuning.course.scenerySplit, (id) =>
+      id === 'env.block-wall' ? unit : 1,
+    );
+    const walls = split.filter((p) => p.id === 'env.block-wall');
+    const total = (ps: typeof layout) =>
+      ps.filter((p) => p.id === 'env.block-wall').reduce((s, p) => s + (p.length ?? 0), 0);
+    expect(total(split)).toBeCloseTo(total(layout));
+    for (const p of walls) {
+      // 区間の数を丸めるので、部品の長さの ±半分の範囲に収まる
+      expect(p.length ?? 0).toBeGreaterThan(unit * 0.66);
+      expect(p.length ?? 0).toBeLessThan(unit * 1.5);
+    }
+    // 部品の長さが 1 のもの（生け垣の仮アセット）は、これまでどおり上限で分ける
+    const hedges = split.filter((p) => p.id === 'env.hedge');
+    expect(hedges.length).toBe(
+      splitLongPlacements(layout, tuning.course.scenerySplit).filter((p) => p.id === 'env.hedge')
+        .length,
+    );
+  });
+
   it('[REQ-COURSE-05] 最も急なカーブでも、分けた背景の部品のふくらみは道の外側に収まる', () => {
     // 弦の長さ L、半径 R のふくらみ（サジッタ）は L²/(8R)
     const sagitta = tuning.course.scenerySplit ** 2 / (8 * tuning.course.minRadius);

@@ -24,15 +24,26 @@ export function visibleTiles(
  * 長さ可変の背景（塀・生け垣・電線）を maxLength 以下に分ける（REQ-COURSE-05）。
  * カーブでも、まっすぐな部品が道にはみ出さないようにするため。
  */
-export function splitLongPlacements(layout: readonly Placement[], maxLength: number): Placement[] {
+export function splitLongPlacements(
+  layout: readonly Placement[],
+  maxLength: number,
+  moduleLength: (id: AssetId) => number = () => 1,
+): Placement[] {
   const out: Placement[] = [];
   for (const p of layout) {
     const len = p.length;
-    if (len === undefined || len <= maxLength || !ASSETS[p.id].variableLength) {
+    if (len === undefined || !ASSETS[p.id].variableLength) {
       out.push(p);
       continue;
     }
-    const n = Math.ceil(len / maxLength);
+    // 部品の長さ（glTF）に近い区間に分け、模様を引き伸ばさない（004 design の補足）
+    const unit = moduleLength(p.id);
+    const byModule = unit > 1 ? Math.max(1, Math.round(len / unit)) : 1;
+    const n = Math.max(Math.ceil(len / maxLength), byModule);
+    if (n === 1) {
+      out.push(p);
+      continue;
+    }
     const piece = len / n;
     for (let k = 0; k < n; k++) {
       // タイルの中では z が奥へ負。中心 p.z から手前（+）側の端を起点に並べる
@@ -70,6 +81,7 @@ export class Scenery {
     const layout = splitLongPlacements(
       buildTileLayout(scenery.tileLength, sled.roadHalfWidth * 2),
       tuning.course.scenerySplit,
+      (id) => factory.moduleLength(id),
     );
     const byId = new Map<AssetId, Placement[]>();
     for (const p of layout) byId.set(p.id, [...(byId.get(p.id) ?? []), p]);

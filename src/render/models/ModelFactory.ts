@@ -1,5 +1,6 @@
 import type { BufferGeometry, Object3D } from 'three';
 import {
+  Box3,
   Color,
   Group,
   InstancedMesh,
@@ -47,6 +48,11 @@ export interface ModelFactory {
   createInstanced(id: string, count: number): InstancedModel;
   /** その ID が glTF で表示されるか（テストとデバッグ用） */
   isGltf(id: AssetId): boolean;
+  /**
+   * 長さ可変のアセットの、部品1つの長さ（m）。glTF は長さ 1 に揃えてあるので、
+   * Z の拡大率 = 置く長さ。仮アセットと、長さ可変でないアセットは 1
+   */
+  moduleLength(id: AssetId): number;
 }
 
 export interface ModelFactoryDeps {
@@ -71,6 +77,38 @@ function extractGltfParts(root: Object3D): RenderPart[] {
 }
 
 /**
+ * 長さ可変のアセットの glTF を、長さ方向 Z・長さ 1・Z の中心 0 に揃える（001 design）。
+ * 長さ方向が X で作られていれば（X の大きさ > Z の大きさ）、Y 軸まわりに 90 度回す。
+ * @returns 揃える前の部品の長さ（m）
+ */
+export function normalizeLengthParts(geometries: readonly BufferGeometry[]): number {
+  const box = new Box3();
+  const each = new Box3();
+  const measure = (): void => {
+    box.makeEmpty();
+    for (const g of geometries) {
+      g.computeBoundingBox();
+      if (g.boundingBox) box.union(each.copy(g.boundingBox));
+    }
+  };
+  measure();
+  if (box.isEmpty()) return 1;
+  if (box.max.x - box.min.x > box.max.z - box.min.z) {
+    for (const g of geometries) g.rotateY(Math.PI / 2);
+    measure();
+  }
+  const length = box.max.z - box.min.z;
+  if (!(length > 0)) return 1;
+  const center = (box.max.z + box.min.z) / 2;
+  for (const g of geometries) {
+    g.translate(0, 0, -center);
+    g.scale(1, 1, 1 / length);
+    g.computeBoundingBox();
+  }
+  return length;
+}
+
+/**
  * アセットID から 3D モデルを作る（REQ-SETUP-15, REQ-SETUP-16）。
  * manifest に glb があればそれを使い、なければ（または読み込みに失敗したら）仮アセットを使う。
  */
@@ -78,6 +116,7 @@ export function createModelFactory(deps: ModelFactoryDeps): ModelFactory {
   const materials = new MaterialCache();
   const placeholderCache = new Map<string, RenderPart[]>();
   const gltfCache = new Map<AssetId, RenderPart[]>();
+  const modules = new Map<AssetId, number>();
 
   function placeholderParts(id: string): RenderPart[] {
     let parts = placeholderCache.get(id);
@@ -111,6 +150,9 @@ export function createModelFactory(deps: ModelFactoryDeps): ModelFactory {
             const root = await deps.loadGltf(url);
             const parts = extractGltfParts(root);
             if (parts.length === 0) throw new Error('メッシュが含まれていません');
+            if (ASSETS[id].variableLength) {
+              modules.set(id, normalizeLengthParts(parts.map((p) => p.geometry)));
+            }
             gltfCache.set(id, parts);
           } catch (e) {
             deps.warn(
@@ -181,6 +223,10 @@ export function createModelFactory(deps: ModelFactoryDeps): ModelFactory {
 
     isGltf(id) {
       return gltfCache.has(id);
+    },
+
+    moduleLength(id) {
+      return gltfCache.has(id) ? (modules.get(id) ?? 1) : 1;
     },
   };
 }

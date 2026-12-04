@@ -17,7 +17,7 @@ export interface Placement {
  * 道幅の外側に収まっているかを確かめるために使う（REQ-STAGE-08）。
  */
 export const SCENERY_HALF_WIDTH: Readonly<Partial<Record<AssetId, number>>> = {
-  'env.block-wall': 0.075,
+  'env.block-wall': 0.1, // 本番モデルの厚さ 0.2m の半分（仮アセットは 0.15m）
   'env.hedge': 0.3,
   'env.house': 3.5,
   'env.apartment': 4, // 90 度回して置くので、奥行 8m の半分

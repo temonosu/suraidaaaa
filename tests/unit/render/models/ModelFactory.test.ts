@@ -1,6 +1,9 @@
 import { BoxGeometry, Group, InstancedMesh, Mesh, MeshBasicMaterial } from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { createModelFactory } from '../../../../src/render/models/ModelFactory.ts';
+import {
+  createModelFactory,
+  normalizeLengthParts,
+} from '../../../../src/render/models/ModelFactory.ts';
 
 function fakeGltf(): Group {
   const root = new Group();
@@ -82,5 +85,35 @@ describe('ModelFactory（インスタンス化）', () => {
     expect(c.getHex()).toBe(0xffffff);
     mesh.getColorAt(1, c);
     expect(c.getHex()).toBe(0xff0000);
+  });
+
+  it('[REQ-SETUP-16] 長さ方向が X で作られた長さ可変の glTF は、Z 方向・長さ 1 に揃える', () => {
+    // 本番の塀と同じ形：幅 4m（X）× 高さ 1.5m × 厚さ 0.2m、手前に寄った原点
+    const g = new BoxGeometry(4, 1.5, 0.2).translate(0, 0.75, 0.3);
+    const length = normalizeLengthParts([g]);
+    expect(length).toBeCloseTo(4);
+    const box = g.boundingBox;
+    expect(box?.max.z).toBeCloseTo(0.5);
+    expect(box?.min.z).toBeCloseTo(-0.5);
+    // 厚さは X に移り、底面は地面のまま
+    expect((box?.max.x ?? 0) - (box?.min.x ?? 0)).toBeCloseTo(0.2);
+    expect(box?.min.y).toBeCloseTo(0);
+  });
+
+  it('[REQ-SETUP-16] 長さ可変の glTF は部品の長さを返し、それ以外と仮アセットは 1', async () => {
+    const wall = (): Group => {
+      const root = new Group();
+      root.add(new Mesh(new BoxGeometry(4, 1.5, 0.2), new MeshBasicMaterial()));
+      return root;
+    };
+    const f = createModelFactory({
+      manifest: { 'env.block-wall': '/w.glb', 'obs.car': '/c.glb' },
+      loadGltf: (url) => Promise.resolve(url === '/w.glb' ? wall() : fakeGltf()),
+      warn: vi.fn(),
+    });
+    await f.preload(['env.block-wall', 'obs.car', 'env.hedge']);
+    expect(f.moduleLength('env.block-wall')).toBeCloseTo(4);
+    expect(f.moduleLength('obs.car')).toBe(1);
+    expect(f.moduleLength('env.hedge')).toBe(1);
   });
 });
