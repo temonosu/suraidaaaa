@@ -137,6 +137,8 @@ export interface CourseTuning {
   roadStep: number;
   groundHalfWidth: number;
   scenerySplit: number;
+  /** 坂の頂上で浮くのに要る、遠心力が重力を超える分（m/s²。REQ-COURSE-09） */
+  hopMinAccel: number;
 }
 
 export interface SnowTuning {
@@ -376,12 +378,13 @@ export const tuning: Tuning = {
     slopeCruiseGain: 2.5,
     minCruiseFactor: 0.75,
     maxCruiseFactor: 1.35,
-    maxGrade: 0.12,
+    maxGrade: 0.16,
     minRadius: 100,
     pathStep: 1,
     roadStep: 2,
     groundHalfWidth: 80,
     scenerySplit: 10,
+    hopMinAccel: 3,
   },
   feel: {
     nearMissGap: 0.6,

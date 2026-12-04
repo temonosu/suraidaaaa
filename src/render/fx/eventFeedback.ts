@@ -27,6 +27,8 @@ export function eventFeedback(ev: GameEvent): Feedback {
       return { text: 'BOOST!!', className: 'pop-boost', trauma: 0.45, vibrateMs: 30 };
     case 'jump':
       return { ...NONE, trauma: 0.1 };
+    case 'hop':
+      return { ...NONE, trauma: 0.06 };
     case 'trick':
       return {
         text: `TRICK ×${ev.turns} +${ev.points}`,

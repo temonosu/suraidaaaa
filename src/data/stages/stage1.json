@@ -2,17 +2,17 @@
   "id": "stage1",
   "name": "雪の住宅街",
   "seed": 20261204,
-  "length": 2850,
-  "parTime": 58,
+  "length": 7100,
+  "parTime": 130,
   "rank": {
-    "S": 25000,
-    "A": 15000,
-    "B": 9000
+    "S": 76000,
+    "A": 46000,
+    "B": 27000
   },
   "segments": [
     {
       "from": 0,
-      "to": 700,
+      "to": 1200,
       "cruiseSpeed": 38,
       "rowSpacing": [34, 46],
       "obstacleChance": 0.55,
@@ -28,8 +28,8 @@
       "boostPadChance": 0.06
     },
     {
-      "from": 700,
-      "to": 1700,
+      "from": 1200,
+      "to": 2500,
       "cruiseSpeed": 44,
       "rowSpacing": [26, 36],
       "obstacleChance": 0.8,
@@ -48,8 +48,48 @@
       "boostPadChance": 0.08
     },
     {
-      "from": 1700,
-      "to": 2700,
+      "from": 2500,
+      "to": 3300,
+      "cruiseSpeed": 46,
+      "rowSpacing": [32, 42],
+      "obstacleChance": 0.45,
+      "maxObstacles": 1,
+      "obstacles": {
+        "obs.traffic-cone": 3,
+        "obs.trash-station": 2,
+        "obs.bicycle": 2,
+        "obs.car": 1,
+        "obs.kei-truck": 1
+      },
+      "coinChance": 0.75,
+      "fuelChance": 0.15,
+      "rampChance": 0.18,
+      "boostPadChance": 0.18
+    },
+    {
+      "from": 3300,
+      "to": 4900,
+      "cruiseSpeed": 48,
+      "rowSpacing": [24, 32],
+      "obstacleChance": 0.88,
+      "maxObstacles": 2,
+      "obstacles": {
+        "obs.car": 2,
+        "obs.kei-truck": 2,
+        "obs.construction-sign": 2,
+        "obs.vending-machine": 1,
+        "obs.traffic-cone": 2,
+        "obs.bicycle": 1,
+        "obs.trash-station": 1
+      },
+      "coinChance": 0.5,
+      "fuelChance": 0.12,
+      "rampChance": 0.1,
+      "boostPadChance": 0.1
+    },
+    {
+      "from": 4900,
+      "to": 6900,
       "cruiseSpeed": 52,
       "rowSpacing": [20, 28],
       "obstacleChance": 0.95,
@@ -70,8 +110,8 @@
       "boostPadChance": 0.1
     },
     {
-      "from": 2700,
-      "to": 2850,
+      "from": 6900,
+      "to": 7100,
       "cruiseSpeed": 55,
       "rowSpacing": [30, 30],
       "obstacleChance": 0,
@@ -121,9 +161,69 @@
         "turn": 25
       },
       {
-        "from": 2600,
-        "to": 2760,
+        "from": 2650,
+        "to": 2850,
+        "turn": -25
+      },
+      {
+        "from": 3050,
+        "to": 3250,
+        "turn": 30
+      },
+      {
+        "from": 3450,
+        "to": 3600,
         "turn": -20
+      },
+      {
+        "from": 3800,
+        "to": 4000,
+        "turn": 35
+      },
+      {
+        "from": 4200,
+        "to": 4350,
+        "turn": -30
+      },
+      {
+        "from": 4550,
+        "to": 4750,
+        "turn": 25
+      },
+      {
+        "from": 4950,
+        "to": 5150,
+        "turn": -35
+      },
+      {
+        "from": 5300,
+        "to": 5450,
+        "turn": 30
+      },
+      {
+        "from": 5650,
+        "to": 5850,
+        "turn": -25
+      },
+      {
+        "from": 6000,
+        "to": 6200,
+        "turn": 35
+      },
+      {
+        "from": 6350,
+        "to": 6500,
+        "turn": -30
+      },
+      {
+        "from": 6650,
+        "to": 6800,
+        "turn": 20
+      },
+      {
+        "from": 6950,
+        "to": 7050,
+        "turn": -15
       }
     ],
     "slopes": [
@@ -133,19 +233,29 @@
         "rise": -10
       },
       {
+        "from": 560,
+        "to": 620,
+        "rise": 5
+      },
+      {
+        "from": 620,
+        "to": 680,
+        "rise": -5
+      },
+      {
         "from": 800,
-        "to": 980,
-        "rise": -14
+        "to": 1000,
+        "rise": -18
       },
       {
         "from": 1150,
         "to": 1300,
-        "rise": 8
+        "rise": 10
       },
       {
         "from": 1450,
-        "to": 1650,
-        "rise": -16
+        "to": 1750,
+        "rise": -30
       },
       {
         "from": 1880,
@@ -153,14 +263,129 @@
         "rise": 9
       },
       {
-        "from": 2200,
-        "to": 2450,
-        "rise": -20
+        "from": 2100,
+        "to": 2160,
+        "rise": 5
       },
       {
-        "from": 2580,
-        "to": 2720,
-        "rise": -10
+        "from": 2160,
+        "to": 2220,
+        "rise": -5
+      },
+      {
+        "from": 2220,
+        "to": 2280,
+        "rise": 5
+      },
+      {
+        "from": 2280,
+        "to": 2340,
+        "rise": -5
+      },
+      {
+        "from": 2600,
+        "to": 2900,
+        "rise": -28
+      },
+      {
+        "from": 3000,
+        "to": 3180,
+        "rise": 14
+      },
+      {
+        "from": 3300,
+        "to": 3360,
+        "rise": 5
+      },
+      {
+        "from": 3360,
+        "to": 3420,
+        "rise": -5
+      },
+      {
+        "from": 3550,
+        "to": 3850,
+        "rise": -32
+      },
+      {
+        "from": 3950,
+        "to": 4100,
+        "rise": 12
+      },
+      {
+        "from": 4300,
+        "to": 4360,
+        "rise": 5
+      },
+      {
+        "from": 4360,
+        "to": 4420,
+        "rise": -5
+      },
+      {
+        "from": 4420,
+        "to": 4480,
+        "rise": 5
+      },
+      {
+        "from": 4480,
+        "to": 4540,
+        "rise": -5
+      },
+      {
+        "from": 4700,
+        "to": 5000,
+        "rise": -24
+      },
+      {
+        "from": 5100,
+        "to": 5250,
+        "rise": 12
+      },
+      {
+        "from": 5400,
+        "to": 5460,
+        "rise": 5
+      },
+      {
+        "from": 5460,
+        "to": 5520,
+        "rise": -5
+      },
+      {
+        "from": 5600,
+        "to": 5900,
+        "rise": -22
+      },
+      {
+        "from": 6000,
+        "to": 6150,
+        "rise": 10
+      },
+      {
+        "from": 6250,
+        "to": 6310,
+        "rise": 5
+      },
+      {
+        "from": 6310,
+        "to": 6370,
+        "rise": -5
+      },
+      {
+        "from": 6400,
+        "to": 6640,
+        "rise": -18
+      },
+      {
+        "from": 6700,
+        "to": 6760,
+        "rise": 4
+      },
+      {
+        "from": 6760,
+        "to": 6820,
+        "rise": -4
       }
     ]
   }

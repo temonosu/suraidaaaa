@@ -43,7 +43,7 @@ describe('コース形状の定義', () => {
         ],
       },
       { slopes: [{ from: 900, to: 1100, rise: -5 }] },
-      { slopes: [{ from: 0, to: 100, rise: -10 }] }, // 最大勾配 15%
+      { slopes: [{ from: 0, to: 100, rise: -12 }] }, // 最大勾配 18%
       { curves: [{ from: 0, to: 100, turn: 60 }] }, // 半径 約 64m
       { curves: [{ from: 0, to: 100 }] },
       { slopes: 'x' },
@@ -138,6 +138,13 @@ describe('ステージ1の起伏', () => {
     );
     expect(course.slopes.filter((s) => s.rise < 0).length).toBeGreaterThanOrEqual(2);
     expect(course.slopes.filter((s) => s.rise > 0).length).toBeGreaterThanOrEqual(1);
+    // 大きな坂（高さ 20m 以上）と、短いうねり（上ってすぐ下る、長さ 80m 以下の坂の組）がある
+    expect(course.slopes.filter((s) => Math.abs(s.rise) >= 20).length).toBeGreaterThanOrEqual(3);
+    const rolls = course.slopes.filter((s, i) => {
+      const next = course.slopes[i + 1];
+      return s.rise > 0 && s.to - s.from <= 80 && next?.from === s.to && next.rise < 0;
+    });
+    expect(rolls.length).toBeGreaterThanOrEqual(4);
   });
 
   it('[REQ-COURSE-04] カーブの有無で、配置の生成結果は変わらない', () => {

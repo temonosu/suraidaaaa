@@ -126,6 +126,18 @@ export function gradeAt(c: CourseDef, s: number): number {
   return g;
 }
 
+/** 地面の高さの曲がり具合（高さの2階微分、1/m）。負なら坂の頂上のように上に凸（REQ-COURSE-09） */
+export function curvatureAt(c: CourseDef, s: number): number {
+  let k = 0;
+  for (const sl of c.slopes) {
+    if (s <= sl.from || s >= sl.to) continue;
+    const len = sl.to - sl.from;
+    const u = (s - sl.from) / len;
+    k += (sl.rise * (6 - 12 * u)) / (len * len);
+  }
+  return k;
+}
+
 /** 坂による巡航速度の倍率（REQ-COURSE-03） */
 export function cruiseFactor(grade: number, t: CourseTuning): number {
   return clamp(1 - grade * t.slopeCruiseGain, t.minCruiseFactor, t.maxCruiseFactor);

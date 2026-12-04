@@ -14,11 +14,14 @@ updated: 2026-12-04
 - [x] T-STAGE-03 `stage1.json` と tuning の `stage` セクション (REQ-STAGE-01, REQ-STAGE-03)
 - [x] T-STAGE-04 背景：`sceneryLayout.ts` へ移動し、`Scenery` を作る (REQ-STAGE-08)
 - [x] T-STAGE-05 `town.ts`、タイルの種類ごとの配置、`Scenery` の割り当て、土手の切れ目と横道の路面、`env.tree` (REQ-STAGE-09, REQ-STAGE-10, REQ-SNOW-05)
+- [x] T-STAGE-06 stage1.json の区間を 7100m に合わせる（ひと息の区間を追加。ADR 0007） (REQ-STAGE-03)
+- [ ] T-STAGE-07 商店の区画と家の種類：アセットの登録、`town.ts`・`sceneryLayout.ts`、`Scenery` のインスタンスを詰めて並べる (REQ-STAGE-11) — 🔒 claude@claude/gallant-davinci-larg6o
 
 ## テスト
 - [x] T-STAGE-10 stageDef と generateStage の単体テスト (REQ-STAGE-01〜07, NFR-STAGE-01)
 - [x] T-STAGE-11 背景の配置の単体テスト (REQ-STAGE-08)
 - [x] T-STAGE-12 交差点・横道・区画の単体テスト (REQ-STAGE-09, REQ-STAGE-10, REQ-SNOW-05)
+- [ ] T-STAGE-13 商店の区画と家の種類の単体テスト (REQ-STAGE-11) — 🔒 claude@claude/gallant-davinci-larg6o
 
 ## 手動検証（実機）
 | 項目 | 対応 | 端末 | 結果 | 日付 |
@@ -28,7 +31,7 @@ updated: 2026-12-04
 | 序盤はやさしく、終盤は密で盛り上がる | US-2 | iPhone / Android | | |
 
 ## 完了条件
-- [x] すべてのタスクが完了している
+- [ ] すべてのタスクが完了している
 - [x] 品質ゲートが通る
 - [ ] すべての受け入れ基準を検証済み
 - [ ] status を implemented にし、specs/README.md の一覧を更新した

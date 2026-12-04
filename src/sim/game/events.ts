@@ -18,6 +18,8 @@ export type GameEvent =
   | { readonly type: 'boostEnd' }
   | { readonly type: 'jump'; readonly entityId: number }
   | { readonly type: 'land' }
+  /** 坂の頂上で浮いた（REQ-COURSE-09） */
+  | { readonly type: 'hop' }
   | { readonly type: 'trick'; readonly turns: number; readonly points: number }
   | { readonly type: 'boostPad'; readonly entityId: number }
   | { readonly type: 'goal'; readonly time: number }

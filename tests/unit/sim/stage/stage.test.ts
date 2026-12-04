@@ -25,8 +25,8 @@ const segs = (raw: Record<string, unknown>): Record<string, unknown>[] =>
 describe('ステージ定義', () => {
   it('[REQ-STAGE-01] stage1.json とテスト用ステージを読み込める', () => {
     expect(stage1.id).toBe('stage1');
-    expect(stage1.length).toBe(2850);
-    expect(stage1.segments).toHaveLength(4);
+    expect(stage1.length).toBe(7100);
+    expect(stage1.segments).toHaveLength(6);
     expect(parseStageDef(testRaw).length).toBe(400);
   });
 
@@ -62,9 +62,10 @@ describe('ステージ定義', () => {
 
   it('[REQ-STAGE-03] segmentAt は距離が属する区間を返す', () => {
     expect(segmentAt(stage1, 0).cruiseSpeed).toBe(38);
-    expect(segmentAt(stage1, 699).cruiseSpeed).toBe(38);
-    expect(segmentAt(stage1, 700).cruiseSpeed).toBe(44);
-    expect(segmentAt(stage1, 2000).cruiseSpeed).toBe(52);
+    expect(segmentAt(stage1, 1199).cruiseSpeed).toBe(38);
+    expect(segmentAt(stage1, 1200).cruiseSpeed).toBe(44);
+    expect(segmentAt(stage1, 3000).cruiseSpeed).toBe(46);
+    expect(segmentAt(stage1, 5000).cruiseSpeed).toBe(52);
     expect(segmentAt(stage1, 9999).cruiseSpeed).toBe(55);
   });
 });

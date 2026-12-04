@@ -13,7 +13,7 @@ import { applyCrash, lateralLimit, stepSled } from '../sled/sledPhysics.ts';
 import { copySledState, createSledState, type SledState } from '../sled/sledState.ts';
 import type { Entity } from '../stage/entity.ts';
 import { footprint, type Footprint } from '../stage/footprint.ts';
-import { cruiseFactor, gradeAt } from '../stage/course.ts';
+import { cruiseFactor, curvatureAt, gradeAt } from '../stage/course.ts';
 import { generateStage } from '../stage/generateStage.ts';
 import { segmentAt, type StageDef } from '../stage/stageDef.ts';
 import { NO_INPUT, type InputFrame } from '../types.ts';
@@ -46,6 +46,10 @@ export class GameSim {
   spin = 0;
   prevSpin = 0;
   spinDir: -1 | 1 = 1;
+  /** 坂の頂上で浮いている（REQ-COURSE-09）。フリックするまで回らない */
+  hop = false;
+  /** 浮いている間にフリックした */
+  spinning = false;
 
   // ブースト（REQ-FEEL-04, 05）
   boostGauge = 0;
@@ -131,7 +135,10 @@ export class GameSim {
     this.time += simDt;
 
     // 2. 空中のフリックで回転の向きを変える
-    if (this.airborne && input.flick !== 0) this.spinDir = input.flick;
+    if (this.airborne && input.flick !== 0) {
+      this.spinDir = input.flick;
+      this.spinning = true;
+    }
 
     // 道の端より先への操作を溜める（REQ-FEEL-13）
     if (this.scrapeCooldown > 0) this.scrapeCooldown = Math.max(this.scrapeCooldown - dt, 0);
@@ -152,7 +159,8 @@ export class GameSim {
 
     this.checkScrape();
 
-    // 4. 縦の運動
+    // 4. 縦の運動。坂の頂上で、遠心力が重力に勝つと浮く（REQ-COURSE-09）
+    if (!this.airborne) this.checkHop();
     if (this.airborne) this.stepAir(simDt);
 
     // 5, 6. 当たり判定とニアミス
@@ -238,12 +246,40 @@ export class GameSim {
     this.scrapeCooldown = feel.scrapeInterval;
   }
 
+  /** 地面の曲がりについていけないほど速ければ、地面から離れる（REQ-COURSE-09） */
+  private checkHop(): void {
+    const { feel, course } = this.t;
+    const v = this.sled.speed;
+    const lift = -v * v * curvatureAt(this.stage.course, this.sled.distance) - feel.gravity;
+    if (lift < course.hopMinAccel) return;
+    this.airborne = true;
+    this.hop = true;
+    this.spinning = false;
+    this.vy = 0;
+    this.events.push({ type: 'hop' });
+  }
+
   private stepAir(dt: number): void {
     const { feel, score } = this.t;
-    this.vy -= feel.gravity * dt;
+    // y は地面からの高さ。地面が上に凸なら（頂上の先で下がっていく）、その分だけ離れていく
+    const v = this.sled.speed;
+    this.vy += (-feel.gravity - v * v * curvatureAt(this.stage.course, this.sled.distance)) * dt;
     this.y += this.vy * dt;
-    this.spin += this.spinDir * feel.spinSpeed * dt;
+    if (!this.hop || this.spinning) this.spin += this.spinDir * feel.spinSpeed * dt;
+    if (this.y <= 0 && this.hop && !this.spinning) {
+      // フリックせずに着地：トリックにしない
+      this.y = 0;
+      this.vy = 0;
+      this.spin = 0;
+      this.prevSpin = 0;
+      this.airborne = false;
+      this.hop = false;
+      this.events.push({ type: 'land' });
+      return;
+    }
     if (this.y <= 0) {
+      this.hop = false;
+      this.spinning = false;
       const turns = trickTurns(this.spin);
       const points = addComboScore(this.score, trickBase(this.spin, score), score);
       this.score.tricks += 1;
