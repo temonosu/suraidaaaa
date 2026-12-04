@@ -18,14 +18,18 @@ updated: 2026-12-04
 - [x] T-SNOW-08 `sampleTrail`、`NearSnow`（近くの路面とソリの溝）、遠くの道路の discard、`SledTrail` の削除 (REQ-SNOW-03, REQ-SNOW-06, NFR-SNOW-01)
 - [x] T-SNOW-09 `SnowField`（動的なハイトマップ）と、NearSnow での書き込み・テクスチャ・シェーダーへの接続。`TrailPoints`、`sampleTrail` の削除 (REQ-SNOW-03, REQ-SNOW-06)
 - [x] T-SNOW-14 車のわだち（`snow.rut*`、シェーダーの rut）を外す (REQ-SNOW-02)
-- [x] T-SNOW-15 `palette.ts`、雪の地面と上向きの面の雪のシェーダーをパレット・帯・質感の細部に変える、tuning の追加分 (REQ-SNOW-07, REQ-SNOW-01, REQ-SNOW-02)
+- [x] T-SNOW-15 `palette.ts`、雪の地面と上向きの面の雪のシェーダーをパレット・帯・質感の細部に変える、tuning の追加分 (REQ-SNOW-07, REQ-SNOW-01, REQ-SNOW-02)（T-SNOW-18 で置き換え）
+- [ ] T-SNOW-17 `SnowField` を R・G の 512 × 512 に作り直す。NearSnow の 8bit テクスチャと行ごとの送信、近くの路面の高さの式と有限差分の法線、`texelFetch` をやめる (REQ-SNOW-03, REQ-SNOW-06, NFR-SNOW-01) — 🔒 claude@claude/gallant-davinci-larg6o
+- [ ] T-SNOW-18 `snowShading.ts`、雪の地面と上向きの面の雪のシェーダーをラップディフューズ・リム光・きらめき・押し固めの青みに変える。`palette.ts` の削除、tuning の入れ替え、デバッグパネル (REQ-SNOW-07, REQ-SNOW-01, REQ-SNOW-02) — 🔒 claude@claude/gallant-davinci-larg6o
+- [ ] T-SNOW-19 `look.ts`（ACES、露出、太陽の向き）、tuning の `light`、GameView の光、画面効果の後処理のトーンマッピング (REQ-SNOW-08) — 🔒 claude@claude/gallant-davinci-larg6o
 
 ## テスト
 - [x] T-SNOW-10 snowAmount、hasSnowCover、decorate、TrailPoints、carveRate の単体テスト (REQ-SNOW-01, REQ-SNOW-03, REQ-SNOW-04)
 - [x] T-SNOW-11 bankHeight、bankJitter、buildBankedGround の単体テスト (REQ-SNOW-05)
 - [x] T-SNOW-12 sampleTrail の単体テスト (REQ-SNOW-03)（T-SNOW-13 で置き換え）
 - [x] T-SNOW-13 SnowField の単体テスト（TrailPoints、sampleTrail のテストを置き換える） (REQ-SNOW-03)
-- [x] T-SNOW-16 paletteAt、bandTone、snowTone の単体テスト (REQ-SNOW-07)
+- [x] T-SNOW-16 paletteAt、bandTone、snowTone の単体テスト (REQ-SNOW-07)（T-SNOW-20 で置き換え）
+- [ ] T-SNOW-20 SnowField（R・G）、snowShading、look の単体テスト。palette のテストの削除 (REQ-SNOW-03, REQ-SNOW-07, REQ-SNOW-08) — 🔒 claude@claude/gallant-davinci-larg6o
 
 ## 手動検証（実機）
 | 項目 | 対応 | 端末 | 結果 | 日付 |
@@ -33,14 +37,15 @@ updated: 2026-12-04
 | 屋根や塀の上に雪が積もって見える。ソリや取得物は白くならない | REQ-SNOW-01 | iPhone / Android | | |
 | 道路が圧雪に見え、道幅が分かる。きらめきがうるさくない | REQ-SNOW-02 | iPhone / Android | | |
 | でこぼこに陰影があり、雪に厚みがある。土手が自然で、遠くでちらつかない | REQ-SNOW-02, REQ-SNOW-05 | iPhone / Android | | |
-| ソリの跡が溝として滑走部から出て、縁が盛り上がり、横の動きで曲がる | REQ-SNOW-03 | iPhone / Android | | |
+| ソリの跡が2本の溝として滑走部から出て、縁が盛り上がり、横の動きで曲がる。曲がる外側の縁が高い | REQ-SNOW-03 | iPhone / Android | | |
 | 近くの路面に凹凸があり、遠くの道路や土手との継ぎ目が見えない。ソリが雪に埋もれない | REQ-SNOW-06 | iPhone / Android | | |
 | 横に動くと外側に雪煙が上がる | REQ-SNOW-04 | iPhone / Android | | |
-| 雪の色がパレット（Fuji morning）に沿い、帯と線がうるさくない。粒、きらめき、照り返しが近くで自然 | REQ-SNOW-07 | iPhone / Android | | |
+| 雪がもふもふに見える：柔らかい陰影、未踏の雪のリム光、きらめき、押し固めた溝の青み。日向はアイボリー〜ペールブルー、陰はアイスブルー | REQ-SNOW-07 | iPhone / Android | | |
+| 雪が白飛びせず、斜光で凹凸と溝の縁がくっきり見える。画面効果の出入りで明るさが跳ねない。家やソリの色が沈みすぎない | REQ-SNOW-08 | iPhone / Android | | |
 | 雪の表現を入れても FPS が保たれる | NFR-SNOW-01 | ミドルレンジのスマホ | | |
 
 ## 完了条件
-- [x] すべてのタスクが完了している
+- [ ] すべてのタスクが完了している
 - [x] 品質ゲートが通る
 - [ ] すべての受け入れ基準を検証済み
 - [ ] status を implemented にし、specs/README.md の一覧を更新した

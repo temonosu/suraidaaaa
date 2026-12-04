@@ -10,19 +10,22 @@ updated: 2026-12-04
 ## 概要
 すべて描画側（`src/render/`）で行い、sim は変えない。
 - 積もった雪は、既存のマテリアルのシェーダーに処理を足す（`onBeforeCompile`）。
-- 雪の地面（道路、道の外、近くの路面）は、柔らかい陰影の `MeshLambertMaterial` に処理を足す。
+- 雪の地面（道路、道の外、近くの路面）は、`MeshLambertMaterial` に処理を足し、光の計算は自前のもの（REQ-SNOW-07）に置き換える。
+- 描画全体の色と光（トーンマッピング、露出、太陽）は `render/scene/look.ts` で決める（REQ-SNOW-08。ADR 0006）。
+- 雪のシェーダーは GLSL ES 1.00 の範囲で書く（`texelFetch`、`textureSize`、ループを使わない。画面上の微分 `dFdx` は WebGL1 でも `OES_standard_derivatives` で使える）。
 - 近くの路面（ハイトマップのソリの跡を含む）と雪煙は、それぞれメッシュ1つ（ドローコール1）。頂点を使い回し、毎フレームの生成はしない。
 
 ## 対応する要件
 | REQ | 対応箇所 |
 |---|---|
 | REQ-SNOW-01 | `render/snow/snowCover.ts`（`snowAmount`、`hasSnowCover`、`applySnowCover`）、`ModelFactory` の `decorate` |
-| REQ-SNOW-07 | `render/snow/palette.ts`（純粋）、`render/snow/snowSurface.ts`、`render/snow/snowCover.ts` |
+| REQ-SNOW-07 | `render/snow/snowShading.ts`（純粋な式と GLSL）、`render/snow/snowSurface.ts`、`render/snow/snowCover.ts` |
+| REQ-SNOW-08 | `render/scene/look.ts`（`applyLook`、`sunDirection`）、`GameView` の光、`render/fx/screenFxShader.ts`（後処理のトーンマッピング） |
 | REQ-SNOW-02 | `render/snow/snowSurface.ts`（`applySnowSurface`）、`CourseGround` |
 | REQ-SNOW-05 | `render/snow/bank.ts`（`bankHeight`、`bankJitter`、`bankOffsets`、純粋）、`CourseGround` の `buildBankedGround` |
 | REQ-SNOW-03 | `render/snow/snowField.ts`（`SnowField`、純粋）、`render/snow/NearSnow.ts` |
 | REQ-SNOW-06 | `render/snow/NearSnow.ts`、`render/snow/snowSurface.ts`（`near`） |
-| REQ-SNOW-04 | `render/fx/intensity.ts` の `carveRate`、`render/fx/CarveSpray.ts` |
+| REQ-SNOW-04 | `render/fx/intensity.ts` の `carveRate`、`render/fx/CarveSpray.ts`、006 の `SnowSpray`（接地位置の雪しぶき） |
 | NFR-SNOW-01 | 上記の作り方。マテリアルは起動時のタイトル画面の描画でコンパイルされる |
 
 ## 上向きの面の雪（REQ-SNOW-01）
@@ -35,13 +38,13 @@ updated: 2026-12-04
   diffuseColor.rgb = mix(diffuseColor.rgb, snowColor, amount)
   ```
   `normal_fragment_maps` の直後に入れる（光の計算の前。トゥーンの陰影はそのまま効く）。インスタンスの色合い（家の色違い）には雪の色は染まらない。
-  光の計算のあと、雪の量に `snow.coverRamp` を掛けた割合で、色をパレットの色（REQ-SNOW-07。`tone = coverTone + (1 − lit) × shadeRange` を帯にしたもの）に置き換える。
+  雪の色 `snow.snowColor` は日向の雪の色（ソフトアイボリー。REQ-SNOW-07）。白飛びはトーンマッピング（REQ-SNOW-08）で抑える。
 - 調整値は uniform をすべてのマテリアルで共有し、lil-gui で変えるとすぐ反映される。
 
 ## 路面の質感（REQ-SNOW-02）
 - 道路と地面には、新しい `MeshLambertMaterial` に `applySnowSurface(material, kind)` で処理を足したものを使う（`kind`：`road` 圧雪、`field` 新雪、`near` 近くの路面）。トゥーンの段を使わず、陰影を滑らかにする（参考画像のふかふかの雪）。
 - 帯のジオメトリの uv（u：0〜1 で横、v：道に沿った距離 m）を使う。
-- 色は REQ-SNOW-07 の「雪の配色と質感」で決める。道路（圧雪）は `snow.roadTone`、道の外（新雪）は `snow.fieldTone` を基本の位置にし、値ノイズ2段で ±`snow.roadMottle` だけずらす（道の外はその半分）
+- 色と陰影は REQ-SNOW-07 の「もふもふのシェーディング」で決める。道路はペールブルーの割合 `snow.roadPale`、道の外は `snow.fieldPale` を基本にし、値ノイズ2段で ±0.75 × `snow.roadMottle` だけずらす（道の外はその半分）
 - 最初から付いている跡（車のわだち）は描かない。道に残る跡はソリの跡（ハイトマップ）だけ
 - 道の外は道路より明るくし、境目を分かるようにする
 - 凹凸の陰影：シェーダーで高さ `h(x, s)`（m）を求め、その傾きで法線を傾ける（`normal_fragment_maps` の直後）。遠くの道路と道の外はジオメトリが平らなので陰影だけ、近くの路面は実際にも同じ高さに動かす（REQ-SNOW-06）
@@ -51,23 +54,33 @@ updated: 2026-12-04
   - 傾き：`h` を 3cm ずらして2回差を取る。道に沿った座標の向きは、画面上の微分（`dFdx`、`dFdy`）から求める
   - 遠くのちらつきを防ぐため、でこぼこはカメラから `snow.bumpRange` m で消す
 
-## 雪の配色と質感（REQ-SNOW-07。ADR 0005）
-- パレット：`snow.palette`（5色。0%、25%、50%、75%、100% の位置）。補間は sRGB の値のまま直線で行い（CSS のグラデーションと同じ）、最後に線形に直して出す。uniform には変換しない sRGB の値を入れる
-- パレット上の位置 `tone`（0 が明るいクリーム、1 が紺）：
+## もふもふのシェーディング（REQ-SNOW-07。ADR 0006）
+- `opaque_fragment` の前で、three の光の計算の結果を、次の自前の計算に置き換える（太陽は `directionalLights[0]`、空の光は `hemisphereLights[0]` の値を使う）。フォグとトーンマッピングはそのあとに three が掛ける
   ```
-  lit    = clamp(dot(法線, 太陽) / dot(上, 太陽), 0, 1)       // 平らな面で 1、太陽に背くほど 0
-  cavity = smoothstep(0, snow.cavityDepth, −ハイトマップの値)   // 凹みの奥（近くの路面だけ）
-  tone   = 基本の位置 + ムラ + (1 − lit) × snow.shadeRange + cavity × snow.cavityTone
+  N = 凹凸（と近くでは雪の粒）で傾けた法線、L = 太陽、V = 視線
+  R = 押し固め（ハイトマップの R。近くの路面だけ。ほかは 0）
+  wrapD  = clamp((dot(N, L) + wrap) / (1 + wrap), 0, 1)          // ラップディフューズ
+  flatD  = 平らな面の wrapD（dot(上, L) で求める）
+  albedo = mix(snowColor, snowPale, pale + ムラ)                  // pale：道路 roadPale、道の外 fieldPale
+  albedo = mix(albedo, packedColor, R × packedTint)               // 押し固めた所は暗く冷たい青
+  shade  = mix(shadowColor, 白, clamp(wrapD / flatD, 0, 1))       // 太陽に背く面ほどアイスブルー
+  col    = albedo × shade × (太陽の色 × wrapD + 空の光の放射照度) / π
+  col   += rimColor × rim × pow(1 − dot(N, V), rimPower) × (1 − R) × 光の明るさ   // フレネルのリム光
+  col   += きらめき
   ```
-- トゥーン（明るさの帯）：`q = tone / snow.band` の整数部ごとに段にし、段の境目（小数部 0.5）を幅 `snow.bandSoft` でなだらかにつなぐ。`snow.bandStrength` で元の `tone` と混ぜる（`bandTone`）
-- 帯の境目の線：小数部が 0.5 の所に、画面上の幅 1.5px の淡い線（パレットの 0% の色）を `snow.contourLine` の強さで引く。画面上で帯が細かくなる遠くでは消す（`fwidth` で判断）
-- 写実的な質感（近くだけ）
-  - 雪の粒：ワールド座標の細かい値ノイズ（約 5cm）で法線を少し傾ける。強さ `snow.grain`、カメラから `snow.grainRange` m で消す
-    - 帯と線は粒を足す前の法線の `lit` で決め、粒による明暗の差 `(lit − 粒を足した lit) × shadeRange` は帯にしたあとに連続した値として足す（粒で帯の境目がうねらないように）
-  - きらめき：ワールド座標の 6cm 角のマスごとに、乱数で傾けた小さな面の向きを決め、太陽と視線の中間の向き（ハーフベクトル）に近い面だけを光らせる（鋭いハイライト）。見る向きが変わると瞬く。明るさ `snow.sparkle`、カメラから `snow.sparkleRange` m で消す
-  - 照り返し：斜めから見るほど（フレネル、5乗）、パレットの 50% の色（空の色）に `snow.sheen` だけ寄せる
-- 出力：光の計算の結果は使わず、パレットの色をそのまま出す（トーンマッピングなし。フォグは掛かる）
-- 純粋な関数（`render/snow/palette.ts`）：`paletteAt(t, palette)`、`bandTone(t, band, soft, strength)`、`snowTone(base, lit, cavity, t)`。シェーダーと同じ式で、単体テストで確かめる
+  - 光の明るさ = (太陽の色 × flatD + 空の光) / π の輝度（リム光が暗い所で浮かないように）
+- 押し固めた所の凹凸：手続きのでこぼこ（`snow.lumpHeight`）と雪の粒は、(1 − R) 倍にする（ふっくらした凹凸を抑える）
+- 雪の粒（近くだけ）：ワールド座標の細かい値ノイズ（約 5cm）の差で法線を少し傾ける。強さ `snow.grain`、カメラから `snow.grainRange` m で消す
+- きらめき（近くだけ）：ワールド座標の 6cm 角のマスごとに、乱数で傾けた小さな面の向きを決め、太陽と視線の中間の向き（ハーフベクトル）とのなす角が小さいときだけ鋭く光らせる（`pow(dot(面, H), 600)`。マスの中の1点だけ）。見る向きや太陽が変わると瞬く。明るさ `snow.sparkle` × 太陽の色、カメラから `snow.sparkleRange` m で消す
+- 色（初期値）：日向 `snow.snowColor` ソフトアイボリー、`snow.snowPale` ペールブルー、陰 `snow.shadowColor` アイスブルー、押し固め `snow.packedColor` スレートブルー、リム光 `snow.rimColor`
+- 純粋な関数（`render/snow/snowShading.ts`）：`wrapDiffuse(nl, wrap)`、`rimLight(nv, power, strength, packed)`、`packedAmount(r, tint)`、`snowHeight(r, g, t)`。シェーダーと同じ式で、単体テストで確かめる
+
+## 色と光（REQ-SNOW-08。ADR 0006）
+- `applyLook(renderer, light)`：`toneMapping = ACESFilmicToneMapping`、`toneMappingExposure = light.exposure`、`outputColorSpace = SRGBColorSpace`。起動時と調整値を変えたときに呼ぶ
+- 画面効果の後処理（006 `ScreenFx`）は、シーンをいったん描画ターゲットに描く。three は描画ターゲットにはトーンマッピングを掛けないので、後処理のシェーダーがシーンを読むときに、three と同じ ACES Filmic の式（露出は uniform）を掛けてから sRGB に直す
+- 太陽：`sunDirection(elevation, azimuth)` = (cos e × sin a, sin e, −cos e × cos a)。方位はワールドの −z（コースの始まりの進む向き）から +x の向きへの角度。初期値は高度 `light.sunElevation` = 22°、方位 `light.sunAzimuth` = 60°（右前方からの斜光。溝の壁に光と陰が付き、前方を見るとハーフベクトルが地面に近くきらめきが出る）
+- 太陽の強さ `light.sunIntensity`、空の光（`HemisphereLight`）の強さ `light.hemiIntensity` で明るさを合わせる
+- 雪以外の物（家、ソリなど）にも同じトーンマッピングと太陽が効く
 
 ## 雪の厚み（REQ-SNOW-05）
 - 道の外の地面を、平らな帯から「断面を持つ帯」に変える（`buildBankedGround`。メッシュは1つのまま）。道幅の内側には地面を作らない（道路と重ならない）
@@ -87,36 +100,35 @@ updated: 2026-12-04
 ## 近くの路面の形（REQ-SNOW-06）
 - `NearSnow`：ソリの `snow.nearBack` m 後ろから `snow.nearAhead` m 前までの道路を覆う、細かい格子のメッシュ1つ（横 `snow.nearColStep` m、縦 `snow.nearRowStep` m ごとの頂点。約 71 × 228 = 1.6 万頂点）
   - 行は道に沿った距離 `k × nearRowStep` に揃える（ソリが動いても頂点が雪の模様の上を滑らない）
-  - 頂点の属性は（横位置 m、行の番号）だけで、変わらない。行ごとの中心の位置、向き、勾配を小さな浮動小数のテクスチャ（行の数 × 2）に入れ、毎フレーム書き換える。頂点シェーダーがそれを読んで位置と法線を作る
-  - 頂点シェーダーで、路面と同じ高さ `h` だけ上下に動かす。前方の端の `snow.nearFade` m、後ろの端の 0.6m、道の端の 0.45m では動きを 0 に戻す（遠くの平らな道路と土手につながる）
+  - 頂点の属性は（横位置 m、行の番号）だけで、変わらない。行ごとの中心の位置、向き、勾配を小さな浮動小数のテクスチャ（行の数 × 2、最近傍）に入れ、毎フレーム書き換える。頂点シェーダーがそれを `texture2D`（行の中心の uv）で読んで位置と法線を作る（GLSL ES 1.00）
+  - 頂点シェーダーで、路面の高さ `h`（REQ-SNOW-03 の式）だけ上下に動かす。前方の端の `snow.nearFade` m、後ろの端の 0.6m、道の端の 0.45m では動きを 0 に戻す（遠くの平らな道路と土手につながる）
   - ソリの真下（横 1.0m、前後 1.6m のなだらかな範囲）は、でこぼこを平らにならす（ソリの影が埋もれないように）
   - 陰影の向き（横と前）は、行の向きと勾配から頂点シェーダーで求めて渡す。形を動かした三角形から画面上の微分で求めると、三角形ごとに陰影が段になるため
 - 遠くの道路は、近くの路面の範囲（`uNearFrom`〜`uNearTo`）を描かない（`discard`）。凹んだ所が平らな道路に隠れないようにするため
 - 視錐台での省略はしない（`frustumCulled = false`）
 
-## ソリの跡：動的なハイトマップ（REQ-SNOW-03）
-- `SnowField`（純粋。three に依存しない）：道に沿った座標の、雪の高さの変化（m）の地図
-  - 横 `snow.fieldCols` マス（道幅いっぱい）、縦 `snow.fieldRows` マス（1マス `snow.fieldCellS` m）の `Float32Array`。0 が手つかずの雪、負が押し固めた所、正が押しのけた雪
+## ソリの跡：動的圧雪（REQ-SNOW-03）
+- `SnowField`（純粋。three に依存しない）：道に沿った座標の、R（沈み込み 0..1）と G（盛り上がり 0..1）の地図
+  - 横 `snow.fieldCols` = 512 マス（道幅いっぱい。1マス約 1.4cm）、縦 `snow.fieldRows` = 512 マス（1マス `snow.fieldCellS` = 0.04m、輪の長さ約 20m）。中では `Float32Array` 2つで持つ
   - 縦は道に沿った距離で輪のように使う（行 = floor(s / fieldCellS) mod fieldRows）。ソリが進んだら、前の新しい行を 0 に戻してから使う。今の行から fieldRows − 4 行より後ろは「古い」として描かない（後ろの端の 1m で薄くする）
   - 距離が戻ったら（新しいプレイ）全部 0 に戻す
-- 書き込み（地面にいる間、毎フレーム）：前のフレームから今までにソリの後ろ（中心の `snow.stampOffset` m）が通った行ごとに、横位置を補間して押す（1フレームで 10m より飛んだら、つながず今の行だけ押す）
-  - ソリの底：中心から幅 ±`snow.hullWidth` m を深さ `snow.hullDepth` m まで押し固める（なだらかな縁）
-  - 滑走部：±`snow.runnerOffset` m に、深さ `snow.grooveDepth` m、幅 `snow.grooveWidth` m のガウス形まで押し固める
-  - 押し固め：目標の高さより高いマスだけを目標まで下げ、下げた分（体積）を左右に分けて数える
-  - 押しのけ：下げた体積の `snow.pushRatio` を、溝の外側 1.7 × 幅の所にガウス形で積む。マスごとに乱数で 0.6〜1.4 倍にする（押しのけた雪の塊）。押しのけの体積の和は、下げた体積 × pushRatio に等しい
-  - 横に速く動いたときも、行ごとの横位置で押すので、滑走部が通った幅だけ削れる
-- 崩れ：毎フレーム、書き込んでいる行の近く（後ろ 3m）の、押しのけて積もった雪（正の分）だけを横方向にならす（`p += k × (左 + 右 − 2p)`、k = min(`snow.slump` × dt, 0.25)。体積は変わらない）。縁が時間とともになだらかになる。押し固めた溝（負の分）は崩れない
-- 着地：空中から地面に戻ったフレームに、ソリの位置に楕円の凹み（深さ `snow.landDepth` m、横 0.6m、前後 1.0m）を押し、同じように押しのける
-- 描画：`SnowField` を半精度の浮動小数のテクスチャ（R16F、線形補間、縦は繰り返し）にして、近くの路面の頂点とフラグメントで読む。毎フレーム、書き換えた行だけを変換して送る
-  - 高さ `h` = でこぼこ × (1 − 押し固めの割合) × ソリの真下のならし ＋ ハイトマップの値。押し固めの割合 = clamp(−値 / 0.03, 0, 1)（固めた所は滑らか）
-  - 陰影の傾きは、ハイトマップを1マスずらして読んだ差も足す
-- 色の帯の跡のメッシュ（旧 `SledTrail`）と、点の記録（旧 `TrailPoints`、`sampleTrail`）は使わない
+- 描き込み（地面にいる間、毎フレーム）：前のフレームから今までにソリの後ろ（中心の `snow.stampOffset` m）が通った行ごとに、横位置を補間して筆を置く（1フレームで 10m より飛んだら、つながず今の行だけ）
+  - 滑走部の筆：±`snow.runnerOffset` m を中心に、幅 `snow.grooveWidth` m のガウス形 `b`（中心で 1）。`R = max(R, b)`
+  - 外周の輪：滑走部の中心からの距離 `d` について `ring = exp(−((|d| − rimRadius) / rimWidth)²)`。左右の滑走部の大きい方を取り、`rimStrength` 倍する
+  - 曲がるときの外側：横の滑り `slip = |Δx / Δs|`、`k = min(slip / snow.turnSlip, 1)`。外側（横に動く向きの反対側。CarveSpray と同じ）の輪を `1 + snow.turnRim × k` 倍にする
+  - `G = max(G × (1 − b), ring × (1 − R))`（溝の中の盛り上がりは消し、押し固めた所には盛らない）。値は 0..1 に収める
+- 着地：空中から地面に戻ったフレームに、ソリの位置に楕円（横 0.6m、前後 1.0m）の凹み `R = max(R, snow.landPress × (1 − smoothstep(0.6, 1, e)))` と、その周りの輪 `G`（e = 1.15 の所）を置く（e は楕円で正規化した距離）
+- 回復（降雪。任意）：`snow.recover`（1/秒。0 なら何もしない）。行ごとに最後に回復を掛けた時刻を持ち、`R, G ×= exp(−recover × 経過時間)`。毎フレーム 16 行ずつ順に掛け、筆を置く行には置く前に掛ける（書き換えた行だけを送る）
+- 描画：8bit の RGBA テクスチャ（512 × 512、R = 沈み込み、G = 盛り上がり。線形補間、縦は繰り返し。WebGL1 でも使える形式）。毎フレーム、書き換えた行だけを 0..255 に直し、行ごとの部分更新（`addUpdateRange`）で送る。作り直しや全部消したときは全体を送る
+  - 高さ `h` = でこぼこ × (1 − R) × ソリの真下のならし − R × `snow.snowDepth` ＋ G × `snow.rimHeight`（`snowHeight`）
+  - 陰影の法線：フラグメントでハイトマップを3回読み（その点、横に1マス、前に1マス）、差から高さの傾きを求めて法線を傾ける（有限差分）。手続きのでこぼこの傾きは 3cm の差で求めて足す
+- 旧方式（押し固めと押しのけの体積、崩れ）、色の帯の跡のメッシュ（旧 `SledTrail`）、点の記録（旧 `TrailPoints`、`sampleTrail`）は使わない
 
 ## 曲がるときの雪煙（REQ-SNOW-04）
 - `carveRate(vx, maxLateralSpeed, airborne, minRatio)`（純粋）：`airborne` なら 0。`r = |vx| / maxLateralSpeed` として `smoothstep(minRatio, 1, r)`（0..1）
 - `CarveSpray`：Points 1つ（最大 240 粒、通常の合成、白に近い青）。1秒に `carveRate × snow.carveMaxRate` 粒を、曲がる外側（`−sign(vx)`）の滑走部の後ろから出す
   - 速さ：外側へ 1.5〜5 m/s、上へ 2〜5 m/s、前へはソリの 0.55〜0.8 倍（後ろへ流れて見える）。寿命 0.5 秒、重力あり、地面で消える
-- 既存の雪しぶき（006 の `SnowSpray`）はそのまま
+- 移動中の接地位置の雪しぶきは、既存の 006 の `SnowSpray`（速さに応じてソリの後ろの地面から出す）をそのまま使う
 
 ## 調整値（tuning の `snow` セクション）
 | キー | 初期値 | 単位 | 説明 |
@@ -124,23 +136,20 @@ updated: 2026-12-04
 | `snow.cover` | 0.95 | 0..1 | 上向きの面の雪の濃さ |
 | `snow.coverEdge0` | 0.45 | 内積 | これより上向きでない面には積もらない |
 | `snow.coverEdge1` | 0.75 | 内積 | これより上向きの面は雪の濃さいっぱい |
-| `snow.snowColor` | 0xf4eae2 | 色 | 積もった雪の色（光の計算の前） |
-| `snow.palette` | [0xf4eae2, 0xecc8b8, 0xc0b7be, 0x7989a7, 0x3e5079] | 色×5 | 雪のパレット（Fuji morning） |
-| `snow.roadTone` | 0.05 | 0..1 | 道路（圧雪）の基本の位置 |
-| `snow.fieldTone` | 0.02 | 0..1 | 道の外（新雪）の基本の位置 |
-| `snow.coverTone` | 0.02 | 0..1 | 上向きの面の雪の基本の位置 |
-| `snow.coverRamp` | 0.9 | 0..1 | 上向きの面の雪をパレットの色に置き換える割合 |
-| `snow.shadeRange` | 0.5 | 0..1 | 太陽に背いたときにパレット上で進む量 |
-| `snow.cavityTone` | 0.22 | 0..1 | 凹みの奥でパレット上で進む量 |
-| `snow.cavityDepth` | 0.08 | m | 凹みの奥とみなす深さ |
-| `snow.band` | 0.055 | 0..1 | 明るさの帯の幅（5.5%） |
-| `snow.bandSoft` | 0.3 | 0..1 | 帯の境目のなだらかさ |
-| `snow.bandStrength` | 0.75 | 0..1 | 帯にする強さ |
-| `snow.contourLine` | 0.35 | 0..1 | 帯の境目の線の強さ |
+| `snow.snowColor` | 0xf3eee4 | 色 | 日向の雪の色（ソフトアイボリー）。上向きの面の雪にも使う |
+| `snow.snowPale` | 0xe0e9f4 | 色 | 日向の雪のもう一方の色（ペールブルー） |
+| `snow.shadowColor` | 0x9bb2d6 | 色 | 陰の色（アイスブルー） |
+| `snow.packedColor` | 0x8095b8 | 色 | 押し固めた雪の色（スレートブルー） |
+| `snow.rimColor` | 0xdce8ff | 色 | リム光の色 |
+| `snow.roadPale` | 0.35 | 0..1 | 道路のペールブルーの割合 |
+| `snow.fieldPale` | 0.08 | 0..1 | 道の外のペールブルーの割合 |
+| `snow.roadMottle` | 0.2 | 割合 | 道路のムラの強さ（道の外はその半分） |
+| `snow.wrap` | 0.45 | 0..1 | ラップディフューズの回り込み |
+| `snow.rim` | 0.35 | 明るさ | リム光の強さ |
+| `snow.rimPower` | 4 | 乗 | リム光の鋭さ |
+| `snow.packedTint` | 0.55 | 0..1 | 押し固めた所を押し固めの色に寄せる割合 |
 | `snow.grain` | 0.35 | 傾き | 雪の粒の凹凸の強さ |
 | `snow.grainRange` | 10 | m | 雪の粒を出す距離 |
-| `snow.sheen` | 0.25 | 0..1 | 斜めから見たときの照り返し |
-| `snow.roadMottle` | 0.05 | 明るさ | 道路のムラの強さ |
 | `snow.sparkle` | 1.2 | 明るさ | きらめきの明るさ |
 | `snow.sparkleRange` | 22 | m | きらめきを出す距離 |
 | `snow.lumpHeight` | 0.03 | m | 圧雪のでこぼこの高さ |
@@ -150,17 +159,20 @@ updated: 2026-12-04
 | `snow.nearRowStep` | 0.15 | m | 近くの路面の縦の頂点の間隔（変えたら作り直し） |
 | `snow.nearColStep` | 0.1 | m | 近くの路面の横の頂点の間隔（変えたら作り直し） |
 | `snow.nearFade` | 6 | m | 近くの路面の前の端で凹凸を平らに戻す長さ |
-| `snow.grooveDepth` | 0.09 | m | ソリの溝の深さ |
-| `snow.grooveWidth` | 0.13 | m | ソリの溝の幅 |
-| `snow.hullDepth` | 0.025 | m | ソリの底で押す深さ |
-| `snow.hullWidth` | 0.35 | m | ソリの底で押す幅（中心から片側） |
-| `snow.pushRatio` | 0.85 | 割合 | 押し固めた体積のうち、縁に積む割合 |
-| `snow.slump` | 2 | 1/秒 | 縁が崩れてならされる速さ |
-| `snow.landDepth` | 0.1 | m | 着地の凹みの深さ |
-| `snow.stampOffset` | -0.5 | m | 雪を押す位置（ソリの中心から前後） |
-| `snow.fieldCols` | 96 | マス | ハイトマップの横のマス数（変えたら作り直し） |
-| `snow.fieldRows` | 128 | マス | ハイトマップの縦のマス数（変えたら作り直し） |
-| `snow.fieldCellS` | 0.08 | m | ハイトマップの縦の1マス（変えたら作り直し） |
+| `snow.snowDepth` | 0.1 | m | R = 1 の沈み込みの深さ |
+| `snow.rimHeight` | 0.06 | m | G = 1 の盛り上がりの高さ |
+| `snow.grooveWidth` | 0.12 | m | 滑走部の筆の幅 |
+| `snow.rimRadius` | 0.2 | m | 滑走部の中心から盛り上がりの頂上までの距離 |
+| `snow.rimWidth` | 0.07 | m | 盛り上がりの輪の幅 |
+| `snow.rimStrength` | 0.7 | 0..1 | 盛り上がりの強さ（G） |
+| `snow.turnRim` | 1.0 | 倍 | 曲がる外側の盛り上がりを強める量 |
+| `snow.turnSlip` | 0.4 | Δx/Δs | 外側の盛り上がりがいちばん強くなる横の滑り |
+| `snow.landPress` | 0.7 | 0..1 | 着地の凹みの R |
+| `snow.recover` | 0 | 1/秒 | 降雪で跡が浅くなる速さ（0 で回復しない） |
+| `snow.stampOffset` | -0.5 | m | 筆を置く位置（ソリの中心から前後） |
+| `snow.fieldCols` | 512 | マス | 動的テクスチャの横のマス数（変えたら作り直し） |
+| `snow.fieldRows` | 512 | マス | 動的テクスチャの縦のマス数（変えたら作り直し） |
+| `snow.fieldCellS` | 0.04 | m | 動的テクスチャの縦の1マス（変えたら作り直し） |
 | `snow.bankHeight` | 0.4 | m | 土手の頂上の高さ |
 | `snow.bankCrest` | 0.35 | m | 道の端から土手の頂上までの距離 |
 | `snow.bankWidth` | 1.5 | m | 道の端から、土手が道の外の高さに下がるまでの距離 |
@@ -170,14 +182,24 @@ updated: 2026-12-04
 | `snow.carveMinRatio` | 0.25 | 横の最高速度に対する割合 | 雪煙が出始める横の速さ |
 | `snow.carveMaxRate` | 260 | 粒/秒 | 雪煙の最大の量 |
 
+## 調整値（tuning の `light` セクション。REQ-SNOW-08）
+| キー | 初期値 | 単位 | 説明 |
+|---|---|---|---|
+| `light.exposure` | 0.88 | 倍 | トーンマッピングの露出 |
+| `light.sunElevation` | 22 | 度 | 太陽の高度 |
+| `light.sunAzimuth` | 60 | 度 | 太陽の方位（ワールドの −z から +x の向きへ） |
+| `light.sunIntensity` | 1.6 | 強さ | 太陽（`DirectionalLight`）の強さ |
+| `light.hemiIntensity` | 2.0 | 強さ | 空の光（`HemisphereLight`）の強さ |
+
 ## テスト方針
 | REQ | 種類 | 内容 |
 |---|---|---|
 | REQ-SNOW-01 | unit | `snowAmount` が上向きほど多く、横・下向きは 0。`hasSnowCover` の対象。`ModelFactory` の decorate が対象にだけ効き、ソリのマテリアルは変わらない |
-| REQ-SNOW-07 | unit / e2e / manual | `paletteAt`（端と中間の色）、`bandTone`（強さ 0 で元のまま、1 で段になる）、`snowTone`（太陽に背くほど・凹むほど大きい、0..1 に収まる）。見た目は実機 |
+| REQ-SNOW-07 | unit / e2e / manual | `wrapDiffuse`（裏側まで回り込む、wrap 0 で通常の拡散）、`rimLight`（斜めほど強い、R で弱まる）、`packedAmount`。見た目は実機 |
+| REQ-SNOW-08 | unit / e2e / manual | `applyLook` が ACES・露出・sRGB を設定する、`sunDirection` の高度と方位、調整値の露出が 0.85〜0.90。見た目は実機 |
 | REQ-SNOW-02 | e2e / manual | 既存の E2E（シェーダーのエラーが出ない）。見た目は実機 |
 | REQ-SNOW-05 | unit | `bankHeight`：道の端で 0、頂上で最大、遠くで fieldHeight。`bankJitter` が範囲内で決まった値。`buildBankedGround`：道幅の内側に頂点がない、道の端の頂点の高さが道路と同じ |
-| REQ-SNOW-03 | unit | `SnowField`：押した所が凹む、押しのけで体積が保たれ両側に積もる、崩れで縁がなだらかになり体積が保たれる、空中では変わらない、着地の凹み、前の行の消去、距離が戻ったら消える |
+| REQ-SNOW-03 | unit | `SnowField`：2本の溝の R と中央の未踏、外周の G、曲がる外側の G が強い、空中では変わらない、着地の凹み、回復、前の行の消去、距離が戻ったら消える、8bit への変換。`snowHeight` の式 |
 | REQ-SNOW-06 | e2e / manual | 既存の E2E（シェーダーのエラーが出ない）。見た目と継ぎ目は実機 |
 | REQ-SNOW-04 | unit | `carveRate`：空中と遅いときは 0、横の速さに対して単調、最高速度で 1 |
 | NFR-SNOW-01 | e2e / manual | 既存の E2E。デバッグ表示のドローコール、実機の FPS |
