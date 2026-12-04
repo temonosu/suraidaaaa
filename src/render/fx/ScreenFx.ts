@@ -51,6 +51,7 @@ export class ScreenFx {
       depthWrite: false,
       uniforms: {
         tScene: { value: this.sceneTarget.texture },
+        uExposure: { value: 1 },
         tPrev: { value: this.history[0].texture },
         uRes: { value: new Vector2(1, 1) },
         uPixelRatio: { value: 1 },
@@ -137,6 +138,7 @@ export class ScreenFx {
       (u[name] as { value: unknown }).value = value;
     };
     set('tPrev', this.history[this.read].texture);
+    set('uExposure', renderer.toneMappingExposure);
     (u['uRes']?.value as Vector2).copy(this.size);
     set('uPixelRatio', renderer.getPixelRatio());
     set('uTime', frame.time);

@@ -117,24 +117,21 @@ export interface SnowTuning {
   cover: number;
   coverEdge0: number;
   coverEdge1: number;
+  /** 日向の雪の色（ソフトアイボリー。REQ-SNOW-07） */
   snowColor: number;
-  /** 雪の配色（REQ-SNOW-07。0%、25%、50%、75%、100% の位置の sRGB の色） */
-  palette: number[];
-  roadTone: number;
-  fieldTone: number;
-  coverTone: number;
-  coverRamp: number;
-  shadeRange: number;
-  cavityTone: number;
-  cavityDepth: number;
-  band: number;
-  bandSoft: number;
-  bandStrength: number;
-  contourLine: number;
+  snowPale: number;
+  shadowColor: number;
+  packedColor: number;
+  rimColor: number;
+  roadPale: number;
+  fieldPale: number;
+  roadMottle: number;
+  wrap: number;
+  rim: number;
+  rimPower: number;
+  packedTint: number;
   grain: number;
   grainRange: number;
-  sheen: number;
-  roadMottle: number;
   sparkle: number;
   sparkleRange: number;
   lumpHeight: number;
@@ -144,13 +141,17 @@ export interface SnowTuning {
   nearRowStep: number;
   nearColStep: number;
   nearFade: number;
-  grooveDepth: number;
+  /** 動的圧雪（REQ-SNOW-03） */
+  snowDepth: number;
+  rimHeight: number;
   grooveWidth: number;
-  hullDepth: number;
-  hullWidth: number;
-  pushRatio: number;
-  slump: number;
-  landDepth: number;
+  rimRadius: number;
+  rimWidth: number;
+  rimStrength: number;
+  turnRim: number;
+  turnSlip: number;
+  landPress: number;
+  recover: number;
   stampOffset: number;
   fieldCols: number;
   fieldRows: number;
@@ -163,6 +164,15 @@ export interface SnowTuning {
   runnerOffset: number;
   carveMinRatio: number;
   carveMaxRate: number;
+}
+
+/** 012 design: 色と光（REQ-SNOW-08。ADR 0006） */
+export interface LightTuning {
+  exposure: number;
+  sunElevation: number;
+  sunAzimuth: number;
+  sunIntensity: number;
+  hemiIntensity: number;
 }
 
 export interface FlickTuning {
@@ -227,6 +237,8 @@ export interface Tuning {
   vfx: VfxTuning;
   /** 012 design: 雪の表現 */
   snow: SnowTuning;
+  /** 012 design: 色と光（ADR 0006） */
+  light: LightTuning;
   /** 006 / 007 design: 得点 */
   score: ScoreTuning;
   /** 007 design: 画面の流れ */
@@ -372,24 +384,20 @@ export const tuning: Tuning = {
     cover: 0.95,
     coverEdge0: 0.45,
     coverEdge1: 0.75,
-    snowColor: 0xf4eae2,
-    // Fuji morning（ADR 0005）
-    palette: [0xf4eae2, 0xecc8b8, 0xc0b7be, 0x7989a7, 0x3e5079],
-    roadTone: 0.05,
-    fieldTone: 0.02,
-    coverTone: 0.02,
-    coverRamp: 0.9,
-    shadeRange: 0.5,
-    cavityTone: 0.22,
-    cavityDepth: 0.08,
-    band: 0.055,
-    bandSoft: 0.3,
-    bandStrength: 0.75,
-    contourLine: 0.35,
+    snowColor: 0xf6eee1,
+    snowPale: 0xe0e9f4,
+    shadowColor: 0x9bb2d6,
+    packedColor: 0x8ea2c2,
+    rimColor: 0xdce8ff,
+    roadPale: 0.35,
+    fieldPale: 0.08,
+    roadMottle: 0.2,
+    wrap: 0.45,
+    rim: 0.35,
+    rimPower: 4,
+    packedTint: 0.5,
     grain: 0.35,
     grainRange: 10,
-    sheen: 0.25,
-    roadMottle: 0.05,
     sparkle: 1.2,
     sparkleRange: 22,
     lumpHeight: 0.03,
@@ -399,17 +407,20 @@ export const tuning: Tuning = {
     nearRowStep: 0.15,
     nearColStep: 0.1,
     nearFade: 6,
-    grooveDepth: 0.09,
-    grooveWidth: 0.13,
-    hullDepth: 0.025,
-    hullWidth: 0.35,
-    pushRatio: 0.85,
-    slump: 2,
-    landDepth: 0.1,
+    snowDepth: 0.1,
+    rimHeight: 0.06,
+    grooveWidth: 0.12,
+    rimRadius: 0.2,
+    rimWidth: 0.07,
+    rimStrength: 0.7,
+    turnRim: 1.0,
+    turnSlip: 0.4,
+    landPress: 0.7,
+    recover: 0,
     stampOffset: -0.5,
-    fieldCols: 96,
-    fieldRows: 128,
-    fieldCellS: 0.08,
+    fieldCols: 512,
+    fieldRows: 512,
+    fieldCellS: 0.04,
     bankHeight: 0.4,
     bankCrest: 0.35,
     bankWidth: 1.5,
@@ -419,6 +430,14 @@ export const tuning: Tuning = {
     carveMinRatio: 0.25,
     carveMaxRate: 260,
   },
+  light: {
+    exposure: 0.88,
+    sunElevation: 22,
+    sunAzimuth: 60,
+    sunIntensity: 1.9,
+    hemiIntensity: 2.0,
+  },
+
   score: {
     coin: 50,
     nearMiss: 200,

@@ -1,8 +1,8 @@
 import type { SnowTuning } from '../../config/tuning.ts';
 
 /**
- * 雪の高さの変化の地図（動的なハイトマップ。REQ-SNOW-03。012 design「ソリの跡：動的なハイトマップ」）。
- * three・DOM に依存しない。値は m で、0 が手つかずの雪、負が押し固めた所、正が押しのけた雪。
+ * 動的圧雪の地図（REQ-SNOW-03。012 design「ソリの跡：動的圧雪」）。three・DOM に依存しない。
+ * R は雪の沈み込み（0 が未踏、1 が最大の押し固め）、G は押し出された雪の盛り上がり（0..1）。
  * 横は道幅いっぱい、縦は道に沿った距離を輪のように使う（行 = floor(s / cellS) mod rows）。
  */
 export type SnowFieldTuning = Pick<
@@ -10,14 +10,15 @@ export type SnowFieldTuning = Pick<
   | 'fieldCols'
   | 'fieldRows'
   | 'fieldCellS'
-  | 'grooveDepth'
   | 'grooveWidth'
   | 'runnerOffset'
-  | 'hullDepth'
-  | 'hullWidth'
-  | 'pushRatio'
-  | 'slump'
-  | 'landDepth'
+  | 'rimRadius'
+  | 'rimWidth'
+  | 'rimStrength'
+  | 'turnRim'
+  | 'turnSlip'
+  | 'landPress'
+  | 'recover'
   | 'stampOffset'
 >;
 
@@ -25,24 +26,20 @@ export type SnowFieldTuning = Pick<
 const AHEAD = 1.0;
 /** 輪のうち、古いものとして使わない行の数 */
 const STALE_ROWS = 4;
-/** 崩れを掛ける、書き込み位置より後ろの長さ（m） */
-const SLUMP_BACK = 3;
-/** 1フレームでつなぐ最大の距離（m）。これより飛んだら、つながず今の位置だけ押す */
+/** 1フレームでつなぐ最大の距離（m）。これより飛んだら、つながず今の位置だけ置く */
 const MAX_JUMP = 10;
 /** 着地の凹みの大きさ（m。横の半径、前後の半径） */
 const LAND_RX = 0.6;
 const LAND_RS = 1.0;
+/** 回復を1フレームに掛ける行の数 */
+const RECOVER_SLICE = 16;
 
 const smoothstep = (a: number, b: number, x: number): number => {
   const u = Math.min(Math.max((x - a) / (b - a), 0), 1);
   return u * u * (3 - 2 * u);
 };
 
-/** マスごとの決まった乱数（0..1） */
-function cellHash(row: number, col: number): number {
-  const x = Math.sin(row * 127.1 + col * 311.7) * 43758.5453;
-  return x - Math.floor(x);
-}
+const clamp01 = (x: number): number => Math.min(Math.max(x, 0), 1);
 
 export class SnowField {
   readonly cols: number;
@@ -50,18 +47,25 @@ export class SnowField {
   readonly cellS: number;
   readonly cellX: number;
   readonly halfWidth: number;
-  readonly data: Float32Array;
-  /** このフレームで書き換えた行（道に沿った絶対の行番号）。描画側が送ったら markClean() */
-  dirtyFrom = Number.POSITIVE_INFINITY;
-  dirtyTo = Number.NEGATIVE_INFINITY;
+  /** 沈み込み（行 × 横） */
+  readonly r: Float32Array;
+  /** 盛り上がり（行 × 横） */
+  readonly g: Float32Array;
+  /** すべての行を送り直すとき true */
+  allDirty = true;
   private readonly t: SnowFieldTuning;
   private head: number | null = null;
   private lastS = 0;
   private lastX = 0;
   private hasLast = false;
   private wasGrounded = true;
-  private readonly target: Float32Array;
-  private readonly scratch: Float32Array;
+  /** このフレームで書き換えた輪の行 */
+  private readonly dirtyFlag: Uint8Array;
+  private readonly dirtyList: number[] = [];
+  /** 行ごとに最後に回復を掛けた時刻（秒） */
+  private readonly rowTime: Float64Array;
+  private clock = 0;
+  private recoverCursor = 0;
 
   constructor(halfWidth: number, t: SnowFieldTuning) {
     this.t = t;
@@ -70,9 +74,10 @@ export class SnowField {
     this.rows = Math.max(8, Math.round(t.fieldRows));
     this.cellS = t.fieldCellS;
     this.cellX = (halfWidth * 2) / this.cols;
-    this.data = new Float32Array(this.cols * this.rows);
-    this.target = new Float32Array(this.cols);
-    this.scratch = new Float32Array(this.cols);
+    this.r = new Float32Array(this.cols * this.rows);
+    this.g = new Float32Array(this.cols * this.rows);
+    this.dirtyFlag = new Uint8Array(this.rows);
+    this.rowTime = new Float64Array(this.rows);
   }
 
   /** 輪の中の行（0..rows-1） */
@@ -94,40 +99,73 @@ export class SnowField {
     };
   }
 
-  /** 横位置 x、距離 s のマスの値（範囲外は 0） */
-  heightAt(x: number, s: number): number {
+  private index(x: number, s: number): number {
     const abs = Math.floor(s / this.cellS);
-    if (this.head === null || abs > this.head || abs <= this.head - this.rows + STALE_ROWS)
-      return 0;
+    if (this.head === null || abs > this.head || abs <= this.head - this.rows + STALE_ROWS) {
+      return -1;
+    }
     const c = Math.floor((x + this.halfWidth) / this.cellX);
-    if (c < 0 || c >= this.cols) return 0;
-    return this.data[this.ringRow(abs) * this.cols + c] as number;
+    if (c < 0 || c >= this.cols) return -1;
+    return this.ringRow(abs) * this.cols + c;
   }
 
-  /** 体積の和（m × マス。テスト用） */
-  total(): number {
-    let sum = 0;
-    for (const v of this.data) sum += v;
-    return sum;
+  /** 横位置 x、距離 s の沈み込み（範囲外は 0） */
+  depthAt(x: number, s: number): number {
+    const i = this.index(x, s);
+    return i < 0 ? 0 : (this.r[i] as number);
   }
 
-  clear(): void {
-    this.data.fill(0);
-    this.head = null;
-    this.hasLast = false;
-    this.wasGrounded = true;
-    this.markDirty(Number.NEGATIVE_INFINITY);
-    this.markDirty(Number.POSITIVE_INFINITY);
+  /** 横位置 x、距離 s の盛り上がり（範囲外は 0） */
+  rimAt(x: number, s: number): number {
+    const i = this.index(x, s);
+    return i < 0 ? 0 : (this.g[i] as number);
+  }
+
+  /** このフレームで書き換えた輪の行（allDirty のときは使わない） */
+  dirtyRows(): readonly number[] {
+    return this.dirtyList;
   }
 
   markClean(): void {
-    this.dirtyFrom = Number.POSITIVE_INFINITY;
-    this.dirtyTo = Number.NEGATIVE_INFINITY;
+    for (const row of this.dirtyList) this.dirtyFlag[row] = 0;
+    this.dirtyList.length = 0;
+    this.allDirty = false;
   }
 
-  private markDirty(abs: number): void {
-    if (abs < this.dirtyFrom) this.dirtyFrom = abs;
-    if (abs > this.dirtyTo) this.dirtyTo = abs;
+  private markDirty(ring: number): void {
+    if (this.dirtyFlag[ring]) return;
+    this.dirtyFlag[ring] = 1;
+    this.dirtyList.push(ring);
+  }
+
+  clear(): void {
+    this.r.fill(0);
+    this.g.fill(0);
+    this.rowTime.fill(this.clock);
+    this.head = null;
+    this.hasLast = false;
+    this.wasGrounded = true;
+    this.allDirty = true;
+  }
+
+  /** 輪の行 ring を 8bit の RGBA（R = 沈み込み、G = 盛り上がり）にして out の行の位置に書く */
+  writeRowBytes(ring: number, out: Uint8Array): void {
+    const o = ring * this.cols;
+    for (let c = 0; c < this.cols; c++) {
+      const p = (o + c) * 4;
+      out[p] = Math.round(clamp01(this.r[o + c] as number) * 255);
+      out[p + 1] = Math.round(clamp01(this.g[o + c] as number) * 255);
+      out[p + 2] = 0;
+      out[p + 3] = 255;
+    }
+  }
+
+  private clearRow(abs: number): void {
+    const ring = this.ringRow(abs);
+    this.r.fill(0, ring * this.cols, (ring + 1) * this.cols);
+    this.g.fill(0, ring * this.cols, (ring + 1) * this.cols);
+    this.rowTime[ring] = this.clock;
+    this.markDirty(ring);
   }
 
   /** 前方の新しい行を 0 に戻して確保する。距離が戻ったら全部消す */
@@ -139,41 +177,42 @@ export class SnowField {
       return;
     }
     if (ahead - this.head >= this.rows) {
-      this.data.fill(0);
-      this.markDirty(ahead - this.rows);
+      this.r.fill(0);
+      this.g.fill(0);
+      this.rowTime.fill(this.clock);
+      this.allDirty = true;
     } else {
-      for (let r = this.head + 1; r <= ahead; r++) {
-        this.data.fill(0, this.ringRow(r) * this.cols, (this.ringRow(r) + 1) * this.cols);
-      }
+      for (let abs = this.head + 1; abs <= ahead; abs++) this.clearRow(abs);
     }
-    if (ahead > this.head) {
-      this.markDirty(this.head + 1);
-      this.markDirty(ahead);
-      this.head = ahead;
-    }
+    if (ahead > this.head) this.head = ahead;
   }
 
   /**
    * 毎フレーム呼ぶ。s と x はソリの中心の道に沿った距離と横位置。
-   * 地面にいれば、前のフレームから通った行を押し固める。着地したら凹みを付ける。崩れを進める。
+   * 地面にいれば、前のフレームから通った行に滑走部の筆を置く。着地したら凹みを付ける。回復を進める。
    */
   update(dt: number, s: number, x: number, grounded: boolean): void {
     const t = this.t;
+    this.clock += Math.max(dt, 0);
     const ps = s + t.stampOffset;
     this.ensure(Math.max(s, ps));
     const row = Math.floor(ps / this.cellS);
     if (grounded) {
       if (!this.wasGrounded) this.land(ps, x);
       if (this.hasLast && ps >= this.lastS && ps - this.lastS <= MAX_JUMP) {
+        const ds = ps - this.lastS;
+        const dx = x - this.lastX;
+        const slip = ds > 1e-6 ? Math.abs(dx / ds) : 0;
+        // 曲がる外側 = 横に動く向きの反対側（CarveSpray と同じ）
+        const out = dx > 0 ? -1 : 1;
         const from = Math.floor(this.lastS / this.cellS) + 1;
         for (let r = from; r <= row; r++) {
           const rs = (r + 0.5) * this.cellS;
-          const k =
-            ps > this.lastS ? Math.min(Math.max((rs - this.lastS) / (ps - this.lastS), 0), 1) : 1;
-          this.pressRunners(r, this.lastX + (x - this.lastX) * k);
+          const k = ds > 0 ? Math.min(Math.max((rs - this.lastS) / ds, 0), 1) : 1;
+          this.stampRunners(r, this.lastX + dx * k, slip, out);
         }
       } else {
-        this.pressRunners(row, x);
+        this.stampRunners(row, x, 0, 1);
       }
       this.lastS = ps;
       this.lastX = x;
@@ -182,107 +221,98 @@ export class SnowField {
       this.hasLast = false;
     }
     this.wasGrounded = grounded;
-    this.slumpRows(dt, row - Math.round(SLUMP_BACK / this.cellS), row);
+    this.recoverSlice();
   }
 
-  /** ソリの底と2本の滑走部で、行 abs を押し固める */
-  private pressRunners(abs: number, xs: number): void {
+  /** 書き込める行か（輪の中で、古くない） */
+  private live(abs: number): boolean {
+    return this.head !== null && abs <= this.head && abs > this.head - this.rows + STALE_ROWS;
+  }
+
+  /** 2本の滑走部の筆（中心が R、外周の輪が G）を行 abs に置く */
+  private stampRunners(abs: number, xs: number, slip: number, out: number): void {
+    if (!this.live(abs)) return;
     const t = this.t;
+    const ring = this.ringRow(abs);
+    this.recoverRow(ring);
+    const o = ring * this.cols;
     const w = Math.max(t.grooveWidth, 1e-3);
-    for (let c = 0; c < this.cols; c++) {
+    const rw = Math.max(t.rimWidth, 1e-3);
+    const k = t.turnSlip > 0 ? Math.min(slip / t.turnSlip, 1) : 0;
+    const outer = 1 + t.turnRim * k;
+    // 筆が届く横の範囲だけを回す
+    const reach = t.runnerOffset + Math.max(t.rimRadius + 3 * rw, 3 * w);
+    const c0 = Math.max(0, Math.floor((xs - reach + this.halfWidth) / this.cellX));
+    const c1 = Math.min(this.cols - 1, Math.ceil((xs + reach + this.halfWidth) / this.cellX));
+    for (let c = c0; c <= c1; c++) {
       const d = this.colX(c) - xs;
-      const hull = t.hullDepth * smoothstep(t.hullWidth + 0.08, t.hullWidth - 0.08, Math.abs(d));
-      const gl = t.grooveDepth * Math.exp(-(((d + t.runnerOffset) / w) ** 2));
-      const gr = t.grooveDepth * Math.exp(-(((d - t.runnerOffset) / w) ** 2));
-      this.target[c] = -Math.max(hull, gl, gr);
+      const dl = d + t.runnerOffset;
+      const dr = d - t.runnerOffset;
+      const b = Math.max(Math.exp(-((dl / w) ** 2)), Math.exp(-((dr / w) ** 2)));
+      const ringL = Math.exp(-(((Math.abs(dl) - t.rimRadius) / rw) ** 2));
+      const ringR = Math.exp(-(((Math.abs(dr) - t.rimRadius) / rw) ** 2));
+      const side = Math.sign(d) === out ? outer : 1;
+      this.brush(o + c, b, t.rimStrength * Math.max(ringL, ringR) * side);
     }
-    const ridge = t.runnerOffset + 1.7 * w;
-    this.press(abs, xs, xs - ridge, xs + ridge, 0.8 * w);
+    this.markDirty(ring);
   }
 
-  /** 着地の凹み（楕円） */
+  /** マス i に、沈み込み b と盛り上がり rim の筆を重ねる */
+  private brush(i: number, b: number, rim: number): void {
+    const r = Math.max(this.r[i] as number, b);
+    this.r[i] = r;
+    this.g[i] = clamp01(Math.max((this.g[i] as number) * (1 - b), rim * (1 - r)));
+  }
+
+  /** 着地の凹み（楕円）と、その周りの盛り上がり */
   private land(s: number, x: number): void {
     const t = this.t;
-    const r0 = Math.floor((s - LAND_RS) / this.cellS);
-    const r1 = Math.floor((s + LAND_RS) / this.cellS);
-    for (let r = r0; r <= r1; r++) {
-      if (this.head === null || r > this.head || r <= this.head - this.rows) continue;
-      const ds = ((r + 0.5) * this.cellS - s) / LAND_RS;
+    const r0 = Math.floor((s - LAND_RS * 1.4) / this.cellS);
+    const r1 = Math.floor((s + LAND_RS * 1.4) / this.cellS);
+    for (let abs = r0; abs <= r1; abs++) {
+      if (!this.live(abs)) continue;
+      const ring = this.ringRow(abs);
+      this.recoverRow(ring);
+      const o = ring * this.cols;
+      const ds = ((abs + 0.5) * this.cellS - s) / LAND_RS;
       for (let c = 0; c < this.cols; c++) {
         const dx = (this.colX(c) - x) / LAND_RX;
-        const q = 1 - dx * dx - ds * ds;
-        this.target[c] = q > 0 ? -t.landDepth * smoothstep(0, 0.6, q) : 0;
+        const e = Math.sqrt(dx * dx + ds * ds);
+        if (e > 1.6) continue;
+        const b = t.landPress * (1 - smoothstep(0.6, 1, e));
+        const rim = t.rimStrength * Math.exp(-(((e - 1.15) / 0.15) ** 2));
+        this.brush(o + c, b, rim);
       }
-      this.press(r, x, x - LAND_RX - 0.15, x + LAND_RX + 0.15, 0.12);
+      this.markDirty(ring);
     }
   }
 
-  /**
-   * 行 abs の target より高いマスを target まで下げ、下げた体積の pushRatio を、
-   * 中心 xs より左は ridgeL、右は ridgeR の所にガウス形で積む（マスごとに 0.6〜1.4 倍の塊）
-   */
-  private press(abs: number, xs: number, ridgeL: number, ridgeR: number, sigma: number): void {
-    const o = this.ringRow(abs) * this.cols;
-    let left = 0;
-    let right = 0;
+  /** 輪の行 ring に、前に掛けてから今までの回復を掛ける */
+  private recoverRow(ring: number): void {
+    const rate = this.t.recover;
+    const elapsed = this.clock - (this.rowTime[ring] as number);
+    this.rowTime[ring] = this.clock;
+    if (rate <= 0 || elapsed <= 0) return;
+    const f = Math.exp(-rate * elapsed);
+    const o = ring * this.cols;
+    let any = false;
     for (let c = 0; c < this.cols; c++) {
-      const tg = this.target[c] as number;
-      const h = this.data[o + c] as number;
-      if (tg < 0 && h > tg) {
-        if (this.colX(c) < xs) left += h - tg;
-        else right += h - tg;
-        this.data[o + c] = tg;
-      }
+      const r = this.r[o + c] as number;
+      const g = this.g[o + c] as number;
+      if (r === 0 && g === 0) continue;
+      this.r[o + c] = r < 1e-3 ? 0 : r * f;
+      this.g[o + c] = g < 1e-3 ? 0 : g * f;
+      any = true;
     }
-    const ratio = this.t.pushRatio;
-    if (left > 0) this.deposit(abs, o, ridgeL, sigma, left * ratio);
-    if (right > 0) this.deposit(abs, o, ridgeR, sigma, right * ratio);
-    this.markDirty(abs);
+    if (any) this.markDirty(ring);
   }
 
-  private deposit(abs: number, o: number, center: number, sigma: number, volume: number): void {
-    const w = this.scratch;
-    let sum = 0;
-    for (let c = 0; c < this.cols; c++) {
-      const d = (this.colX(c) - center) / sigma;
-      const g = d * d < 9 ? Math.exp(-d * d) * (0.6 + 0.8 * cellHash(abs, c)) : 0;
-      w[c] = g;
-      sum += g;
-    }
-    if (sum <= 0) {
-      // 積む所が道幅の外：いちばん端のマスに積む
-      const c = center < 0 ? 0 : this.cols - 1;
-      this.data[o + c] = (this.data[o + c] as number) + volume;
-      return;
-    }
-    for (let c = 0; c < this.cols; c++) {
-      const g = w[c] as number;
-      if (g > 0) this.data[o + c] = (this.data[o + c] as number) + (volume * g) / sum;
-    }
-  }
-
-  /** 積もった雪を横方向にならす（体積は変わらない） */
-  private slumpRows(dt: number, from: number, to: number): void {
-    const k = Math.min(this.t.slump * dt, 0.25);
-    if (k <= 0 || this.head === null) return;
-    const lo = Math.max(from, this.head - this.rows + 1);
-    const hi = Math.min(to, this.head);
-    const tmp = this.scratch;
-    for (let r = lo; r <= hi; r++) {
-      const o = this.ringRow(r) * this.cols;
-      // 崩れるのは押しのけて積もった雪（正の分）だけ。押し固めた所（負）は崩れない
-      for (let c = 0; c < this.cols; c++) tmp[c] = Math.max(this.data[o + c] as number, 0);
-      for (let c = 0; c < this.cols; c++) {
-        const p = tmp[c] as number;
-        const l = c > 0 ? (tmp[c - 1] as number) : p;
-        const rr = c < this.cols - 1 ? (tmp[c + 1] as number) : p;
-        const h = this.data[o + c] as number;
-        this.data[o + c] = Math.min(h, 0) + p + k * (l + rr - 2 * p);
-      }
-    }
-    if (hi >= lo) {
-      this.markDirty(lo);
-      this.markDirty(hi);
+  /** 回復を、毎フレーム RECOVER_SLICE 行ずつ順に掛ける */
+  private recoverSlice(): void {
+    if (this.t.recover <= 0) return;
+    for (let i = 0; i < RECOVER_SLICE; i++) {
+      this.recoverRow(this.recoverCursor);
+      this.recoverCursor = (this.recoverCursor + 1) % this.rows;
     }
   }
 }

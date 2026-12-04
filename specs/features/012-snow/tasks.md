@@ -19,9 +19,9 @@ updated: 2026-12-04
 - [x] T-SNOW-09 `SnowField`（動的なハイトマップ）と、NearSnow での書き込み・テクスチャ・シェーダーへの接続。`TrailPoints`、`sampleTrail` の削除 (REQ-SNOW-03, REQ-SNOW-06)
 - [x] T-SNOW-14 車のわだち（`snow.rut*`、シェーダーの rut）を外す (REQ-SNOW-02)
 - [x] T-SNOW-15 `palette.ts`、雪の地面と上向きの面の雪のシェーダーをパレット・帯・質感の細部に変える、tuning の追加分 (REQ-SNOW-07, REQ-SNOW-01, REQ-SNOW-02)（T-SNOW-18 で置き換え）
-- [ ] T-SNOW-17 `SnowField` を R・G の 512 × 512 に作り直す。NearSnow の 8bit テクスチャと行ごとの送信、近くの路面の高さの式と有限差分の法線、`texelFetch` をやめる (REQ-SNOW-03, REQ-SNOW-06, NFR-SNOW-01) — 🔒 claude@claude/gallant-davinci-larg6o
-- [ ] T-SNOW-18 `snowShading.ts`、雪の地面と上向きの面の雪のシェーダーをラップディフューズ・リム光・きらめき・押し固めの青みに変える。`palette.ts` の削除、tuning の入れ替え、デバッグパネル (REQ-SNOW-07, REQ-SNOW-01, REQ-SNOW-02) — 🔒 claude@claude/gallant-davinci-larg6o
-- [ ] T-SNOW-19 `look.ts`（ACES、露出、太陽の向き）、tuning の `light`、GameView の光、画面効果の後処理のトーンマッピング (REQ-SNOW-08) — 🔒 claude@claude/gallant-davinci-larg6o
+- [x] T-SNOW-17 `SnowField` を R・G の 512 × 512 に作り直す。NearSnow の 8bit テクスチャと行ごとの送信、近くの路面の高さの式と有限差分の法線、`texelFetch` をやめる (REQ-SNOW-03, REQ-SNOW-06, NFR-SNOW-01)
+- [x] T-SNOW-18 `snowShading.ts`、雪の地面と上向きの面の雪のシェーダーをラップディフューズ・リム光・きらめき・押し固めの青みに変える。`palette.ts` の削除、tuning の入れ替え、デバッグパネル (REQ-SNOW-07, REQ-SNOW-01, REQ-SNOW-02)
+- [x] T-SNOW-19 `look.ts`（ACES、露出、太陽の向き）、tuning の `light`、GameView の光、画面効果の後処理のトーンマッピング (REQ-SNOW-08)
 
 ## テスト
 - [x] T-SNOW-10 snowAmount、hasSnowCover、decorate、TrailPoints、carveRate の単体テスト (REQ-SNOW-01, REQ-SNOW-03, REQ-SNOW-04)
@@ -29,7 +29,7 @@ updated: 2026-12-04
 - [x] T-SNOW-12 sampleTrail の単体テスト (REQ-SNOW-03)（T-SNOW-13 で置き換え）
 - [x] T-SNOW-13 SnowField の単体テスト（TrailPoints、sampleTrail のテストを置き換える） (REQ-SNOW-03)
 - [x] T-SNOW-16 paletteAt、bandTone、snowTone の単体テスト (REQ-SNOW-07)（T-SNOW-20 で置き換え）
-- [ ] T-SNOW-20 SnowField（R・G）、snowShading、look の単体テスト。palette のテストの削除 (REQ-SNOW-03, REQ-SNOW-07, REQ-SNOW-08) — 🔒 claude@claude/gallant-davinci-larg6o
+- [x] T-SNOW-20 SnowField（R・G）、snowShading、look の単体テスト。palette のテストの削除 (REQ-SNOW-03, REQ-SNOW-07, REQ-SNOW-08)
 
 ## 手動検証（実機）
 | 項目 | 対応 | 端末 | 結果 | 日付 |
@@ -45,7 +45,7 @@ updated: 2026-12-04
 | 雪の表現を入れても FPS が保たれる | NFR-SNOW-01 | ミドルレンジのスマホ | | |
 
 ## 完了条件
-- [ ] すべてのタスクが完了している
+- [x] すべてのタスクが完了している
 - [x] 品質ゲートが通る
 - [ ] すべての受け入れ基準を検証済み
 - [ ] status を implemented にし、specs/README.md の一覧を更新した
@@ -94,3 +94,14 @@ updated: 2026-12-04
 - 調整: 最初の値（roadTone 0.1、shadeRange 0.55、cavityTone 0.3）では道路が赤みに寄りすぎ、溝が紺になりすぎたため、0.05、0.5、0.22 にした。粒で帯の境目がうねるため、帯は粒を足す前の法線で決めるようにした（design に追記）
 - 確認: スクリーンショットで、クリーム色の道路と道の外、溝と土手の陰の青紫、帯の線、きらめきを確認。シェーダーのエラーなし
 - 手動検証が必要: 実機で、帯と線がうるさくないか、きらめきの量、空とフォグ（まだパレットに合わせていない）との調和、FPS（フラグメントシェーダーのノイズの回数が増えた）
+
+### 2026-12-04 claude@claude/gallant-davinci-larg6o（動的圧雪ともふもふのシェーディング）
+- オーナーの技術仕様「もふもふした3D雪原とリアルタイム圧雪システム」と指示「雪はこのプロンプトを参考にして作り直して」による（ADR 0006 を追加、REQ-SNOW-03、07 を書き換え、REQ-SNOW-08 を追加）
+- 完了: T-SNOW-17〜20
+- `SnowField` を R（沈み込み）・G（盛り上がり）の 512 × 512 に作り直した。2本の滑走部の筆と外周の輪、曲がる外側の盛り上がりの強調、着地の凹み、任意の回復（初期値は回復しない）。8bit の RGBA テクスチャの書き換えた行だけを `addUpdateRange` で送る。近くの路面の高さは − R × 深さ ＋ G × 盛り上がり、法線はハイトマップ3回読みの有限差分
+- 雪の地面は、ラップディフューズ、未踏の雪に強いリム光、ハーフベクトルのきらめき、押し固めた所の青み（アイスブルー〜スレートブルー）で塗る。パレット「Fuji morning」と明るさの帯は雪から外した（`palette.ts` を削除）
+- 描画全体を ACES Filmic、露出 0.88 にし、太陽を高度 22°・右前方の斜光にした。画面効果の後処理でも同じ ACES を掛ける。雪のシェーダーは GLSL ES 1.00 の範囲（`texelFetch` をやめ、ループなし）
+- 移動中の接地位置の雪煙は、既存の 006 の雪しぶきをそのまま使う（REQ-SNOW-04 に記載）。歩行の足跡はスコープ外（歩くキャラクターがいない）
+- 調整: 最初の値では雪が灰色がかり、溝の青が濃すぎたため、snowColor 0xf6eee1、packedColor 0x8ea2c2、packedTint 0.5、sunIntensity 1.9 にした
+- 確認: スクリーンショットで、2本の溝と縁の盛り上がり、溝の青み、白飛びしない雪、家の色が沈みすぎないことを確認。シェーダーのエラーなし
+- 手動検証が必要: 実機で、もふもふ感、溝の縁の光と陰、きらめきの量、画面効果の出入りで明るさが跳ねないか、FPS（512 × 512 の行ごとの送信、フラグメントのテクスチャ読み3回とノイズ）

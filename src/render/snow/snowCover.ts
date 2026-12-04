@@ -1,12 +1,6 @@
-import {
-  Color,
-  LinearSRGBColorSpace,
-  type Material,
-  type WebGLProgramParametersWithUniforms,
-} from 'three';
+import { Color, type Material, type WebGLProgramParametersWithUniforms } from 'three';
 import { categoryOf, type AssetId } from '../../config/assets.ts';
 import type { SnowTuning } from '../../config/tuning.ts';
-import { PALETTE_GLSL } from './palette.ts';
 
 /** 上向きの面の雪を付けないアセット（道路と地面は snowSurface が受け持つ。電線は細すぎる） */
 const NO_COVER: ReadonlySet<AssetId> = new Set<AssetId>([
@@ -37,28 +31,27 @@ export class SnowUniforms {
   readonly uSnowCover = { value: 0 };
   readonly uSnowEdge0 = { value: 0 };
   readonly uSnowEdge1 = { value: 1 };
+  /** 色は線形（シェーダーの中の色）。sRGB で指定した調整値を変換して入れる */
   readonly uSnowColor = { value: new Color() };
-  /** 雪の配色（REQ-SNOW-07）。sRGB の値のまま入れる（シェーダーで補間してから線形に直す） */
-  readonly uPalette = { value: [0, 1, 2, 3, 4].map(() => new Color()) };
-  readonly uBand = { value: 0 };
-  readonly uBandSoft = { value: 0 };
-  readonly uBandStrength = { value: 0 };
-  readonly uShadeRange = { value: 0 };
-  readonly uCavityTone = { value: 0 };
-  readonly uCavityDepth = { value: 0 };
-  readonly uContourLine = { value: 0 };
+  readonly uSnowPale = { value: new Color() };
+  readonly uShadowColor = { value: new Color() };
+  readonly uPackedColor = { value: new Color() };
+  readonly uRimColor = { value: new Color() };
+  readonly uRoadPale = { value: 0 };
+  readonly uFieldPale = { value: 0 };
+  readonly uRoadMottle = { value: 0 };
+  readonly uWrap = { value: 0 };
+  readonly uRim = { value: 0 };
+  readonly uRimPower = { value: 1 };
+  readonly uPackedTint = { value: 0 };
   readonly uGrain = { value: 0 };
   readonly uGrainRange = { value: 0 };
-  readonly uSheen = { value: 0 };
-  readonly uRoadTone = { value: 0 };
-  readonly uFieldTone = { value: 0 };
-  readonly uCoverTone = { value: 0 };
-  readonly uCoverRamp = { value: 0 };
-  readonly uRoadMottle = { value: 0 };
   readonly uSparkle = { value: 0 };
   readonly uSparkleRange = { value: 0 };
   readonly uLumpHeight = { value: 0 };
   readonly uBumpRange = { value: 0 };
+  readonly uSnowDepth = { value: 0 };
+  readonly uRimHeight = { value: 0 };
   /** 近くの路面（NearSnow）が覆う、道に沿った距離の範囲。遠くの道路はここを描かない */
   readonly uNearFrom = { value: -1e9 };
   readonly uNearTo = { value: -1e9 };
@@ -74,32 +67,26 @@ export class SnowUniforms {
     this.uSnowCover.value = t.cover;
     this.uSnowEdge0.value = t.coverEdge0;
     this.uSnowEdge1.value = t.coverEdge1;
-    // 色は sRGB で指定し、シェーダーの中（線形）に合わせる
     this.uSnowColor.value.setHex(t.snowColor);
-    const pal = this.uPalette.value;
-    for (let i = 0; i < pal.length; i++) {
-      const hex = t.palette[Math.min(i, t.palette.length - 1)] ?? t.snowColor;
-      (pal[i] as Color).setHex(hex, LinearSRGBColorSpace);
-    }
-    this.uBand.value = t.band;
-    this.uBandSoft.value = t.bandSoft;
-    this.uBandStrength.value = t.bandStrength;
-    this.uShadeRange.value = t.shadeRange;
-    this.uCavityTone.value = t.cavityTone;
-    this.uCavityDepth.value = t.cavityDepth;
-    this.uContourLine.value = t.contourLine;
+    this.uSnowPale.value.setHex(t.snowPale);
+    this.uShadowColor.value.setHex(t.shadowColor);
+    this.uPackedColor.value.setHex(t.packedColor);
+    this.uRimColor.value.setHex(t.rimColor);
+    this.uRoadPale.value = t.roadPale;
+    this.uFieldPale.value = t.fieldPale;
+    this.uRoadMottle.value = t.roadMottle;
+    this.uWrap.value = t.wrap;
+    this.uRim.value = t.rim;
+    this.uRimPower.value = t.rimPower;
+    this.uPackedTint.value = t.packedTint;
     this.uGrain.value = t.grain;
     this.uGrainRange.value = t.grainRange;
-    this.uSheen.value = t.sheen;
-    this.uRoadTone.value = t.roadTone;
-    this.uFieldTone.value = t.fieldTone;
-    this.uCoverTone.value = t.coverTone;
-    this.uCoverRamp.value = t.coverRamp;
-    this.uRoadMottle.value = t.roadMottle;
     this.uSparkle.value = t.sparkle;
     this.uSparkleRange.value = t.sparkleRange;
     this.uLumpHeight.value = t.lumpHeight;
     this.uBumpRange.value = t.bumpRange;
+    this.uSnowDepth.value = t.snowDepth;
+    this.uRimHeight.value = t.rimHeight;
   }
 }
 
@@ -142,7 +129,7 @@ float snowNoise(vec2 p) {
 /**
  * マテリアルに、上向きの面の雪を足す（REQ-SNOW-01。012 design）。
  * 法線と「上」の内積から雪の量を求め、光の計算の前に拡散色を雪の色に寄せる。
- * 光の計算のあと、雪の量 × coverRamp の割合でパレットの色に置き換える（REQ-SNOW-07）。
+ * 雪の色は日向の雪の色（REQ-SNOW-07）。白飛びはトーンマッピング（REQ-SNOW-08）で抑える。
  */
 export function applySnowCover(material: Material, u: SnowUniforms): Material {
   material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms) => {
@@ -151,14 +138,6 @@ export function applySnowCover(material: Material, u: SnowUniforms): Material {
       uSnowEdge0: u.uSnowEdge0,
       uSnowEdge1: u.uSnowEdge1,
       uSnowColor: u.uSnowColor,
-      uPalette: u.uPalette,
-      uBand: u.uBand,
-      uBandSoft: u.uBandSoft,
-      uBandStrength: u.uBandStrength,
-      uShadeRange: u.uShadeRange,
-      uCavityTone: u.uCavityTone,
-      uCoverTone: u.uCoverTone,
-      uCoverRamp: u.uCoverRamp,
     });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${WORLD_POS_PARS}`)
@@ -172,37 +151,18 @@ uniform float uSnowCover;
 uniform float uSnowEdge0;
 uniform float uSnowEdge1;
 uniform vec3 uSnowColor;
-uniform float uCoverTone;
-uniform float uCoverRamp;
-${PALETTE_GLSL}
 ${NOISE_GLSL}`,
       )
       .replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
-vec3 snowUpView = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
-float snowAmt;
 {
+  vec3 snowUpView = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
   float snowUp = dot(normal, snowUpView);
   float snowN = snowNoise(vSnowWorld.xz * 1.7) + 0.5 * snowNoise(vSnowWorld.xz * 5.3);
-  snowAmt = uSnowCover * smoothstep(uSnowEdge0 - 0.12 * snowN, uSnowEdge1, snowUp);
+  float snowAmt = uSnowCover * smoothstep(uSnowEdge0 - 0.12 * snowN, uSnowEdge1, snowUp);
   diffuseColor.rgb = mix(diffuseColor.rgb, uSnowColor, snowAmt);
 }`,
-      )
-      .replace(
-        '#include <opaque_fragment>',
-        `{
-  // 光の計算のあと、雪の所をパレットの色に置き換える（REQ-SNOW-07）
-  #if NUM_DIR_LIGHTS > 0
-    vec3 sunDir = directionalLights[0].direction;
-    float lit = clamp(dot(normal, sunDir) / max(dot(snowUpView, sunDir), 0.05), 0.0, 1.0);
-  #else
-    float lit = 1.0;
-  #endif
-  float tone = snowBandTone(snowToneOf(uCoverTone, lit, 0.0));
-  outgoingLight = mix(outgoingLight, snowSrgbToLinear(snowPaletteAt(tone)), snowAmt * uCoverRamp);
-}
-#include <opaque_fragment>`,
       );
   };
   material.customProgramCacheKey = () => 'snow-cover';

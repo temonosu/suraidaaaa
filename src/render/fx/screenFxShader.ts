@@ -4,6 +4,8 @@
  * 強さが 0 の効果は uniform の分岐で飛ばす。
  */
 
+import { ACES_GLSL } from '../scene/look.ts';
+
 export const fullscreenVertex = /* glsl */ `
 varying vec2 vUv;
 void main() {
@@ -55,7 +57,8 @@ void main() {
 `;
 
 export const screenFxFragment = /* glsl */ `
-uniform sampler2D tScene;   // sRGB のターゲット。読むと線形の色
+uniform sampler2D tScene;   // sRGB のターゲット。読むと線形の色（トーンマッピング前）
+${ACES_GLSL}
 uniform sampler2D tPrev;    // 前のフレームの出力（sRGB の値のまま）
 uniform vec2 uRes;          // 描画バッファの大きさ（px）
 uniform float uPixelRatio;
@@ -87,8 +90,9 @@ vec3 toSrgb(vec3 c) {
   return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
 }
 
+// three は描画ターゲットにトーンマッピングを掛けないので、ここで同じ ACES を掛ける（012 REQ-SNOW-08）
 vec3 sceneAt(vec2 uv) {
-  return toSrgb(texture2D(tScene, clamp(uv, vec2(0.0), vec2(1.0))).rgb);
+  return toSrgb(lookACES(texture2D(tScene, clamp(uv, vec2(0.0), vec2(1.0))).rgb));
 }
 
 float hash(vec2 p) {

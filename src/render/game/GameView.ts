@@ -30,6 +30,7 @@ import {
 import { SnowSpray } from '../fx/SnowSpray.ts';
 import { Sparks } from '../fx/Sparks.ts';
 import { CarveSpray } from '../fx/CarveSpray.ts';
+import { applyLook, sunDirection } from '../scene/look.ts';
 import { carveRate } from '../fx/intensity.ts';
 import { NearSnow } from '../snow/NearSnow.ts';
 import { SnowUniforms } from '../snow/snowCover.ts';
@@ -74,6 +75,8 @@ export class GameView {
   private readonly carveOrigin = { x: 0, y: 0, z: 0 };
   /** 画面効果（REQ-FEEL-11, 12） */
   readonly screenFx: ScreenFx;
+  private readonly hemi = new HemisphereLight(0xe6eefa, 0xaab4c2, 2.0);
+  private readonly sun = new DirectionalLight(0xffffff, 1.6);
   private readonly fxState = createScreenFxState();
   private readonly vanish = new Vector3();
   private readonly vanishUv = { x: 0.5, y: 0.6 };
@@ -102,10 +105,9 @@ export class GameView {
     const sky = 0xcdd7e3;
     this.scene.background = new Color(sky);
     this.scene.fog = new Fog(sky, tuning.scenery.fogNear, tuning.scenery.fogFar);
-    this.scene.add(new HemisphereLight(0xe6eefa, 0xaab4c2, 2.0));
-    const sun = new DirectionalLight(0xffffff, 1.6);
-    sun.position.set(5, 10, 7);
-    this.scene.add(sun);
+    // 光：低い太陽の斜光と空の光（REQ-SNOW-08。ADR 0006）
+    this.scene.add(this.hemi, this.sun);
+    this.applyLight();
 
     this.scenery = new Scenery(factory, tuning);
     this.scene.add(...this.scenery.objects);
@@ -185,7 +187,17 @@ export class GameView {
   }
 
   /** 調整値（フォグ、雪）の変更を反映する。土手の形が変わったら地面を作り直す */
+  /** 太陽の向きと強さ、空の光の強さ（REQ-SNOW-08） */
+  private applyLight(): void {
+    const l = this.tuning.light;
+    const d = sunDirection(l.sunElevation, l.sunAzimuth);
+    this.sun.position.set(d.x * 50, d.y * 50, d.z * 50);
+    this.sun.intensity = l.sunIntensity;
+    this.hemi.intensity = l.hemiIntensity;
+  }
+
   applyTuning(): void {
+    this.applyLight();
     this.snow.sync();
     this.near.sync();
     if (this.path && this.currentBankKey() !== this.bankKey) this.buildGround(this.path);
@@ -233,6 +245,8 @@ export class GameView {
 
   /** シーンを画面へ描く。画面効果が出ている間だけ後処理を通す（NFR-FEEL-02） */
   draw(renderer: WebGLRenderer): void {
+    // ACES と露出（REQ-SNOW-08）。調整値の変更もここで反映する
+    applyLook(renderer, this.tuning.light);
     const levels = screenFxLevels(this.fxState, this.tuning.vfx);
     this.screenFx.render(renderer, this.scene, this.follow.camera, {
       levels,

@@ -136,10 +136,10 @@ updated: 2026-12-04
 | `snow.cover` | 0.95 | 0..1 | 上向きの面の雪の濃さ |
 | `snow.coverEdge0` | 0.45 | 内積 | これより上向きでない面には積もらない |
 | `snow.coverEdge1` | 0.75 | 内積 | これより上向きの面は雪の濃さいっぱい |
-| `snow.snowColor` | 0xf3eee4 | 色 | 日向の雪の色（ソフトアイボリー）。上向きの面の雪にも使う |
+| `snow.snowColor` | 0xf6eee1 | 色 | 日向の雪の色（ソフトアイボリー）。上向きの面の雪にも使う |
 | `snow.snowPale` | 0xe0e9f4 | 色 | 日向の雪のもう一方の色（ペールブルー） |
 | `snow.shadowColor` | 0x9bb2d6 | 色 | 陰の色（アイスブルー） |
-| `snow.packedColor` | 0x8095b8 | 色 | 押し固めた雪の色（スレートブルー） |
+| `snow.packedColor` | 0x8ea2c2 | 色 | 押し固めた雪の色（スレートブルー） |
 | `snow.rimColor` | 0xdce8ff | 色 | リム光の色 |
 | `snow.roadPale` | 0.35 | 0..1 | 道路のペールブルーの割合 |
 | `snow.fieldPale` | 0.08 | 0..1 | 道の外のペールブルーの割合 |
@@ -147,7 +147,7 @@ updated: 2026-12-04
 | `snow.wrap` | 0.45 | 0..1 | ラップディフューズの回り込み |
 | `snow.rim` | 0.35 | 明るさ | リム光の強さ |
 | `snow.rimPower` | 4 | 乗 | リム光の鋭さ |
-| `snow.packedTint` | 0.55 | 0..1 | 押し固めた所を押し固めの色に寄せる割合 |
+| `snow.packedTint` | 0.5 | 0..1 | 押し固めた所を押し固めの色に寄せる割合 |
 | `snow.grain` | 0.35 | 傾き | 雪の粒の凹凸の強さ |
 | `snow.grainRange` | 10 | m | 雪の粒を出す距離 |
 | `snow.sparkle` | 1.2 | 明るさ | きらめきの明るさ |
@@ -188,7 +188,7 @@ updated: 2026-12-04
 | `light.exposure` | 0.88 | 倍 | トーンマッピングの露出 |
 | `light.sunElevation` | 22 | 度 | 太陽の高度 |
 | `light.sunAzimuth` | 60 | 度 | 太陽の方位（ワールドの −z から +x の向きへ） |
-| `light.sunIntensity` | 1.6 | 強さ | 太陽（`DirectionalLight`）の強さ |
+| `light.sunIntensity` | 1.9 | 強さ | 太陽（`DirectionalLight`）の強さ |
 | `light.hemiIntensity` | 2.0 | 強さ | 空の光（`HemisphereLight`）の強さ |
 
 ## テスト方針

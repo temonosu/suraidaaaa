@@ -3,17 +3,15 @@ import {
   BufferGeometry,
   ClampToEdgeWrapping,
   DataTexture,
-  DataUtils,
   FloatType,
-  HalfFloatType,
   type IUniform,
   LinearFilter,
   MeshLambertMaterial,
   Mesh,
   NearestFilter,
-  RedFormat,
   RepeatWrapping,
   RGBAFormat,
+  UnsignedByteType,
   Vector2,
   Vector4,
 } from 'three';
@@ -27,7 +25,7 @@ import { SnowField } from './snowField.ts';
  * 近くの路面（REQ-SNOW-06）とソリの跡（REQ-SNOW-03）。012 design「近くの路面の形」「ソリの跡：動的なハイトマップ」。
  * ソリの後ろから前方までの道路を細かい格子で覆い、頂点シェーダーで雪の高さだけ動かす。
  * 頂点の属性は変えず、行ごとの中心・向き・勾配をテクスチャで渡す。
- * ソリの跡は SnowField（動的なハイトマップ）に毎フレーム書き込み、半精度のテクスチャで渡す。
+ * ソリの跡は SnowField（動的圧雪の R・G）に毎フレーム描き込み、8bit の RGBA テクスチャの書き換えた行だけを送る。
  */
 export class NearSnow {
   readonly object: Mesh;
@@ -36,7 +34,7 @@ export class NearSnow {
   private readonly roadHalfWidth: number;
   private field: SnowField;
   private fieldTex: DataTexture;
-  private fieldHalf = new Uint16Array(4);
+  private fieldBytes = new Uint8Array(4);
   private readonly sample: PathSample = { x: 0, y: 0, z: 0, heading: 0, grade: 0 };
   private readonly uniforms: Record<string, IUniform>;
   private rows = 0;
@@ -54,10 +52,11 @@ export class NearSnow {
     this.roadHalfWidth = roadHalfWidth;
     this.field = new SnowField(roadHalfWidth, t);
     this.texture = new DataTexture(this.data, 1, 1);
-    this.fieldTex = new DataTexture(this.fieldHalf, 1, 1);
+    this.fieldTex = new DataTexture(this.fieldBytes, 1, 1);
     this.uniforms = {
       uNearRows: { value: this.texture },
       uNearStep: { value: 0 },
+      uNearRowCount: { value: 1 },
       uNearFade: { value: 0 },
       uRoadHalf: { value: roadHalfWidth },
       uSnowField: { value: this.fieldTex },
@@ -83,20 +82,19 @@ export class NearSnow {
     if (fieldKey !== this.fieldKey) this.buildField(fieldKey);
   }
 
-  /** ハイトマップと、そのテクスチャ（R16F、線形補間、縦は繰り返し）を作る */
+  /** 動的圧雪と、そのテクスチャ（8bit の RGBA、線形補間、縦は繰り返し。WebGL1 でも使える形式）を作る */
   private buildField(key: string): void {
     this.fieldKey = key;
     const f = new SnowField(this.roadHalfWidth, this.t);
     this.field = f;
     this.fieldTex.dispose();
-    this.fieldHalf = new Uint16Array(f.cols * f.rows);
-    const tex = new DataTexture(this.fieldHalf, f.cols, f.rows, RedFormat, HalfFloatType);
+    this.fieldBytes = new Uint8Array(f.cols * f.rows * 4);
+    const tex = new DataTexture(this.fieldBytes, f.cols, f.rows, RGBAFormat, UnsignedByteType);
     tex.minFilter = LinearFilter;
     tex.magFilter = LinearFilter;
     tex.wrapS = ClampToEdgeWrapping;
     tex.wrapT = RepeatWrapping;
     tex.generateMipmaps = false;
-    tex.needsUpdate = true;
     this.fieldTex = tex;
     (this.uniforms.uSnowField as IUniform<DataTexture>).value = tex;
     (this.uniforms.uFieldInfo as IUniform<Vector4>).value.set(
@@ -105,26 +103,28 @@ export class NearSnow {
       f.cellX,
       f.cellS,
     );
+    this.uploadField();
   }
 
-  /** ハイトマップの書き換えた行を半精度に直して送る */
+  /** 動的圧雪の書き換えた行を 8bit に直し、行ごとの部分更新で送る（全部のときは全体を送る） */
   private uploadField(): void {
     const f = this.field;
-    if (f.dirtyFrom > f.dirtyTo) return;
-    const all =
-      !Number.isFinite(f.dirtyFrom) ||
-      !Number.isFinite(f.dirtyTo) ||
-      f.dirtyTo - f.dirtyFrom + 1 >= f.rows;
-    const from = all ? 0 : f.dirtyFrom;
-    const to = all ? f.rows - 1 : f.dirtyTo;
-    for (let abs = from; abs <= to; abs++) {
-      const o = (all ? abs : f.ringRow(abs)) * f.cols;
-      for (let c = 0; c < f.cols; c++) {
-        this.fieldHalf[o + c] = DataUtils.toHalfFloat(f.data[o + c] as number);
+    const tex = this.fieldTex;
+    const rowBytes = f.cols * 4;
+    if (f.allDirty) {
+      for (let ring = 0; ring < f.rows; ring++) f.writeRowBytes(ring, this.fieldBytes);
+      tex.clearUpdateRanges();
+      tex.needsUpdate = true;
+    } else {
+      const rows = f.dirtyRows();
+      if (rows.length === 0) return;
+      for (const ring of rows) {
+        f.writeRowBytes(ring, this.fieldBytes);
+        tex.addUpdateRange(ring * rowBytes, rowBytes);
       }
+      tex.needsUpdate = true;
     }
     f.markClean();
-    this.fieldTex.needsUpdate = true;
   }
 
   private build(key: string): void {
@@ -170,6 +170,7 @@ export class NearSnow {
     this.texture.generateMipmaps = false;
     (this.uniforms.uNearRows as IUniform<DataTexture>).value = this.texture;
     (this.uniforms.uNearStep as IUniform<number>).value = this.rowStep;
+    (this.uniforms.uNearRowCount as IUniform<number>).value = this.rows;
     this.start = Number.NaN;
   }
 
@@ -179,7 +180,7 @@ export class NearSnow {
     this.uploadField();
   }
 
-  /** 毎フレーム呼ぶ。s と x はソリの道に沿った距離と横位置。dt は実時間（崩れの速さ） */
+  /** 毎フレーム呼ぶ。s と x はソリの道に沿った距離と横位置。dt は実時間（回復の速さ） */
   update(path: CoursePath, s: number, x: number, grounded: boolean, dt: number): void {
     // 行は道に沿った距離 k × rowStep に揃える（頂点が雪の模様の上を滑らないように）
     const start = Math.floor((s - this.t.nearBack) / this.rowStep);
@@ -202,7 +203,7 @@ export class NearSnow {
       this.snow.uNearTo.value = (start + rows - 1) * this.rowStep;
     }
 
-    // ソリの跡：ハイトマップに書き込んで送る
+    // ソリの跡：動的圧雪に描き込んで送る
     this.field.update(dt, s, x, grounded);
     this.uploadField();
     const win = this.field.window();
