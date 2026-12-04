@@ -23,7 +23,7 @@ import {
 import type { StageDef } from '../../sim/stage/stageDef.ts';
 import type { CameraTarget } from '../camera/cameraRig.ts';
 import { FollowCamera } from '../camera/FollowCamera.ts';
-import { flameScale, speedLineIntensity, sprayRate } from '../fx/intensity.ts';
+import { flameThrust, speedLineIntensity, sprayRate } from '../fx/intensity.ts';
 import { ScreenFx } from '../fx/ScreenFx.ts';
 import {
   createScreenFxState,
@@ -432,7 +432,7 @@ export class GameView {
       spin,
       tilt: this.relief ? this.relief.tilt(distance) : 0,
     });
-    this.sled.flame.update(flameScale(speed, boosting, this.clock), boosting);
+    this.sled.flame.update(flameThrust(speed), boosting, frameDt);
     const rear = path.toWorld(
       distance - 0.8,
       tgt.x,

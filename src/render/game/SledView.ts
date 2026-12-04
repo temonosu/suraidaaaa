@@ -23,6 +23,12 @@ export interface SledPose {
   readonly tilt?: number;
 }
 
+/** 乗り手を置く座席の位置（player.sled.glb の座面。ソリの原点から） */
+export const RIDER_SEAT: readonly [number, number, number] = [0, 0.2, 0.15];
+/** 足元の影の半径（m。前後は SHADOW_STRETCH 倍）。ソリのモデル（幅 0.86m、長さ 1.0m）に合わせる */
+const SHADOW_RADIUS = 0.55;
+const SHADOW_STRETCH = 1.2;
+
 /** ソリ・乗り手・ジェット・炎・足元の影（REQ-SLED-19, REQ-FEEL-06, 07） */
 export class SledView {
   readonly objects: Object3D[];
@@ -35,13 +41,12 @@ export class SledView {
     this.tuning = tuning;
     const sled = factory.create('player.sled');
     const rider = factory.create('player.rider');
-    rider.position.set(0, 0.4, 0.1);
-    const jet = factory.create('player.jet');
-    jet.position.set(0, 0.15, 1.1);
-    this.body.add(sled, rider, jet, this.flame.object);
+    rider.position.set(...RIDER_SEAT);
+    // ジェットエンジンはソリのモデルに含まれる（左右の後ろ。炎の噴射口は JetFlame の NOZZLES）
+    this.body.add(sled, rider, this.flame.object);
 
     this.shadow = new Mesh(
-      new CircleGeometry(0.8, 16).rotateX(-Math.PI / 2),
+      new CircleGeometry(SHADOW_RADIUS, 16).rotateX(-Math.PI / 2),
       new MeshBasicMaterial({
         color: 0x000000,
         transparent: true,
@@ -49,7 +54,7 @@ export class SledView {
         depthWrite: false,
       }),
     );
-    this.shadow.scale.set(1, 1, 1.4);
+    this.shadow.scale.set(1, 1, SHADOW_STRETCH);
     this.objects = [this.body, this.shadow];
   }
 
@@ -63,7 +68,7 @@ export class SledView {
     const k = 1 / (1 + p.y * 0.35);
     this.shadow.position.set(p.ground.x, p.ground.y + 0.02, p.ground.z);
     this.shadow.rotation.set(pitch, -p.heading, bank, 'YXZ');
-    this.shadow.scale.set(k, 1, 1.4 * k);
+    this.shadow.scale.set(k, 1, SHADOW_STRETCH * k);
     (this.shadow.material as MeshBasicMaterial).opacity = 0.25 * k;
   }
 }

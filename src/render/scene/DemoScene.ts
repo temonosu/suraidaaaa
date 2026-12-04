@@ -12,6 +12,7 @@ import {
 import type { AssetId } from '../../config/assets.ts';
 import type { Tuning } from '../../config/tuning.ts';
 import { buildTileLayout, type Placement } from '../game/sceneryLayout.ts';
+import { RIDER_SEAT } from '../game/SledView.ts';
 import type { InstancedModel, ModelFactory } from '../models/ModelFactory.ts';
 
 interface InstancedGroup {
@@ -85,14 +86,11 @@ export class DemoScene {
   private addSled(factory: ModelFactory): void {
     const sled = factory.create('player.sled');
     const rider = factory.create('player.rider');
-    rider.position.set(0, 0.4, 0.1);
+    rider.position.set(...RIDER_SEAT);
     sled.add(rider);
-    const jet = factory.create('player.jet');
-    jet.position.set(0, 0.15, 1.1);
-    sled.add(jet);
     // 足元の丸い影
     const shadow = new Mesh(
-      new CircleGeometry(0.8, 16).rotateX(-Math.PI / 2),
+      new CircleGeometry(0.55, 16).rotateX(-Math.PI / 2),
       new MeshBasicMaterial({
         color: 0x000000,
         transparent: true,
@@ -100,7 +98,7 @@ export class DemoScene {
         depthWrite: false,
       }),
     );
-    shadow.scale.set(1, 1, 1.4);
+    shadow.scale.set(1, 1, 1.2);
     shadow.position.y = 0.02;
     this.scene.add(shadow);
     this.scene.add(sled);

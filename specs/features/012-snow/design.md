@@ -197,7 +197,7 @@ updated: 2026-12-04
 | `snow.turnSlip` | 0.4 | Δx/Δs | 外側の盛り上がりがいちばん強くなる横の滑り |
 | `snow.landPress` | 0.7 | 0..1 | 着地の凹みの R |
 | `snow.recover` | 0 | 1/秒 | 降雪で跡が浅くなる速さ（0 で回復しない） |
-| `snow.stampOffset` | 0.8 | m | 筆を置く位置（ソリの中心から前。ソリの前の端） |
+| `snow.stampOffset` | 0.5 | m | 筆を置く位置（ソリの中心から前。ソリの前の端。player.sled.glb の長さ 1.0m に合わせる） |
 | `snow.fieldCols` | 512 | マス | 動的テクスチャの横のマス数（変えたら作り直し） |
 | `snow.fieldRows` | 512 | マス | 動的テクスチャの縦のマス数（変えたら作り直し） |
 | `snow.fieldCellS` | 0.04 | m | 動的テクスチャの縦の1マス（変えたら作り直し） |
@@ -206,7 +206,7 @@ updated: 2026-12-04
 | `snow.bankWidth` | 1.5 | m | 道の端から、土手が道の外の高さに下がるまでの距離 |
 | `snow.fieldHeight` | 0.12 | m | 道の外の雪の高さ（道路より高い分） |
 | `snow.bankJitter` | 0.35 | 割合 | 土手の高さの不揃い（±） |
-| `snow.runnerOffset` | 0.3 | m | 滑走部の位置（ソリの中心から） |
+| `snow.runnerOffset` | 0.25 | m | 滑走部の位置（ソリの中心から。player.sled.glb の滑走部に合わせる） |
 | `snow.roadRelief` | 0.15 | m | 道路の雪のうねりの大きさ（±） |
 | `snow.roadReliefTilt` | 0.02 | 傾き | 道路の雪の横の傾きの大きさ（±） |
 | `snow.reliefLength` | 14 | m | 道路の雪のうねりの長さ |

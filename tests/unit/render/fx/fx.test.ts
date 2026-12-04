@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { eventFeedback } from '../../../../src/render/fx/eventFeedback.ts';
-import { flameScale, speedLineIntensity, sprayRate } from '../../../../src/render/fx/intensity.ts';
+import {
+  flameLength,
+  flameThrust,
+  speedLineIntensity,
+  sprayRate,
+} from '../../../../src/render/fx/intensity.ts';
 import { sledTilt } from '../../../../src/render/game/sledPose.ts';
 import { tuning } from '../../../../src/config/tuning.ts';
 
@@ -9,7 +14,7 @@ describe('速度の演出', () => {
     const speeds = [10, 25, 35, 45, 55, 65, 90];
     const lines = speeds.map((s) => speedLineIntensity(s, false));
     const sprays = speeds.map((s) => sprayRate(s, false));
-    const flames = speeds.map((s) => flameScale(s, false, 0));
+    const flames = speeds.map((s) => flameLength(flameThrust(s), 0));
     for (let i = 1; i < speeds.length; i++) {
       expect(lines[i]).toBeGreaterThanOrEqual(lines[i - 1] as number);
       expect(sprays[i]).toBeGreaterThanOrEqual(sprays[i - 1] as number);
@@ -17,7 +22,11 @@ describe('速度の演出', () => {
     }
     expect(lines.every((v) => v >= 0 && v <= 1)).toBe(true);
     expect(speedLineIntensity(45, true)).toBeGreaterThan(speedLineIntensity(45, false));
-    expect(flameScale(45, true, 0)).toBeGreaterThan(flameScale(45, false, 0));
+    expect(flameLength(flameThrust(45), 1)).toBeGreaterThan(flameLength(flameThrust(45), 0));
+    // ブーストへの切り替えの途中も、炎は縮まずに伸びていく
+    expect(flameLength(0.6, 0.5)).toBeGreaterThan(flameLength(0.6, 0));
+    expect(flames.every((v) => v > 0)).toBe(true);
+    expect(speeds.map(flameThrust).every((v) => v > 0 && v <= 1)).toBe(true);
   });
 
   it('[REQ-FEEL-09] 空中では雪しぶきを出さない', () => {

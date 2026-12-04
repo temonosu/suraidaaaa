@@ -16,11 +16,14 @@ export function speedLineIntensity(speed: number, boosting: boolean): number {
   return clamp01(boosting ? base + 0.4 : base);
 }
 
-/** ジェット炎の長さの倍率（ちらつきを含む）。t は秒 */
-export function flameScale(speed: number, boosting: boolean, t: number): number {
-  const flicker = 1 + 0.12 * Math.sin(t * 53) + 0.08 * Math.sin(t * 31 + 1.3);
-  const base = 0.5 + norm(speed) * 0.8;
-  return (boosting ? base * 1.8 : base) * flicker;
+/** ジェット炎の推力 0..1（色の強さ・噴煙の流れ・震え。ちらつきは JetFlame のシェーダーで付ける） */
+export function flameThrust(speed: number): number {
+  return 0.3 + norm(speed) * 0.7;
+}
+
+/** ジェット炎の長さの倍率。boost は 0..1（ブーストへの切り替えの途中は間の値） */
+export function flameLength(thrust: number, boost: number): number {
+  return (0.42 + thrust * 0.72) * (1 + boost * 0.52) * (1 + boost * 0.12);
 }
 
 /** 雪しぶきの量 0..1（空中では出さない） */
