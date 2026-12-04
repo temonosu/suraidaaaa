@@ -56,20 +56,29 @@ Three.js、TypeScript、Viteで作り、Cloudflare Workers（Static Assets）で
 - 例：001 の完了後、002 と 004 の要件・設計は並行できる。
 - 例：003 の実装は、002 の design が approved になるまで始めない。
 
-### ブランチ
-- 実行環境からブランチを指定されている場合は、そのブランチを使う。
-- 指定がない場合は `<エージェント名>/<NNN>-<内容>` にする（例：`antigravity/002-flick-detection`）。
-- 1ブランチでは1つの作業単位だけを扱う。複数の機能を混ぜない。
-- `main` へ直接 push しない。プルリクエストを作り、人間がマージする。
-- 作業中はこまめに `main` を取り込む。他人のブランチの履歴を書き換えない（force push しない）。
+### ブランチ（ADR 0004）
+**本番ブランチは `claude/gallant-davinci-larg6o`**（リポジトリのデフォルトブランチ。`main` はない）。
+Cloudflare Workers Builds とつながっていて、**このブランチへの push はそのまま本番にデプロイされる。**
+以下、このファイルで「本番ブランチ」と書いたらこのブランチを指す。
+
+| エージェント | 作業するブランチ | 本番への反映 |
+|---|---|---|
+| Claude Code | 本番ブランチで直接作業する | 完了の定義を満たしてから push する（push が本番デプロイになる） |
+| Antigravity（Gemini） | 本番ブランチから切った別ブランチ `antigravity/<NNN>-<内容>`（例：`antigravity/002-flick-detection`） | 本番ブランチへのプルリクエストを作り、人間がマージする。本番ブランチへ直接 push しない |
+| 人間 | 自由 | — |
+
+- 1つのブランチ（Antigravity の作業ブランチ）では1つの作業単位だけを扱う。複数の機能を混ぜない。
+- Antigravity は、作業中はこまめに本番ブランチを取り込む。
+- 他人のブランチの履歴を書き換えない。本番ブランチは誰も force push しない。
+- 品質ゲートが通らない状態で、本番ブランチに push しない（壊れたまま公開される）。担当の宣言だけのコミットは、コードを変えないので push してよい。
 
 ### 衝突しやすい共有ファイル
 | ファイル | ルール |
 |---|---|
 | `specs/README.md` の機能ステータス一覧 | 自分の機能の行だけを、status を変えるときに更新する |
-| `specs/steering/*` | エージェントは原則変更しない。変更が必要なら、プルリクエストで提案して人間の承認を得る（glossary.md への用語の **追加** だけは可） |
+| `specs/steering/*` | エージェントは原則変更しない。変更が必要なら、人間に提案して承認を得る（Antigravity はプルリクエストで提案する。glossary.md への用語の **追加** だけは可） |
 | `src/config/tuning.ts` | 機能ごとのセクション（`sled`、`camera` など）に分けて書く。他の機能のセクションは変更しない |
-| `package.json`、lockファイル | 依存を追加するときは、プルリクエストの説明に理由を書く。lockファイルの競合は再生成で解決する |
+| `package.json`、lockファイル | 依存を追加するときは、プルリクエストの説明（Claude Code はコミットメッセージ）に理由を書く。lockファイルの競合は再生成で解決する |
 | `specs/steering/assets.md` | 仮アセットの追加は可。既存の寸法や当たり判定の変更は、関係する機能の担当と人間に確認する |
 
 ### 引き継ぎ
@@ -83,12 +92,13 @@ Three.js、TypeScript、Viteで作り、Cloudflare Workers（Static Assets）で
 ```
 
 ### 完了の定義
-次をすべて満たしたら、プルリクエストを出してよい。
+次をすべて満たしたら、本番に出してよい（Claude Code は本番ブランチに push、Antigravity はプルリクエストを出す）。
 1. 品質ゲート（typecheck、lint、test、build）がすべて通る
 2. 実装したタスクが `[x]` になっていて、担当表記を消してある
 3. 追加・変更したテストの名前に REQ ID が入っている
 4. 仕様とコードが食い違っていない（調整値表と `tuning.ts` の値も一致している）
-5. プルリクエストの説明に、対応する機能番号、タスクID、REQ ID、手動検証が必要な項目を書いてある
+5. 対応する機能番号、タスクID、REQ ID、手動検証が必要な項目を書いてある（Antigravity はプルリクエストの説明に、Claude Code はコミットメッセージと tasks.md の作業ログに）
+6. UI や描画に関わる変更では `npm run test:e2e` も通る
 
 ---
 
@@ -111,13 +121,13 @@ Three.js、TypeScript、Viteで作り、Cloudflare Workers（Static Assets）で
 | `npm run trace` | テストから参照されていない REQ ID を一覧表示する（`-- --strict` で implemented の機能に漏れがあれば失敗） |
 | `npm run build` | 本番ビルド（`dist/`） |
 | `npm run check` | 品質ゲート（typecheck、lint、test、build）をまとめて実行する |
-| `npm run deploy` | ビルドして Cloudflare Workers にデプロイする。**人間の指示があるときだけ実行する**。初回は `npx wrangler login` が必要 |
+| `npm run deploy` | ビルドして Cloudflare Workers に手元からデプロイする。**通常は使わない**（本番ブランチへの push で自動デプロイされる。ADR 0004）。人間の指示があるときだけ実行する。初回は `npx wrangler login` が必要 |
 
 E2E テストの準備
 - 通常の環境：初回に `npx playwright install chromium` を実行する。
 - ブラウザがあらかじめ入っている環境（クラウドのエージェント環境など）：環境変数 `PW_CHROMIUM_PATH` にその Chromium の実行ファイルを指定する（例：`PW_CHROMIUM_PATH=/opt/pw-browsers/chromium npm run test:e2e`）。
 
-マージ前の品質ゲート：`npm run check` が通ること。UI や描画に関わる変更では `npm run test:e2e` も通すこと。
+本番ブランチへの push・マージ前の品質ゲート：`npm run check` が通ること。UI や描画に関わる変更では `npm run test:e2e` も通すこと。
 
 ## 言語
 - 仕様書、コメント、コミットメッセージは日本語でよい。コードの識別子は英語にする。
