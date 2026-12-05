@@ -16,6 +16,7 @@ updated: 2026-12-04
 - [x] T-STAGE-05 `town.ts`、タイルの種類ごとの配置、`Scenery` の割り当て、土手の切れ目と横道の路面、`env.tree` (REQ-STAGE-09, REQ-STAGE-10, REQ-SNOW-05)
 - [x] T-STAGE-06 stage1.json の区間を 7100m に合わせる（ひと息の区間を追加。ADR 0007） (REQ-STAGE-03)
 - [x] T-STAGE-07 商店の区画と家の種類：アセットの登録、`town.ts`・`sceneryLayout.ts`、`Scenery` のインスタンスを詰めて並べる (REQ-STAGE-11)
+- [ ] T-STAGE-08 stage1.json の区間を 4970m（0.7 倍）に合わせる (REQ-STAGE-03) — 🔒 claude@claude/gallant-davinci-larg6o
 
 ## テスト
 - [x] T-STAGE-10 stageDef と generateStage の単体テスト (REQ-STAGE-01〜07, NFR-STAGE-01)
