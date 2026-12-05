@@ -98,7 +98,9 @@ export class SnowField {
     if (this.head === null) return null;
     return {
       from: (this.head - this.rows + 1 + STALE_ROWS) * this.cellS,
-      to: (this.head + 1) * this.cellS,
+      // head の次の行はリング上で一周前の古い跡が隣り合っている。
+      // LinearFilter が古い行と補間してソリ前方に線を出さないよう、head 行の手前（0 クリア済みの帯）で止める
+      to: this.head * this.cellS,
     };
   }
 

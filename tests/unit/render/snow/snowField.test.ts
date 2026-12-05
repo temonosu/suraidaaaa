@@ -125,6 +125,22 @@ describe('動的圧雪 SnowField', () => {
     expect(f.rimAt(HW + t.rimRadius, s)).toBe(0);
   });
 
+  it('[REQ-SNOW-03] window().to の直前で線形補間しても、輪を一周した古い跡を拾わない', () => {
+    const f = new SnowField(HALF, t);
+    // 輪を一周以上（約 30m）地面を走り、リングバッファの先に古い跡がある状態にする
+    run(f, 0, f.rows * f.cellS + 10, 0, true);
+    const win = f.window();
+    expect(win).not.toBeNull();
+    // window().to の直前（補間に使われる2行: floor(to/cellS - 0.5) とその次の行）がどちらも 0 であること
+    const lastAbs = Math.floor((win!.to - 1e-6) / f.cellS);
+    const nextAbs = lastAbs + 1;
+    const c = Math.floor((OFF + HALF) / f.cellX);
+    expect(f.r[f.ringRow(lastAbs) * f.cols + c]).toBe(0);
+    expect(f.g[f.ringRow(lastAbs) * f.cols + c]).toBe(0);
+    expect(f.r[f.ringRow(nextAbs) * f.cols + c]).toBe(0);
+    expect(f.g[f.ringRow(nextAbs) * f.cols + c]).toBe(0);
+  });
+
   it('[REQ-SNOW-03] 距離が戻ったら（新しいプレイ）全部消える', () => {
     const f = new SnowField(HALF, t);
     run(f, 100, 106, 0);

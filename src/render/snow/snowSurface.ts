@@ -56,7 +56,7 @@ uniform float uRimHeight;
 
 // 動的圧雪の (R, G)。範囲の外は 0、古い端は薄くする
 vec2 snowFieldAt(vec2 tr) {
-  if (tr.y < uFieldWindow.x || tr.y > uFieldWindow.y) return vec2(0.0);
+  if (tr.y < uFieldWindow.x || tr.y >= uFieldWindow.y) return vec2(0.0);
   float fade = smoothstep(uFieldWindow.x, uFieldWindow.x + 1.0, tr.y);
   // 動的圧雪は、近くの路面の中心からの横位置で持つ（道の分岐でずれる。011 REQ-COURSE-12）
   vec2 uv = vec2((tr.x - nearShift(tr.y) + uFieldInfo.x) / (2.0 * uFieldInfo.x), tr.y / uFieldInfo.y);
