@@ -134,6 +134,7 @@ float nearH = snowProcHeight(nearTr, uLumpHeight, nearField.x) + snowFieldHeight
 transformed.y += nearH * nearK;
 vSnowTrack = nearTr;
 vSnowWorld = transformed; // メッシュはワールド座標のまま置く
+vSnowLocalY = transformed.y;
 `;
 
 /**
