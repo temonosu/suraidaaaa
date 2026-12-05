@@ -12,6 +12,7 @@ updated: 2026-12-04
 - [x] T-FLOW-01 `flow.ts`（状態遷移）と tuning の `flow` セクション (REQ-FLOW-01, REQ-FLOW-02, REQ-FLOW-04, REQ-FLOW-07, REQ-FLOW-09)
 - [x] T-FLOW-02 `finalScore.ts` と `storage.ts` (REQ-FLOW-05, REQ-FLOW-08)
 - [x] T-FLOW-03 HUD、タイトル、カウントダウン、ゴール、リザルト、一時停止の画面 (REQ-FLOW-01, REQ-FLOW-03, REQ-FLOW-06, NFR-FLOW-01)
+- [ ] T-FLOW-06 ワイプのカメラを坂・起伏・バンクに合わせ、乗り手の頭を追って顔を大きく映す。単体テスト (REQ-FLOW-11) — 🔒 claude@claude/gallant-davinci-larg6o
 - [x] T-FLOW-05 ワイプ：`WipeFrame`、`Wipe`（レイヤー、カメラ、描画）、`App` と `GameView` の受け渡し、tuning の `wipe` (REQ-FLOW-11)
 - [x] T-FLOW-04 `App` で sim・描画・UI・入力をつなぎ、main.ts をデモシーンからゲームに切り替える。テスト用ステージ (REQ-FLOW-01〜10)
 
