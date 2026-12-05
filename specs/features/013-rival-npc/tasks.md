@@ -13,6 +13,7 @@ updated: 2026-12-06
 - [x] T-RIVAL-03 `SledView` のカラーティント対応、`RivalView` 作成、`GameView`・`eventFeedback`・`screenFxState`・`audio/cues` への接続 (REQ-RIVAL-04, REQ-RIVAL-05, REQ-RIVAL-07)
 - [x] T-RIVAL-04 HUD とリザルト画面への順位表示追加（`Hud.ts`, `GameScreens.ts`, `App.ts`, `styles.css`） (REQ-RIVAL-08)
 - [x] T-RIVAL-06 敵 NPC の雪の跡（`SnowField` 複数トレイル対応・`fieldRows` 1024・`NearSnow` / `GameView` / `RivalView` 連携・単体テスト） (REQ-RIVAL-07)
+- [x] T-RIVAL-07 敵 NPC 3 台の AI 個性（キワ攻め・安全後半型・ブロック型）とギミック連動・見た目反映・単体テスト (REQ-RIVAL-09)
 
 ## テスト
 - [x] T-RIVAL-05 `tests/unit/sim/rival/rival.test.ts` で敵 NPC の配置・決定性・ラバーバンド・障害物回避・接触・直前回避ニアミス・順位計算・順位表示を検証 (REQ-RIVAL-01〜06, REQ-RIVAL-08)
@@ -59,3 +60,13 @@ updated: 2026-12-06
   - `snow.fieldRows` を `2048`、`snow.fieldCellS` を `0.06`（リング長 約 122.9m）へ拡張し、プレイヤー後方 18m（画面下端の外）を保護しつつ前方約 104m 先のライバルまで跡が途切れずに残るように調整
   - `GameView` のライバル跡収集範囲を後方 18m 〜 前方約 104m へ拡大
 - 検証: `npm run check`（48 files / 339 tests）・`flow.spec.ts`（WebGL シェーダーエラーなし）通過
+
+### 2026-12-06 antigravity@antigravity/013-rival-ai-personality
+- オーナーの指示「Npcのaiに個性を出して」による（REQ-RIVAL-09 を追加）
+- 完了: T-RIVAL-07（REQ-RIVAL-09）
+- 変更内容:
+  - 3 台の敵 NPC にそれぞれ異なる AI 個性（`daredevil`＝シアン／キワ攻め・アクロバット型、`cruiser`＝ライム／安全ライン・後半伸び型、`blocker`＝マゼンタ／アグレッシブ・ブロック型）を実装
+  - 敵 NPC のジャンプ台（実際に跳んで回転）と加速パネル（一時加速＋青い炎）連動、およびブロック型の追い抜き抵抗ブーストを追加
+  - `RivalView` で敵 NPC のブースト青炎と急旋回ドリフト／乗り手姿勢を 3D 描画に反映
+  - 単体テスト（`tests/unit/sim/rival/rival.test.ts`）に `[REQ-RIVAL-09]` を追加し、`npm run check`・`npm run trace` 通過を確認
+- 手動検証が必要: 実機で 3 台の走りの違い（シアンのキワ回避＆ジャンプ、ライムの安定＆後半伸び、マゼンタのブロック寄せ＆青炎ブースト）が視覚的にも手触りでも分かるか

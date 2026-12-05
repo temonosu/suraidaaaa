@@ -71,6 +71,7 @@ export class RivalView {
       path.toWorld(d, x, y + rRelief - sink, this.world);
       path.toWorld(d, x, rRelief - sink, this.ground);
 
+      const boosting = r.boostTimer > 0;
       view.update({
         world: this.world,
         ground: this.ground,
@@ -80,14 +81,15 @@ export class RivalView {
         vx: r.vx,
         spin,
         tilt,
+        drift: r.sharpDir * 0.45,
       });
-      view.flame.update(flameThrust(r.speed), false, frameDt);
+      view.flame.update(flameThrust(r.speed), boosting, frameDt);
       view.rider.update(
         {
           vx: r.vx,
           maxVx: this.tuning.rival.lateralSpeed,
-          sharp: 0,
-          boosting: false,
+          sharp: r.sharpDir,
+          boosting,
           airborne: y > 0.05,
           finished: r.finished,
           speedRatio: r.speed / Math.max(this.tuning.sled.cruiseSpeed, 1),
