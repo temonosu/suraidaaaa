@@ -40,6 +40,7 @@ function input(over: Partial<MixInput> = {}): MixInput {
     maxVx: tuning.sled.maxLateralSpeed,
     airborne: false,
     boosting: false,
+    sharp: false,
     distance: 100,
     landPress: 0,
     ...over,
@@ -80,10 +81,14 @@ describe('雪を押し固めて進む音（008）', () => {
 
   it('[REQ-AUDIO-06] 横へ動くと、動いた側から雪しぶきの音が鳴る', () => {
     expect(snow({ vx: 0 }).spray).toBe(0);
-    const right = snow({ vx: 12 });
-    const left = snow({ vx: -12 });
+    const max = tuning.sled.maxLateralSpeed;
+    const right = snow({ vx: max * 0.5 });
+    const left = snow({ vx: -max * 0.5 });
     expect(right.spray).toBeGreaterThan(0);
-    expect(snow({ vx: 16 }).spray).toBeGreaterThan(right.spray);
+    expect(snow({ vx: max }).spray).toBeGreaterThan(right.spray);
+    // 急旋回中は雪を強く削る（002 REQ-SLED-20）
+    expect(snow({ vx: max, sharp: true }).spray).toBeGreaterThan(snow({ vx: max }).spray);
+    expect(snow({ sharp: true }).coarse).toBeGreaterThan(snow().coarse);
     expect(right.sprayPan).toBeGreaterThan(0);
     expect(left.sprayPan).toBeLessThan(0);
   });

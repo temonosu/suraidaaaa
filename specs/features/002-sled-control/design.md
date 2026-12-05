@@ -56,8 +56,8 @@ export interface InputFrame {
   readonly steer: number;
   /** 指を離した瞬間のフリック。-1 左 / 0 なし / 1 右 */
   readonly flick: -1 | 0 | 1;
-  /** このステップまでに、指を速く動かした向き（急旋回。REQ-SLED-20）。-1 左 / 0 なし / 1 右 */
-  readonly sharp: -1 | 0 | 1;
+  /** このステップまでに、指を速く動かした向き（急旋回。REQ-SLED-20）。-1 左 / 0 なし / 1 右。省略時は 0 */
+  readonly sharp?: -1 | 0 | 1;
 }
 export const NO_INPUT: InputFrame = { steer: 0, flick: 0, sharp: 0 };
 
@@ -127,17 +127,21 @@ maxV  = sharp ? dashMaxLateralSpeed : maxLateralSpeed
 acc   = sharp ? sharpAccel : lateralAccel              // 速くするときの上限
 brk   = sharp ? sharpBrake : lateralBrake              // 遅くするときの上限
 e     = targetX - x
-vDes  = sign(e) * min(maxV, sqrt(2 * brk * |e|))       // この速さなら、brk で減速して目標でちょうど止まれる
+h     = brk * dt / 2
+vDes  = sign(e) * min(maxV, sqrt(h² + 2 * brk * |e|) - h)  // この速さなら、1 ステップずつ brk で減速して目標でちょうど止まれる（固定ステップの式）
 dv    = vDes - vx
-lim   = (vx == 0 || sign(dv) == sign(vx) ? acc : brk) * dt   // 速くするか、遅くするか
+need  = 目標へ向かっているなら vx² / (2|e|)、そうでなければ 0     // 目標で止まるのに要る減速度
+stop  = min(max(brk, need), max(sharpBrake, brk))      // 急旋回の後の速さでも行き過ぎないよう、急旋回の上限までは強く止める
+lim   = (vx == 0 || sign(dv) == sign(vx) ? acc : stop) * dt   // 速くするか、遅くするか
 vx   += clamp(dv, -lim, +lim)
 x    += vx * dt
-目標を通り過ぎるステップで |vx| ≤ 2 * brk * dt なら x = targetX、vx = 0（着いた）
+目標を通り過ぎるステップで |vx| ≤ 2 * stop * dt なら x = targetX、vx = 0（着いた）
 目標まで 5mm 未満、かつ横速度 0.5m/s 未満なら x = targetX、vx = 0（数値誤差の尾を残さない。調整値ではなく定数）
 範囲の端で止まったら vx = 0
 ```
 - 指を止めると、ソリはそこから減速して目標で止まる（遅れて付いてくる分、少し滑ってから止まる）。
 - 目標が逆へ動いたときは、減速しきれずに行き過ぎてから戻る（慣性）。目標を飛び越さないための以前のクランプはやめた（着いたときだけ止める）。
+- 急旋回や横ダッシュが終わったときに、ふつうの減速度では止まりきれない速さが残っていても、目標へ向かっているなら急旋回の減速度の上限まで強く止める（狙った位置に止まる。REQ-SLED-06）。
 - ふつうのドラッグで、端から端（6.2m）まで約 1.1 秒、1.5m（車 1 台分）よけるのに約 0.5 秒。急旋回なら約 0.27 秒。
 
 ### 急旋回（REQ-SLED-20〜22）
@@ -194,7 +198,7 @@ x    += vx * dt
 ## 描画（REQ-SLED-19）
 - ソリの見た目に、`roll = -vx * rollPerSpeed`（最大 `maxRoll`）、`yaw = -vx * yawPerSpeed` を掛ける。当たり判定には使わない。
 - 調整値は 003 の `camera` セクションと並べて `sledView` セクションに置く（`rollPerSpeed` 0.04 rad/(m/s)、`maxRoll` 0.5 rad、`yawPerSpeed` 0.02 rad/(m/s)。2026-12-05 に、横の速さの上限を下げたので 0.025、0.35、0.012 から上げた）。
-- 急旋回の振り出し（REQ-SLED-22）：`sledView.driftYaw` 0.55 rad、`driftRoll` 0.15 rad、`driftFreq` 13 rad/s、`driftDamping` 0.45（ゆり戻しの大きさ。小さいほど大きく揺れる）。
+- 急旋回の振り出し（REQ-SLED-22）：`sledView.driftYaw` 0.75 rad、`driftRoll` 0.2 rad、`driftFreq` 13 rad/s、`driftDamping` 0.45（ゆり戻しの大きさ。小さいほど大きく揺れる）。
 
 ## テスト方針
 | REQ | 種類 | テスト内容 |

@@ -47,6 +47,8 @@ export function eventFeedback(ev: GameEvent): Feedback {
     case 'land':
     case 'boostEnd':
     case 'goal':
+    case 'sharpTurn':
+      // 急旋回の見た目はソリの振り出しと雪煙で表す（002 REQ-SLED-22）
       return NONE;
   }
 }

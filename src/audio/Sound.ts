@@ -43,6 +43,7 @@ export class Sound {
       maxVx: opts.tuning.sled.maxLateralSpeed,
       airborne: false,
       boosting: false,
+      sharp: false,
       distance: 0,
       landPress: 0,
     };
@@ -110,6 +111,7 @@ export class Sound {
     input.vx = sim.sled.vx;
     input.airborne = sim.airborne;
     input.boosting = sim.boosting;
+    input.sharp = sim.sled.dashTime > 0;
     input.distance = sim.sled.distance;
     input.landPress = landPress(this.landS, this.landSince, this.tuning.audio);
     this.out.applyTuning();

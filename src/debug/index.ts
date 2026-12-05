@@ -92,6 +92,22 @@ export function installDebug(opts: DebugOptions): DebugHooks {
   ca.add(tuning.camera, 'dollySpeedLow', 0, 80, 1);
   ca.add(tuning.camera, 'dollySpeedHigh', 1, 100, 1);
   ca.add(tuning.camera, 'dollyTau', 0.05, 2, 0.05);
+  // ソリの重みと急旋回（002 REQ-SLED-06, REQ-SLED-20〜22）。毎ステップ読むので、変えるとすぐ効く
+  const sl = gui.addFolder('sled');
+  sl.add(tuning.sled, 'steerGain', 3, 20, 0.5);
+  sl.add(tuning.sled, 'maxLateralSpeed', 3, 20, 0.5);
+  sl.add(tuning.sled, 'lateralAccel', 5, 100, 1);
+  sl.add(tuning.sled, 'lateralBrake', 5, 100, 1);
+  sl.add(tuning.sled, 'dashMaxLateralSpeed', 10, 60, 1);
+  sl.add(tuning.sled, 'sharpAccel', 20, 300, 5);
+  sl.add(tuning.sled, 'sharpBrake', 20, 300, 5);
+  sl.add(tuning.sled, 'sharpHold', 0.05, 0.5, 0.01);
+  sl.add(tuning.sled, 'sharpSpeedLoss', 0, 40, 1);
+  sl.add(tuning.input, 'sharpMinSpeed', 0.5, 6, 0.1);
+  sl.add(tuning.sledView, 'driftYaw', 0, 1.2, 0.05);
+  sl.add(tuning.sledView, 'driftRoll', 0, 0.6, 0.05);
+  sl.add(tuning.sledView, 'driftFreq', 2, 30, 0.5);
+  sl.add(tuning.sledView, 'driftDamping', 0.1, 1.5, 0.05);
   const sn = gui.addFolder('snow');
   const onSnow = (): void => opts.onSnowTuningChange?.();
   const st = tuning.snow;

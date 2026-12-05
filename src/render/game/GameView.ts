@@ -46,6 +46,7 @@ import { LightLeak } from '../fx/LightLeak.ts';
 import { RoadReliefSampler } from '../snow/relief.ts';
 import { edgeGroundShift, roadReliefOf } from './CourseGround.ts';
 import { carveRate } from '../fx/intensity.ts';
+import { driftTarget, stepDrift, type DriftState } from './sledPose.ts';
 import { NearSnow } from '../snow/NearSnow.ts';
 import { SnowUniforms } from '../snow/snowCover.ts';
 import { applySnowSurface } from '../snow/snowSurface.ts';
@@ -116,6 +117,8 @@ export class GameView {
   private needsWarmUp = true;
   /** ソリが押し固めた雪に沈む深さ（m。なめらかに追う） */
   private sink = 0;
+  /** 急旋回の振り出し（002 REQ-SLED-22。描画だけの状態） */
+  private readonly drift: DriftState = { amount: 0, velocity: 0 };
   private bankKey = '';
   private readonly world = { x: 0, y: 0, z: 0 };
   private readonly floor = { x: 0, y: 0, z: 0 };
@@ -264,6 +267,8 @@ export class GameView {
     this.near.clear();
     this.sink = 0;
     this.carve.clear();
+    this.drift.amount = 0;
+    this.drift.velocity = 0;
     this.follow.reset(this.target(sim, 1));
     this.render(sim, 1, 0);
   }
@@ -453,6 +458,15 @@ export class GameView {
     const sinkTo = this.near.depthUnder(distance, tgt.x, nearShift);
     this.sink += (sinkTo - this.sink) * Math.min(1, SINK_RATE * frameDt);
     const hereRelief = this.reliefAt(distance, tgt.x) - this.sink;
+    // 急旋回で後ろを振り出し、終わると少しゆり戻す（002 REQ-SLED-22）
+    const sharp = sim.sled.dashTime > 0 && !sim.airborne;
+    const sledT = this.tuning.sled;
+    stepDrift(
+      this.drift,
+      driftTarget(tgt.vx, sharp, sledT.dashMaxLateralSpeed),
+      frameDt,
+      this.tuning.sledView,
+    );
     this.sled.update({
       // 道路の雪の起伏に合わせて描く（REQ-SNOW-09。sim の高さは変えない）
       world: path.toWorld(distance, tgt.x, tgt.y + hereRelief, this.world),
@@ -465,6 +479,7 @@ export class GameView {
       vx: tgt.vx,
       spin,
       tilt: this.relief ? this.relief.tilt(distance) : 0,
+      drift: this.drift.amount,
     });
     this.sled.flame.update(flameThrust(speed), boosting, frameDt);
     const rear = path.toWorld(
@@ -476,8 +491,11 @@ export class GameView {
     this.spray.update(frameDt, sprayRate(speed, sim.airborne), rear, here.heading, tgt.vx, speed);
     this.sparks.update(frameDt);
     // 曲がるときの雪煙（012）
-    const { snow: st, sled: sledT } = this.tuning;
-    const carve = carveRate(tgt.vx, sledT.maxLateralSpeed, sim.airborne, st.carveMinRatio);
+    const st = this.tuning.snow;
+    // 急旋回の振り出しの分、雪煙を増やす（002 REQ-SLED-22）
+    const carve =
+      carveRate(tgt.vx, sledT.maxLateralSpeed, sim.airborne, st.carveMinRatio) *
+      (1 + 1.5 * Math.min(Math.abs(this.drift.amount), 1));
     const carveAt = path.toWorld(
       distance - 0.6,
       tgt.x,

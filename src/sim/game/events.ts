@@ -26,6 +26,8 @@ export type GameEvent =
   /** ニアミスの後のひと伸びで、一気に加速した（REQ-FEEL-14） */
   | { readonly type: 'surge' }
   /** 道の端へ押し込んだ（REQ-FEEL-13）。side は端の側、push は端より先への操作の量（m） */
-  | { readonly type: 'scrape'; readonly side: -1 | 1; readonly push: number };
+  | { readonly type: 'scrape'; readonly side: -1 | 1; readonly push: number }
+  /** 急旋回が始まった、または向きが変わった（002 REQ-SLED-20） */
+  | { readonly type: 'sharpTurn'; readonly dir: -1 | 1 };
 
 export type GameEventType = GameEvent['type'];

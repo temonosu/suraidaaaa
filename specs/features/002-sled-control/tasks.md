@@ -15,14 +15,14 @@ updated: 2026-12-05
 - [x] T-SLED-04 フリック判定（`input/flick.ts`）と横ダッシュ (REQ-SLED-10, REQ-SLED-11, REQ-SLED-12, REQ-SLED-13)
 - [x] T-SLED-05 `SwipeInput`（正規化、マルチタッチ、マウス、cancel、有効・無効、スワイプ通知） (REQ-SLED-05, REQ-SLED-09, REQ-SLED-14, REQ-SLED-15, REQ-SLED-16, REQ-SLED-17, NFR-SLED-01)
 - [x] T-SLED-06 ソリの傾きの描画（003 のゲーム画面に組み込む） (REQ-SLED-19)
-- [ ] T-SLED-07 横移動をソリの重み（加速度・減速度・速度の上限）に変え、調整値を更新する (REQ-SLED-06) — 🔒 claude@claude/gallant-davinci-larg6o
-- [ ] T-SLED-08 急旋回：`SwipeInput` の指の速さ、`InputFrame.sharp`、`applyInput`・`stepLateral` の急旋回、減速、`sharpTurn` イベント (REQ-SLED-11, REQ-SLED-12, REQ-SLED-20, REQ-SLED-21) — 🔒 claude@claude/gallant-davinci-larg6o
-- [ ] T-SLED-09 急旋回の見た目（振り出しのばね、ヨーとロール、雪しぶき）と音（008 の雪を削る音、しぶきの音） (REQ-SLED-22) — 🔒 claude@claude/gallant-davinci-larg6o
+- [x] T-SLED-07 横移動をソリの重み（加速度・減速度・速度の上限）に変え、調整値を更新する (REQ-SLED-06)
+- [x] T-SLED-08 急旋回：`SwipeInput` の指の速さ、`InputFrame.sharp`、`applyInput`・`stepLateral` の急旋回、減速、`sharpTurn` イベント (REQ-SLED-11, REQ-SLED-12, REQ-SLED-20, REQ-SLED-21)
+- [x] T-SLED-09 急旋回の見た目（振り出しのばね、ヨーとロール、雪しぶき）と音（008 の雪を削る音、しぶきの音） (REQ-SLED-22)
 
 ## テスト
 - [x] T-SLED-10 `stepSled` の単体テスト (REQ-SLED-01〜04, REQ-SLED-06〜08, REQ-SLED-11, REQ-SLED-13, REQ-SLED-18)
 - [x] T-SLED-11 `detectFlick` と `SwipeInput` の単体テスト (REQ-SLED-05, REQ-SLED-09, REQ-SLED-10, REQ-SLED-12, REQ-SLED-14〜17, NFR-SLED-01)
-- [ ] T-SLED-12 ソリの重み・急旋回・振り出しの単体テスト (REQ-SLED-06, REQ-SLED-20〜22) — 🔒 claude@claude/gallant-davinci-larg6o
+- [x] T-SLED-12 ソリの重み・急旋回・振り出しの単体テスト (REQ-SLED-06, REQ-SLED-20〜22)
 
 ## 手動検証（実機）
 | 項目 | 対応 | 端末 | 結果 | 日付 |
@@ -34,7 +34,7 @@ updated: 2026-12-05
 | 急旋回の減速が、気になりすぎない | REQ-SLED-21 | iPhone / Android | | |
 
 ## 完了条件
-- [ ] すべてのタスクが完了している
+- [x] すべてのタスクが完了している
 - [x] 品質ゲート（typecheck / lint / test / build）が通る
 - [ ] すべての受け入れ基準を検証済み
 - [ ] requirements / design / tasks の status を implemented にし、specs/README.md の一覧を更新した
@@ -49,3 +49,13 @@ updated: 2026-12-05
 ### 2026-12-04 claude@claude/gallant-davinci-larg6o（道の分岐）
 - REQ-SLED-07 に、道が分かれている区間の制限を追加（011 REQ-COURSE-12）。実装とテストは 011 の T-COURSE-09、T-COURSE-15（`sledPhysics` の `LateralBounds`・`forkBounds`、tests/unit/sim/game/fork.test.ts）
 - 手動検証が必要: 分離帯の手前で止まる感じ（道の端と同じか）
+
+### 2026-12-05 claude@claude/gallant-davinci-larg6o（ソリの重みと急旋回）
+- オーナーの指示「操作を1部変更。早くスワイプした時の急旋回モーションを追加。また今は左右移動に速さ制限がほぼない。ソリの重みを手触りとして実現して欲しい」と選択（慣性で重く、指を動かす速さで急旋回、尻を振って横を向く、雪しぶきと音、少し減速する）による
+- 完了: T-SLED-07〜09, T-SLED-12（REQ-SLED-06, 11, 12, 20〜22）
+- テスト: tests/unit/sim/sled/weight.test.ts、tests/unit/input/sharp.test.ts、tests/unit/render/game/drift.test.ts
+- 横移動は時定数の追従から、加速度・減速度・速度の上限の方式に変えた。目標で止まる速さは固定ステップの式（√(h² + 2·b·|e|) − h）にし、急旋回の後の速さが残っても、目標へ向かっているなら急旋回の減速度まで強く止める（初めは行き過ぎた）
+- 横の速さの上限を下げたので、ステージ生成（004）の隙間の動き（reach = maxLateralSpeed × reachFactor）も小さくなり、障害物の並びがゆるやかになった（式と reachFactor は変えていない）
+- 見た目: スクリーンショットで振り出しとゆり戻しを確認し、driftYaw を 0.55 → 0.75、driftRoll を 0.15 → 0.2 にした
+- 開発ビルドの lil-gui に `sled` フォルダー（重み、急旋回、振り出し）を追加した
+- 手動検証が必要: 実機で、ふつうのドラッグの重さ（もどかしくないか）、急旋回のしきい値（速く振ったときだけ出るか）、振り出しの大きさ、急旋回の減速、障害物のよけやすさ

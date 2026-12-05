@@ -165,6 +165,11 @@ export class GameSim {
     this.prevSpin = this.spin;
     const grade = this.grade();
     stepSled(this.sled, input, simDt, st, { cruiseSpeed: this.cruiseSpeed() }, this.bounds);
+    // 急旋回が始まった、または向きが変わった（REQ-SLED-20）
+    const { dashDir } = this.sled;
+    if (dashDir !== 0 && (this.prevSled.dashTime <= 0 || this.prevSled.dashDir !== dashDir)) {
+      this.events.push({ type: 'sharpTurn', dir: dashDir });
+    }
     this.followFork(side, spread0);
     // 坂を下る・上る直接の加減速。上りでは最低速度を下回らない（REQ-COURSE-03）
     if (grade !== 0) {

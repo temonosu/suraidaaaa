@@ -213,6 +213,16 @@ export function playCue(
         .connect(k.env(0.8 * g, 0.02, 0.4));
       break;
     }
+    case 'carve': {
+      // 急旋回で雪を削る「ザザッ」
+      k.noise(bufs.fine, 0.45, 1.3)
+        .connect(k.filter('bandpass', 1500, 0.7))
+        .connect(k.env(0.75 * g, 0.015, 0.35));
+      k.noise(bufs.white, 0.5)
+        .connect(k.filter('bandpass', 4000, 0.8))
+        .connect(k.env(0.3 * g, 0.03, 0.4));
+      break;
+    }
     case 'zip': {
       k.osc('sawtooth', 300, 0.35, 1200, 0.25)
         .connect(k.filter('lowpass', 2500))

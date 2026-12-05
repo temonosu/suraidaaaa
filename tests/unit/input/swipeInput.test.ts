@@ -144,7 +144,7 @@ describe('SwipeInput', () => {
     pointer(target, 'pointerdown', { x: 100, t: 0 });
     pointer(target, 'pointermove', { x: 200, t: 30 });
     pointer(target, 'pointerup', { x: 260, t: 60 });
-    expect(input.drain()).toEqual({ steer: 0, flick: 0 });
+    expect(input.drain()).toEqual({ steer: 0, flick: 0, sharp: 0 });
     expect(onSwipe).toHaveBeenCalledWith(1);
   });
 

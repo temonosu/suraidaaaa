@@ -16,6 +16,7 @@ export type CueKind =
   | 'boost'
   | 'boostEnd'
   | 'zip'
+  | 'carve'
   | 'coin'
   | 'fuel'
   | 'nearMiss'
@@ -87,6 +88,9 @@ export function cueForEvent(ev: GameEvent, ctx: CueContext, t: AudioTuning): Cue
       return cue('zip');
     case 'surge':
       return cue('zip', 0.6);
+    case 'sharpTurn':
+      // 急旋回で雪を削る（002 REQ-SLED-20）。曲がる向きから鳴らす
+      return cue('carve', 0.8, 0.6 * ev.dir);
     case 'pickup':
       return ev.kind === 'coin' ? cue('coin', 1, 0, coinPitch(ctx.combo, t)) : cue('fuel');
     case 'nearMiss': {

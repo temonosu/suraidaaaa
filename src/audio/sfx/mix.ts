@@ -19,6 +19,8 @@ export interface MixInput {
   maxVx: number;
   airborne: boolean;
   boosting: boolean;
+  /** 急旋回中（002 REQ-SLED-20） */
+  sharp: boolean;
   /** 進んだ距離（m） */
   distance: number;
   /** 着地の沈み込み（0..1。landPress） */
@@ -132,13 +134,15 @@ export function snowMix(input: MixInput, t: AudioTuning, out: SnowMix): SnowMix 
 
   out.hush = 0.5 * g * (0.35 + 0.65 * v ** 0.8);
   out.hushCutoff = 700 + 3800 * v ** 1.2;
-  out.coarse = 0.8 * g * (1 - v) ** 0.7 * u1 * (1 + 1.2 * L);
-  out.fine = 0.75 * g * v ** 0.6 * u1 * (1 + 1.2 * L);
+  // 急旋回中は雪を強く削る
+  const sharpCrunch = input.sharp ? 1.3 : 1;
+  out.coarse = 0.8 * g * (1 - v) ** 0.7 * u1 * (1 + 1.2 * L) * sharpCrunch;
+  out.fine = 0.75 * g * v ** 0.6 * u1 * (1 + 1.2 * L) * sharpCrunch;
   out.crunchRate = 0.75 + 0.6 * v;
   out.crunchCenter = 1600 + 1600 * v;
   out.rumble = 0.3 * g * (0.6 + 0.8 * v) * u2 * (1 + 2 * L);
   out.rumbleCutoff = 140 + 120 * v;
-  out.spray = 0.6 * g * l ** 1.3 * (0.4 + 0.6 * v);
+  out.spray = 0.6 * g * l ** 1.3 * (0.4 + 0.6 * v) * (input.sharp ? 1.6 : 1);
   out.sprayCenter = 3500 + 1500 * l;
   out.sprayPan = 0.6 * Math.sign(input.vx);
   return out;

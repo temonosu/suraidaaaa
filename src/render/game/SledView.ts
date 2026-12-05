@@ -11,7 +11,7 @@ import {
 import type { Tuning } from '../../config/tuning.ts';
 import { JetFlame } from '../fx/JetFlame.ts';
 import type { ModelFactory } from '../models/ModelFactory.ts';
-import { sledPitch, sledTilt } from './sledPose.ts';
+import { driftTilt, sledPitch, sledTilt } from './sledPose.ts';
 import { sunShadow } from './sunShadow.ts';
 
 /** 描画するソリの状態（sim の値を補間し、コースに乗せたもの） */
@@ -31,6 +31,8 @@ export interface SledPose {
   readonly spin: number;
   /** 路面の横の傾き（m/m。カーブのバンク。011 REQ-COURSE-10）。省略時は 0 */
   readonly tilt?: number;
+  /** 急旋回の振り出し（−1..1。002 REQ-SLED-22）。省略時は 0 */
+  readonly drift?: number;
 }
 
 /** 乗り手を置く座席の位置（player.sled.glb の座面。ソリの原点から） */
@@ -97,7 +99,10 @@ export class SledView {
   }
 
   update(p: SledPose): void {
-    const { roll, yaw } = sledTilt(p.vx, this.tuning.sledView);
+    const tilt = sledTilt(p.vx, this.tuning.sledView);
+    const drift = driftTilt(p.drift ?? 0, this.tuning.sledView);
+    const roll = Math.min(Math.max(tilt.roll + drift.roll, -1.2), 1.2);
+    const yaw = tilt.yaw + drift.yaw;
     const pitch = sledPitch(p.grade);
     this.body.position.set(p.world.x, p.world.y, p.world.z);
     const bank = Math.atan(p.tilt ?? 0);

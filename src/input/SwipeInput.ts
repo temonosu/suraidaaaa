@@ -1,6 +1,6 @@
 import type { FlickTuning } from '../config/tuning.ts';
 import type { InputFrame } from '../sim/types.ts';
-import { detectFlick, type MoveSample } from './flick.ts';
+import { detectFlick, detectSharp, type MoveSample } from './flick.ts';
 
 /** SwipeInput が必要とする最小限の要素（テストで偽装しやすくするため） */
 export interface PointerTarget {
@@ -33,6 +33,7 @@ export class SwipeInput {
   private samples: MoveSample[] = [];
   private steer = 0;
   private flick: -1 | 0 | 1 = 0;
+  private sharp: -1 | 0 | 1 = 0;
   private readonly swipeListeners: Array<(dir: -1 | 1) => void> = [];
   private readonly handlers: Array<[string, (e: Event) => void]>;
 
@@ -53,6 +54,7 @@ export class SwipeInput {
     this.enabled = enabled;
     this.steer = 0;
     this.flick = 0;
+    this.sharp = 0;
   }
 
   /** ページが非表示になったときなど、追跡を打ち切る（REQ-SLED-17） */
@@ -63,9 +65,10 @@ export class SwipeInput {
 
   /** 溜まった入力を取り出してリセットする（NFR-SLED-01） */
   drain(): InputFrame {
-    const frame: InputFrame = { steer: this.steer, flick: this.flick };
+    const frame: InputFrame = { steer: this.steer, flick: this.flick, sharp: this.sharp };
     this.steer = 0;
     this.flick = 0;
+    this.sharp = 0;
     return frame;
   }
 
@@ -103,6 +106,11 @@ export class SwipeInput {
     this.samples.push({ t: e.timeStamp, x: e.clientX / w });
     const keepFrom = e.timeStamp - this.tuning.flickWindowMs * 2;
     while (this.samples.length > 2 && (this.samples[0]?.t ?? 0) < keepFrom) this.samples.shift();
+    // 指を速く動かしている間は急旋回（REQ-SLED-20）。最後の向きを次のステップへ渡す
+    if (this.enabled) {
+      const sharp = detectSharp(this.samples, e.timeStamp, this.tuning);
+      if (sharp !== 0) this.sharp = sharp;
+    }
   }
 
   private onUp(e: PointerLike): void {

@@ -15,12 +15,24 @@ export interface SledTuning {
   roadHalfWidth: number;
   halfWidth: number;
   steerGain: number;
-  followTime: number;
+  /** 横速度の上限（m/s。ソリの重み。REQ-SLED-06） */
   maxLateralSpeed: number;
+  /** 横に速くするときの加速度の上限（m/s²） */
   lateralAccel: number;
+  /** 横に遅くするときの減速度の上限（m/s²） */
+  lateralBrake: number;
   dashDistance: number;
+  /** 横ダッシュ（フリック）の急旋回の時間（s） */
   dashDuration: number;
+  /** 急旋回中の横速度の上限（m/s） */
   dashMaxLateralSpeed: number;
+  /** 急旋回中の横の加速度・減速度の上限（m/s²。REQ-SLED-20） */
+  sharpAccel: number;
+  sharpBrake: number;
+  /** 指の速さがしきい値を下回ってから、急旋回を続ける時間（s） */
+  sharpHold: number;
+  /** 急旋回中に前進速度を落とす量（m/s²。横の速さが上限のとき。REQ-SLED-21） */
+  sharpSpeedLoss: number;
 }
 
 export interface CameraTuning {
@@ -280,6 +292,8 @@ export interface AudioTuning {
 export interface FlickTuning {
   flickWindowMs: number;
   flickMinSpeed: number;
+  /** ドラッグ中に急旋回とみなす指の横速度（画面幅/s。REQ-SLED-20） */
+  sharpMinSpeed: number;
   swipeMinDistance: number;
 }
 
@@ -305,6 +319,12 @@ export interface Tuning {
     rollPerSpeed: number;
     maxRoll: number;
     yawPerSpeed: number;
+    /** 急旋回の振り出しのヨーとロール（rad。REQ-SLED-22） */
+    driftYaw: number;
+    driftRoll: number;
+    /** 振り出しのばねの固有角速度（rad/s）と減衰比（小さいほどゆり戻しが大きい） */
+    driftFreq: number;
+    driftDamping: number;
   };
   /** 003 design: 追従カメラ */
   camera: CameraTuning;
@@ -375,22 +395,31 @@ export const tuning: Tuning = {
     roadHalfWidth: 3.5,
     halfWidth: 0.4,
     steerGain: 9,
-    followTime: 0.08,
-    maxLateralSpeed: 16,
-    lateralAccel: 160,
+    maxLateralSpeed: 7.5,
+    lateralAccel: 22,
+    lateralBrake: 30,
     dashDistance: 2.6,
-    dashDuration: 0.18,
-    dashMaxLateralSpeed: 30,
+    dashDuration: 0.25,
+    dashMaxLateralSpeed: 22,
+    sharpAccel: 80,
+    sharpBrake: 90,
+    sharpHold: 0.15,
+    sharpSpeedLoss: 10,
   },
   input: {
     flickWindowMs: 80,
     flickMinSpeed: 2.2,
+    sharpMinSpeed: 1.8,
     swipeMinDistance: 0.08,
   },
   sledView: {
-    rollPerSpeed: 0.025,
-    maxRoll: 0.35,
-    yawPerSpeed: 0.012,
+    rollPerSpeed: 0.04,
+    maxRoll: 0.5,
+    yawPerSpeed: 0.02,
+    driftYaw: 0.75,
+    driftRoll: 0.2,
+    driftFreq: 13,
+    driftDamping: 0.45,
   },
   camera: {
     offsetY: 3.2,

@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, Points, PointsMaterial } from 'three';
 
-const MAX = 240;
+const MAX = 360;
 const LIFE = 0.5;
 const GRAVITY = 11;
 
