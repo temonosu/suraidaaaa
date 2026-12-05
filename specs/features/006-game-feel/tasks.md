@@ -2,7 +2,7 @@
 id: 006-game-feel
 status: approved
 approved_by: delegated   # 人間の委任によりエージェントが承認（要レビュー）
-updated: 2026-12-05
+updated: 2026-12-06
 ---
 
 # 006 爽快演出 — タスク
@@ -20,6 +20,7 @@ updated: 2026-12-05
 - [x] T-FEEL-15 ニアミスの演出をさらに 1.8 倍、ひと伸びを一気に（保つ時間、surge イベント、視野角の一気の広がり、集中線、揺れ） (REQ-FEEL-14, REQ-CAM-03)
 - [x] T-FEEL-17 ソリを本番モデル（player.sled.glb）に差し替え、ジェット炎を多層のシェーダー（芯と衝撃波の菱形、乱流の噴煙、にじみ、火花の筋）で作り直す (REQ-FEEL-09)
 - [x] T-FEEL-18 ニアミス判定を「直前（0.35 秒以内）の衝突進路からの横回避」へ変更（`feel.nearMissDodgeTime`、`Entity.threatened`、`GameSim.collide`） (REQ-FEEL-01)
+- [x] T-FEEL-20 ニアミスのスムーズスロー（`slowTimeScale`）と 3D 残像（`Afterimage`）の実装と単体テスト (REQ-FEEL-02, REQ-FEEL-11)
 
 ## テスト
 - [x] T-FEEL-10 scoring と GameSim の演出まわりの単体テスト (REQ-FEEL-01〜08)
@@ -115,3 +116,12 @@ updated: 2026-12-05
   - 地上で障害物前端まで `nearMissDodgeTime` 以内に衝突する横幅にいた障害物について、衝突せず地上のまま通過したら `nearMiss` を発火（避けた後の横隙間の上限なし）
   - 単体テスト（`feel.test.ts`・`surge.test.ts`）を新仕様へ更新し、`npm run check`・`npm run trace` の通過を確認
 - 手動検証が必要: 実機で、ぶつかる進路から直前（0.35 秒以内）で横へ避けたときに NICE! が出て気持ちいいか、最初から横を走るだけでは出ないか（`vfx` パネルの `nearMissDodgeTime` で調整可）
+
+### 2026-12-06 antigravity@antigravity/006-nice-afterimage-smooth-slow
+- オーナーの指示「Niceの時は残像がでるようにして。スロー演出がスムーズに始まって終わるようにして」による（REQ-FEEL-02, REQ-FEEL-11）
+- 完了: T-FEEL-20
+- 変更内容:
+  - `slowTimeScale(remaining, duration, slowScale)` を追加し、スローの入り（最初の 22%）と抜け（残り 45%）を smoothstep で滑らかに補間するように変更
+  - `src/render/fx/Afterimage.ts` を追加し、起動時に `player.sled` の半透明シアンクローン 8 体をプール。`nearMiss` 発生中に `0.035s` 間隔で軌跡へスタンプし、`0.32s` かけてフェードアウトする 3D 残像を実装（毎フレーム生成ゼロ、`warmUpScene` 対象）
+  - 単体テスト（`feel.test.ts`・`fx.test.ts`）を更新・追加し、`npm run check`・`npm run trace`・`flow.spec.ts` 通過を確認
+- 手動検証が必要: 実機で NICE! 時にシアン色のソリ残像がくっきり見え、スローの入り・抜けが滑らかで気持ちいいか

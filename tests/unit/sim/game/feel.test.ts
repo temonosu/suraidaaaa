@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { tuning } from '../../../../src/config/tuning.ts';
+import { slowTimeScale } from '../../../../src/sim/game/GameSim.ts';
 import { comboMultiplier } from '../../../../src/sim/scoring/scoring.ts';
 import { NO_INPUT } from '../../../../src/sim/types.ts';
 import { DT, cloneTuning, eventTypes, makeSim, run } from './helpers.ts';
@@ -48,7 +49,18 @@ describe('ニアミス', () => {
     expect(air.score.nearMisses).toBe(0);
   });
 
-  it('[REQ-FEEL-02] ニアミスでスローになり、元に戻る。クールダウン中は再発しない', () => {
+  it('[REQ-FEEL-02] ニアミスで滑らかにスローになり、滑らかに元に戻る。クールダウン中は再発しない', () => {
+    // slowTimeScale のカーブ自体が開始 1 → 中盤 slowScale → 終了 1 へ滑らかに変化する
+    const dur = tuning.feel.slowDuration;
+    const minS = tuning.feel.slowScale;
+    expect(slowTimeScale(dur, dur, minS)).toBeCloseTo(1, 5);
+    expect(slowTimeScale(dur * 0.9, dur, minS)).toBeLessThan(1);
+    expect(slowTimeScale(dur * 0.9, dur, minS)).toBeGreaterThan(minS);
+    expect(slowTimeScale(dur * 0.65, dur, minS)).toBeCloseTo(minS, 5);
+    expect(slowTimeScale(dur * 0.2, dur, minS)).toBeLessThan(1);
+    expect(slowTimeScale(dur * 0.2, dur, minS)).toBeGreaterThan(minS);
+    expect(slowTimeScale(0, dur, minS)).toBe(1);
+
     const sim = makeSim([
       ['obstacle', TRASH, 0, 30],
       // 1つ目を右へ避けた先の進路上に置き、スロー終了後のクールダウン中に左へ避ける
@@ -56,11 +68,13 @@ describe('ニアミス', () => {
     ]);
     expect(tuning.feel.slowScale * tuning.feel.slowDuration * 40).toBeLessThan(15);
     expect(tuning.feel.slowCooldown * 40).toBeGreaterThan(25);
-    let slowed = false;
+    let minScale = 1;
     let scaleAtSecond = 1;
     let misses = 0;
     let dodgedFirst = false;
     let dodgedSecond = false;
+    let maxStepJump = 0;
+    let prevScale = 1;
     for (let i = 0; i < 150; i++) {
       let flick: -1 | 0 | 1 = 0;
       if (!dodgedFirst && sim.sled.distance >= 20) {
@@ -71,20 +85,22 @@ describe('ニアミス', () => {
         dodgedSecond = true;
       }
       sim.step({ steer: 0, flick }, DT);
+      minScale = Math.min(minScale, sim.timeScale);
+      maxStepJump = Math.max(maxStepJump, Math.abs(sim.timeScale - prevScale));
+      prevScale = sim.timeScale;
       for (const e of sim.events) {
         if (e.type !== 'nearMiss') continue;
         misses += 1;
-        if (misses === 1) {
-          expect(sim.timeScale).toBe(tuning.feel.slowScale);
-          slowed = true;
-        } else {
+        if (misses === 2) {
           scaleAtSecond = sim.timeScale;
         }
       }
       sim.events.length = 0;
     }
     expect(sim.score.crashes).toBe(0);
-    expect(slowed).toBe(true);
+    expect(minScale).toBeCloseTo(minS, 3);
+    // 1ステップあたりの変化が急激でない（一発で 1 → 0.45 へ飛ばない）
+    expect(maxStepJump).toBeLessThan(0.25);
     expect(misses).toBe(2);
     expect(scaleAtSecond).toBe(1); // 2回目はクールダウン中
     expect(sim.timeScale).toBe(1);

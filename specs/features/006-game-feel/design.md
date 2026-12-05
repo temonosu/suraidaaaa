@@ -2,7 +2,7 @@
 id: 006-game-feel
 status: approved
 approved_by: delegated   # 人間の委任によりエージェントが承認（要レビュー）
-updated: 2026-12-05
+updated: 2026-12-06
 ---
 
 # 006 爽快演出 — 設計
@@ -15,14 +15,14 @@ updated: 2026-12-05
 | REQ | 対応箇所 |
 |---|---|
 | REQ-FEEL-01 | `GameSim` の通過判定（`entity.threatened`、`entity.minGap`、`entity.passed`） |
-| REQ-FEEL-02 | `GameSim.timeScale`、`slowTimer`、`slowCooldown` |
+| REQ-FEEL-02 | `GameSim.timeScale`、`slowTimer`、`slowCooldown`、`slowTimeScale`（滑らかな入り・抜け） |
 | REQ-FEEL-03 | `sim/scoring/scoring.ts` の `addCombo`、`comboMultiplier` |
 | REQ-FEEL-04, 05 | `GameSim` の `boostGauge`、`boostTime`、衝突時の分岐 |
 | REQ-FEEL-06, 07 | `GameSim` の `y`、`vy`、`spin`、`spinDir` |
 | REQ-FEEL-08 | ジャンプ台・加速パネルの判定（trigger） |
 | REQ-FEEL-09 | `render/fx/intensity.ts`（純粋）、`SpeedLines`、`JetFlame`、`SnowSpray` |
 | REQ-FEEL-10 | `render/fx/eventFeedback.ts`（純粋）、`ui/Popups.ts`、`ui/haptics.ts` |
-| REQ-FEEL-11, 12 | `render/fx/screenFxState.ts`（純粋）、`render/fx/ScreenFx.ts`（後処理）、`render/fx/screenFxShader.ts` |
+| REQ-FEEL-11, 12 | `render/fx/screenFxState.ts`（純粋）、`render/fx/ScreenFx.ts`（後処理）、`render/fx/screenFxShader.ts`、`render/fx/Afterimage.ts`（3D残像） |
 | REQ-FEEL-13 | `GameSim` の押し込みの判定（`scrape` イベント）、`render/fx/Sparks.ts`、`ui/EdgeGlow.ts` |
 | REQ-FEEL-14 | `GameSim` の `surgeTimer`、`surgeSpeed`、`surgeHold`、`surging`、`surge` イベント、`eventFeedback`、`FollowCamera.kickFov`（003 の `kickFov`）、`speedLineIntensity` |
 | NFR-FEEL-02 | `ScreenFx.render`（効果がないときは直接描く）、`ScreenFx.warmUp`、`GameView.warmUp`、`warmUpScene` |
@@ -41,7 +41,7 @@ score: ScoreState;                        // points, combo, comboTimer, maxCombo
 ```
 
 ## 1ステップの処理順（`GameSim.step(input, dt)`）
-1. スロー：`simDt = dt * timeScale`。`slowTimer` と `slowCooldown` は実時間（dt）で減らす。
+1. スロー：`simDt = dt * timeScale`。`slowTimer` と `slowCooldown` は実時間（dt）で減らす。スロー中の `timeScale` は進行度 `u = 1 − slowTimer / slowDuration` に応じ、最初の 22% で `1 → slowScale` へ smoothstep 減速、中盤 33% で `slowScale` を保ち、残り 45% で `slowScale → 1` へ smoothstep 復帰する（`slowTimeScale`）。
 2. 空中ならフリックで `spinDir` を変える（フリックは 002 の横ダッシュにも使う）。
 3. 巡航速度 = 区間の `cruiseSpeed` ×（ブースト中なら `boostCruiseMultiplier`）。`stepSled`（002）。
 4. 縦の運動：空中なら `vy -= gravity * simDt; y += vy * simDt; spin += spinDir * spinSpeed * simDt`。`y ≤ 0` で着地 → トリック判定。
@@ -168,6 +168,7 @@ addScore(score, base, kind)：points += round(base * comboMultiplier(combo))。�
   - 火花の材質は半透明（`transparent`）にする。深度を書かない粒を不透明のパスで描くと、手前から順に描くため、あとから描く道に上書きされて見えなくなる（実装時に確認）
 - 衝突の効果は、オーナーの指摘（「衝突時のエフェクトが過剰」）で弱めた（2026-12-04）。長さ 0.55 → 0.3 秒、最大の強さ 1 → 0.5（`crashStrength`）、しばらく保つのをやめてすぐ戻り始める、筋の長さ 0.18 → 0.1、版ずれ 3 → 2px。
 - ニアミス（NICE!）の文字表示は、2.16 秒かけて消える（ほかの文字表示 0.8 秒の 1.5 × 1.8 倍。`styles.css` の `.pop-nice`）。
+- ニアミスの 3D 残像（`render/fx/Afterimage.ts`）：起動時に `player.sled` のクローン 8 体（半透明シアンの `MeshBasicMaterial`、明るい雪の上でも見える通常合成、`depthWrite: false`）をリングバッファとして確保し、毎フレームの生成はしない。ニアミスから `vfx.nearMissDuration`（実時間）の間、`0.035s` ごとにプレイヤーソリのワールド位置・回転をスタンプし、`0.32s` かけて不透明度 `0.45 → 0` にフェードアウトさせる。
 - 開発ビルドでは lil-gui の `vfx` フォルダーで調整値を変え、ボタンで各効果だけを出せる（`App.previewScreenFx`）。
 
 ### イベントの演出の表（追加分）
