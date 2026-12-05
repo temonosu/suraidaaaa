@@ -32,6 +32,8 @@ Pointer Events ──▶ SwipeInput（input）──▶ InputFrame ──▶ ste
 | REQ-SLED-20 | `SwipeInput`（ドラッグ中の指の速さ → `InputFrame.sharp`）、`applyInput`（急旋回の時間）、`stepLateral`（急旋回の上限）、`GameSim`（`sharpTurn` イベント） |
 | REQ-SLED-21 | `stepSled` の急旋回の減速 |
 | REQ-SLED-22 | `render/game/sledPose.ts` の `driftTarget`・`stepDrift`、`SledView`、`GameView`（雪しぶき） |
+| REQ-SLED-23 | `ModelFactory.createSkinned`（骨格付きの glTF の複製）、`render/game/RiderView.ts`（骨格がなければ仮アセット）、`SledView`（座席に置く） |
+| REQ-SLED-24〜27 | `render/game/riderPose.ts`（姿勢の定義、重みの追従、反動のばね、骨の回転の計算。純粋）、`RiderView`、`GameView`（状態とイベントを渡す） |
 | REQ-SLED-14, 15, 17 | `SwipeInput`（最初のポインタだけ追跡、マウスも同じ、cancel は離したものとして扱う） |
 | REQ-SLED-16 | `SwipeInput.setEnabled(false)` と、プレイ中以外は `stepSled` を呼ばない |
 | REQ-SLED-18 | 固定ステップ（001 の `startLoop`）、`stepSled` は純粋関数 |
@@ -200,6 +202,64 @@ x    += vx * dt
 - 調整値は 003 の `camera` セクションと並べて `sledView` セクションに置く（`rollPerSpeed` 0.04 rad/(m/s)、`maxRoll` 0.5 rad、`yawPerSpeed` 0.02 rad/(m/s)。2026-12-05 に、横の速さの上限を下げたので 0.025、0.35、0.012 から上げた）。
 - 急旋回の振り出し（REQ-SLED-22）：`sledView.driftYaw` 0.75 rad、`driftRoll` 0.2 rad、`driftFreq` 13 rad/s、`driftDamping` 0.45（ゆり戻しの大きさ。小さいほど大きく揺れる）。
 
+## 乗り手（REQ-SLED-23〜27）
+`public/assets/models/player.rider.glb` は、トナカイの着ぐるみの子ども（立った高さ 1.0m、T ポーズ、正面 −Z）。骨格は 19 本（`Hips` → `Spine` → `Chest` → `Neck` → `Head`、`Shoulder/UpperArm/LowerArm/Hand.L/R`、`UpperLeg/LowerLeg/Foot.L/R`）。**アニメーションは含まれない**ので、座った姿勢はコードで骨を回して作る（requirements Q6）。
+
+### 読み込み（REQ-SLED-23）
+- `ModelFactory.preload` は、glTF に `SkinnedMesh` があれば、元のシーンも残す。`createSkinned(id)` は、それを `SkeletonUtils.clone` で複製して返す（骨格がなければ `null`）。`create(id)` は今までどおり（T ポーズの固い形）。
+- `RiderView` は `createSkinned('player.rider')` があればそれを使い、なければ `create('player.rider')`（仮アセットのカプセル）を置いて、上体の傾きだけを体全体の回転で表す。
+- 骨のない仮アセットのときは、姿勢の計算をしない。
+- `SkinnedMesh` は、骨を動かすと元の範囲からはみ出すので、視錐台カリングを切る（`frustumCulled = false`）。
+- 座席：ソリの原点から `(0, 0.2, 0.22)` に、乗り手の原点（足元）を置く（ソリの床は高さ 0.19m、背もたれは z = 0.4m）。座った腰の高さは姿勢で決める（`Hips` を下げる）。
+- テクスチャ：届いた glb のテクスチャは 4096 × 4096（JPEG 4.0MB）。画面の乗り手は縦 150px 程度なので、1024 × 1024 に縮めて glb に入れ直す（約 0.3MB）。スマホの GPU メモリ（4096² は mipmap 込みで約 90MB）と、ダウンロード量のため。元の大きさは `blender/tonakai_tento_fixed.blend` に残る。
+
+### 姿勢の表し方
+姿勢（ポーズ）は、**乗り手の空間**（乗り手の原点から。右 +X、上 +Y、後ろ +Z）での値の組で表す。
+
+| 部位 | 値 | 骨への掛け方 |
+|---|---|---|
+| 体幹（腰、背骨、胸、首、頭） | 前後の曲げ・横の傾き・ひねり（rad） | 骨の元の向き W0 に、乗り手の空間の回転 R を前から掛ける（W = R · W0） |
+| 腰の位置 | 下げる量・前後（m） | `Hips` の位置に足す |
+| 腕と脚（上腕、前腕、太もも、すね、足） | 骨の向き（単位ベクトル） | 元の骨の向き ŷ0 を向き d へ回す最小の回転 S に、親の体幹の回転 F を前から掛ける（W = F · S(ŷ0 → d) · W0）。腕は胸の、脚は腰の回転についていく |
+
+- 骨のローカルの回転は `親の W⁻¹ · W` で求め、根元から順に決める。手は前腕に付いたまま（元の相対の向き）。
+- 姿勢を混ぜるときは、角度と位置は重み付きの和、向きは重み付きの和を正規化する。混ぜた結果から骨の回転を一度だけ計算する。
+
+### 姿勢と重み
+| 姿勢 | 内容 | 重み（目標） |
+|---|---|---|
+| `sit`（基本） | 背もたれに少し寄りかかって座る。ひざを曲げて脚を前へ、両手でソリの左右の縁をつかむ | 常に 1（ほかの姿勢は、ここからの差として足す） |
+| `lean` | 上体を曲がる向き（内側）へ傾け、少しひねる。内側の手を縁に寄せ、外側の腕を伸ばす | `vx / sled.maxLateralSpeed`（−1..1。左右で符号） |
+| `sharp` | 深く傾け、曲がる向きへ大きくひねり、外側の腕で体を支える | 急旋回中（`dashTime > 0` かつ地上）1 × 向き |
+| `tuck` | 前かがみで身を低くし、ひじを曲げて前の縁をつかむ | ブースト中 1 |
+| `air` | 両腕を横へ広げ、脚を少し伸ばす | 浮いている間 1 |
+| `cheer` | 両腕を上げる。上体を少し反らす | ゴールの後（`sim.finished`）1 |
+
+- 重みは目標へ時定数 `rider.blendTime` で近づける（`1 − exp(−dt / τ)`。REQ-SLED-27）。`cheer` と `air` があるときは、`lean`・`sharp`・`tuck` を弱める（`× (1 − max(air, cheer))`）。
+
+### 反動（REQ-SLED-24、25）
+減衰振動のばね（002 の振り出しと同じ形。1/120 s で小分けに進める）を 3 つ持ち、体幹の角度に足す。
+- 横の揺れ：横の加速度（描画フレーム間の vx の変化 ÷ dt）× `rider.swayPerAccel` を目標にし、上体の横の傾きに足す（慣性で外へ振られ、ゆり戻す）。
+- 前後の揺れ：イベントで速度を与える。衝突 `crash` は前へ `rider.crashPitch`、着地 `land` は前へ少し・腰を下げる（浮いていた時間に応じて `rider.landDip` まで）、ジャンプ `jump`・`hop` は後ろへ少し。
+- 身をすくめる：ニアミス `nearMiss` で、障害物と反対の向きへ `rider.flinchRoll` の速度を与える。
+- 細かい揺れ：速さの割合 × `rider.shake` の大きさで、2 つの正弦波の和（約 11 Hz と 17 Hz）を体幹の前後と横に足す。
+
+### 調整値（`rider` セクション）
+| キー | 初期値 | 単位 | 範囲 | 説明 |
+|---|---|---|---|---|
+| `rider.blendTime` | 0.12 | s | 0.02–0.5 | 姿勢の重みが目標に近づく時定数 |
+| `rider.leanRoll` | 0.35 | rad | 0–0.8 | `lean` の重み 1 での上体の傾き |
+| `rider.sharpRoll` | 0.3 | rad | 0–0.8 | `sharp` で足す傾き |
+| `rider.sharpTwist` | 0.45 | rad | 0–1 | `sharp` で曲がる向きへのひねり |
+| `rider.tuck` | 0.55 | rad | 0–1 | `tuck` の前かがみ |
+| `rider.swayPerAccel` | 0.012 | rad/(m/s²) | 0–0.05 | 横の加速度による上体の揺れ（最大 ±0.35 rad） |
+| `rider.springFreq` | 11 | rad/s | 4–30 | 反動のばねの固有角振動数 |
+| `rider.springDamping` | 0.4 | — | 0.1–1 | 反動のばねの減衰比（小さいほど揺れが残る） |
+| `rider.crashPitch` | 9 | rad/s | 0–20 | 衝突で前へつんのめる速さ |
+| `rider.landDip` | 5 | rad/s | 0–15 | 着地の沈み込みの速さ（浮いていた時間 0.9s 以上で最大） |
+| `rider.flinchRoll` | 5 | rad/s | 0–15 | ニアミスで身をすくめる速さ |
+| `rider.shake` | 0.025 | rad | 0–0.1 | 最高速での細かい揺れの大きさ |
+
 ## テスト方針
 | REQ | 種類 | テスト内容 |
 |---|---|---|
@@ -219,6 +279,8 @@ x    += vx * dt
 | REQ-SLED-16 | unit | 無効の間の入力は捨てる |
 | REQ-SLED-18 | unit | 同じ入力列を2回流すと完全に同じ状態になる |
 | REQ-SLED-19 | manual | 実機で傾きが自然に見える |
+| REQ-SLED-23 | unit / manual | 骨格付きの glTF なら `createSkinned` が複製を返し、骨のない・ない場合は `null`。`RiderView` は骨がなければ仮アセットを使う |
+| REQ-SLED-24〜27 | unit / manual | `riderPose`：重みの目標（横の速さ、急旋回、ブースト、空中、ゴール）／重みが時定数で近づき、フレームの刻みによらない／ばねがイベントで動いて戻る／骨の回転の計算（向きの指定どおりに骨が向く、混ぜた結果が姿勢の間にある） |
 | NFR-SLED-01 | unit | 入力イベントのあと、最初の drain で反映される |
 | NFR-SLED-02 | manual | 実機での操作感 |
 

@@ -18,11 +18,14 @@ updated: 2026-12-05
 - [x] T-SLED-07 横移動をソリの重み（加速度・減速度・速度の上限）に変え、調整値を更新する (REQ-SLED-06)
 - [x] T-SLED-08 急旋回：`SwipeInput` の指の速さ、`InputFrame.sharp`、`applyInput`・`stepLateral` の急旋回、減速、`sharpTurn` イベント (REQ-SLED-11, REQ-SLED-12, REQ-SLED-20, REQ-SLED-21)
 - [x] T-SLED-09 急旋回の見た目（振り出しのばね、ヨーとロール、雪しぶき）と音（008 の雪を削る音、しぶきの音） (REQ-SLED-22)
+- [ ] T-SLED-13 `ModelFactory.createSkinned` と `RiderView`（骨格付きの乗り手、なければ仮アセット）、座席、テクスチャの縮小 (REQ-SLED-23) — 🔒 claude@claude/gallant-davinci-larg6o
+- [ ] T-SLED-14 `riderPose`（姿勢、重み、反動のばね、骨の回転）と `GameView` からの状態・イベントの受け渡し、`rider` の調整値 (REQ-SLED-24, REQ-SLED-25, REQ-SLED-26, REQ-SLED-27) — 🔒 claude@claude/gallant-davinci-larg6o
 
 ## テスト
 - [x] T-SLED-10 `stepSled` の単体テスト (REQ-SLED-01〜04, REQ-SLED-06〜08, REQ-SLED-11, REQ-SLED-13, REQ-SLED-18)
 - [x] T-SLED-11 `detectFlick` と `SwipeInput` の単体テスト (REQ-SLED-05, REQ-SLED-09, REQ-SLED-10, REQ-SLED-12, REQ-SLED-14〜17, NFR-SLED-01)
 - [x] T-SLED-12 ソリの重み・急旋回・振り出しの単体テスト (REQ-SLED-06, REQ-SLED-20〜22)
+- [ ] T-SLED-15 乗り手の単体テスト (REQ-SLED-23〜27) — 🔒 claude@claude/gallant-davinci-larg6o
 
 ## 手動検証（実機）
 | 項目 | 対応 | 端末 | 結果 | 日付 |
@@ -32,9 +35,11 @@ updated: 2026-12-05
 | ふつうのドラッグの重さがちょうどよい（重すぎてもどかしくない、軽すぎない） | REQ-SLED-06 | iPhone / Android | | |
 | 速く振ると急旋回になり、ゆっくりでは出ない。尻の振り出しとゆり戻しが気持ちよい | REQ-SLED-20, REQ-SLED-22 | iPhone / Android | | |
 | 急旋回の減速が、気になりすぎない | REQ-SLED-21 | iPhone / Android | | |
+| 乗り手が座席に自然に座っている（めり込み、浮き、手の位置） | REQ-SLED-23 | iPhone / Android | | |
+| 曲がる・急旋回・ブースト・空中・着地・衝突・ニアミス・ゴールの姿勢と反動が自然で、操作の手ごたえになる | REQ-SLED-24〜27 | iPhone / Android | | |
 
 ## 完了条件
-- [x] すべてのタスクが完了している
+- [ ] すべてのタスクが完了している
 - [x] 品質ゲート（typecheck / lint / test / build）が通る
 - [ ] すべての受け入れ基準を検証済み
 - [ ] requirements / design / tasks の status を implemented にし、specs/README.md の一覧を更新した
