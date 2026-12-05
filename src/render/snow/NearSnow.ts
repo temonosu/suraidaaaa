@@ -13,7 +13,6 @@ import {
   RGBAFormat,
   UnsignedByteType,
   Vector2,
-  Vector4,
 } from 'three';
 import type { SnowTuning } from '../../config/tuning.ts';
 import type { CoursePath, PathSample } from '../../sim/stage/course.ts';
@@ -62,9 +61,6 @@ export class NearSnow {
       uNearRowCount: { value: 1 },
       uNearFade: { value: 0 },
       uRoadHalf: { value: roadHalfWidth },
-      uSnowField: { value: this.fieldTex },
-      uFieldInfo: { value: new Vector4() },
-      uFieldWindow: { value: new Vector2(1, 0) },
       uSledPos: { value: new Vector2(-1e9, 0) },
     };
     const material = applySnowSurface(new MeshLambertMaterial(), 'near', snow, this.uniforms);
@@ -99,13 +95,8 @@ export class NearSnow {
     tex.wrapT = RepeatWrapping;
     tex.generateMipmaps = false;
     this.fieldTex = tex;
-    (this.uniforms.uSnowField as IUniform<DataTexture>).value = tex;
-    (this.uniforms.uFieldInfo as IUniform<Vector4>).value.set(
-      this.roadHalfWidth,
-      f.rows * f.cellS,
-      f.cellX,
-      f.cellS,
-    );
+    this.snow.uSnowField.value = tex;
+    this.snow.uFieldInfo.value.set(this.roadHalfWidth, f.rows * f.cellS, f.cellX, f.cellS);
     this.uploadField();
   }
 
@@ -226,10 +217,7 @@ export class NearSnow {
     this.field.update(dt, s, x - shift, grounded, extras);
     this.uploadField();
     const win = this.field.window();
-    (this.uniforms.uFieldWindow as IUniform<Vector2>).value.set(
-      win ? win.from : 1,
-      win ? win.to : 0,
-    );
+    this.snow.uFieldWindow.value.set(win ? win.from : 1, win ? win.to : 0);
     (this.uniforms.uSledPos as IUniform<Vector2>).value.set(s, x);
   }
 

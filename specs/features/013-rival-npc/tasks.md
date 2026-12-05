@@ -51,3 +51,11 @@ updated: 2026-12-06
   - `GameView` から近傍かつ同じ道上の敵 NPC 位置を再利用配列で `NearSnow.update` へ渡し、`RivalView` も `NearSnow.depthUnder` で押し固めた雪の深さだけ沈んで描画されるようにした
   - 単体テスト（`tests/unit/render/snow/snowField.test.ts`）を追加し、`npm run check`・`npm run trace` の通過を確認
 - 手動検証が必要: 実機で、前方や並走するライバルソリの後ろに雪の溝と盛り上がりがくっきり刻まれ、ソリが雪面から浮かずに走るか
+
+### 2026-12-06 antigravity@antigravity/013-rival-snow-tracks-range
+- オーナーの指摘「対戦相手の雪跡が画面外に出る前に消えたり、ある程度離れていると跡がつかなかったりしている」への修正（REQ-RIVAL-07）
+- 変更内容:
+  - `uSnowField`・`uFieldInfo`・`uFieldWindow` を `SnowUniforms` で共有し、`road`（遠くの道路）シェーダーでも圧雪の色と法線陰影を描くように変更（`NearSnow` 前後の外でもシームレスに跡が残る）
+  - `snow.fieldRows` を `2048`、`snow.fieldCellS` を `0.06`（リング長 約 122.9m）へ拡張し、プレイヤー後方 18m（画面下端の外）を保護しつつ前方約 104m 先のライバルまで跡が途切れずに残るように調整
+  - `GameView` のライバル跡収集範囲を後方 18m 〜 前方約 104m へ拡大
+- 検証: `npm run check`（48 files / 339 tests）・`flow.spec.ts`（WebGL シェーダーエラーなし）通過

@@ -26,10 +26,10 @@ function maxRim(f: SnowField, s: number, x0: number, x1: number): number {
 }
 
 describe('動的圧雪 SnowField', () => {
-  it('[REQ-SNOW-03] テクスチャは 512 × 1024 で、道幅いっぱいと前方ライバル範囲に対応する', () => {
+  it('[REQ-SNOW-03] テクスチャは 512 × 2048 で、道幅いっぱいと遠方ライバル範囲に対応する', () => {
     const f = new SnowField(HALF, t);
     expect(f.cols).toBe(512);
-    expect(f.rows).toBe(1024);
+    expect(f.rows).toBe(2048);
     expect(f.cols * f.cellX).toBeCloseTo(HALF * 2, 6);
   });
 
@@ -168,23 +168,23 @@ describe('動的圧雪 SnowField', () => {
     expect(out[p + 3]).toBe(255);
   });
 
-  it('[REQ-RIVAL-07] 前方を走る敵 NPC のソリの跡も刻まれ、プレイヤーの跡と両立する', () => {
+  it('[REQ-RIVAL-07] 遠く前方を走る敵 NPC のソリの跡も刻まれ、プレイヤー後方の跡も画面外まで消えずに両立する', () => {
     const f = new SnowField(HALF, t);
     let ps = 20;
-    for (let i = 0; i < 40; i++) {
-      // プレイヤーは x = 0、敵 0 は 14m 前方の x = -1.6、敵 1 は空中で x = 1.6
+    for (let i = 0; i < 60; i++) {
+      // プレイヤーは x = 0、敵 0 は 70m 前方の x = -1.6、敵 1 は空中で x = 1.6
       f.update(DT, ps, 0, true, [
-        { id: 0, s: ps + 14, x: -1.6, grounded: true },
-        { id: 1, s: ps + 10, x: 1.6, grounded: false },
+        { id: 0, s: ps + 70, x: -1.6, grounded: true },
+        { id: 1, s: ps + 30, x: 1.6, grounded: false },
       ]);
       ps += 0.3;
     }
-    // プレイヤーの後ろ（ps - 4）の跡が残っている
-    expect(f.depthAt(OFF, ps - 4)).toBeGreaterThan(0.95);
-    // 接地している敵 0 の跡（ps + 10 付近）がくっきり刻まれている
-    expect(f.depthAt(-1.6 + OFF, ps + 10)).toBeGreaterThan(0.95);
-    expect(f.rimAt(-1.6 + HW + t.rimRadius, ps + 10)).toBeGreaterThan(0.5);
+    // プレイヤーの後方 14m の跡も消えずに残っている
+    expect(f.depthAt(OFF, ps - 14)).toBeGreaterThan(0.95);
+    // 70m 先を走る敵 0 の跡（ps + 64 付近）がくっきり刻まれている
+    expect(f.depthAt(-1.6 + OFF, ps + 64)).toBeGreaterThan(0.95);
+    expect(f.rimAt(-1.6 + HW + t.rimRadius, ps + 64)).toBeGreaterThan(0.5);
     // 空中にいる敵 1 は跡を残さない
-    expect(f.depthAt(1.6 + OFF, ps + 6)).toBe(0);
+    expect(f.depthAt(1.6 + OFF, ps + 24)).toBe(0);
   });
 });
