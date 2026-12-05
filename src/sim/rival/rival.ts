@@ -18,57 +18,6 @@ export const RIVAL_PERSONALITIES: readonly RivalPersonality[] = [
   'blocker', // 2: マゼンタ（アグレッシブ・ブロック型）
 ];
 
-export interface RivalProfile {
-  readonly personality: RivalPersonality;
-  /** 回避先読み距離の倍率 */
-  readonly lookAheadScale: number;
-  /** 回避マージンの倍率 */
-  readonly marginScale: number;
-  /** 横移動の最高速倍率 */
-  readonly lateralSpeedScale: number;
-  /** 横移動の加速度倍率 */
-  readonly lateralAccelScale: number;
-  /** ジャンプ台・加速パネルを狙う強さ（コスト減算） */
-  readonly gimmickDesire: number;
-  /** 背後から迫るプレイヤーをブロックする強さ（0 ならしない） */
-  readonly blockStrength: number;
-  /** ステージ後半（進行率 0..1）に上乗せするペース倍率 */
-  readonly latePaceBonus: number;
-}
-
-export const RIVAL_PROFILES: Readonly<Record<RivalPersonality, RivalProfile>> = {
-  daredevil: {
-    personality: 'daredevil',
-    lookAheadScale: 0.62,
-    marginScale: 0.45,
-    lateralSpeedScale: 1.38,
-    lateralAccelScale: 1.75,
-    gimmickDesire: 14,
-    blockStrength: 0,
-    latePaceBonus: 0,
-  },
-  cruiser: {
-    personality: 'cruiser',
-    lookAheadScale: 1.45,
-    marginScale: 1.35,
-    lateralSpeedScale: 0.88,
-    lateralAccelScale: 0.8,
-    gimmickDesire: 3,
-    blockStrength: 0,
-    latePaceBonus: 0.055,
-  },
-  blocker: {
-    personality: 'blocker',
-    lookAheadScale: 0.95,
-    marginScale: 0.85,
-    lateralSpeedScale: 1.12,
-    lateralAccelScale: 1.25,
-    gimmickDesire: 5,
-    blockStrength: 1.0,
-    latePaceBonus: 0.015,
-  },
-};
-
 /** スタート時の初期横位置（中央 x=0 のプレイヤー進路を塞がない左右グリッド） */
 const START_LANES: readonly number[] = [-1.9, 1.9, -1.5, 1.5, -2.2];
 
@@ -188,19 +137,24 @@ export function rivalTargetSpeed(
   progress = 0,
 ): number {
   if (rival.stunTimer > 0) return cruise * 0.55;
-  const profile = RIVAL_PROFILES[rival.personality ?? 'daredevil'];
+  const profile = t.profiles[rival.personality ?? 'daredevil'];
   const gap = rival.distance - playerDistance;
   const adjust =
     gap < 0
       ? Math.min(-gap * t.catchUpGain, t.catchUpMax)
       : -Math.min(gap * t.holdBackGain, t.holdBackMax);
   // 後半伸び型（cruiser）などはステージ進行率に応じてじわじわ加速
-  const lateFactor = clamp((progress - 0.35) / 0.65, 0, 1);
+  const lateFactor = clamp(
+    (progress - t.latePaceStart) / Math.max(1 - t.latePaceStart, 1e-6),
+    0,
+    1,
+  );
   const lateBonus = cruise * profile.latePaceBonus * lateFactor;
-  const boostBonus = (rival.boostTimer ?? 0) > 0 ? cruise * 0.18 : 0;
+  const boostBonus = (rival.boostTimer ?? 0) > 0 ? cruise * t.boostSpeedBonus : 0;
   const personal =
     cruise * (rival.paceOffset + t.waveAmp * Math.sin(time * t.waveFreq + rival.wavePhase));
-  const maxFactor = (rival.boostTimer ?? 0) > 0 ? t.maxSpeedFactor + 0.14 : t.maxSpeedFactor;
+  const maxFactor =
+    (rival.boostTimer ?? 0) > 0 ? t.maxSpeedFactor + t.boostMaxSpeedBonus : t.maxSpeedFactor;
   return clamp(
     cruise + adjust + personal + lateBonus + boostBonus,
     cruise * t.minSpeedFactor,
@@ -221,12 +175,12 @@ export function chooseSafeTargetX(
   playerDistance = -1e9,
   playerX = 0,
 ): number {
-  const profile = RIVAL_PROFILES[rival.personality ?? 'daredevil'];
+  const profile = t.profiles[rival.personality ?? 'daredevil'];
   const lookAhead = t.avoidLookAhead * profile.lookAheadScale;
   const margin = t.avoidMargin * profile.marginScale;
   const minD = rival.distance - 1;
   const maxD = rival.distance + lookAhead;
-  const gimmickMaxD = rival.distance + Math.max(lookAhead, 24);
+  const gimmickMaxD = rival.distance + Math.max(lookAhead, t.gimmickLookAhead);
 
   const threats: { readonly x: number; readonly d: number; readonly clear: number }[] = [];
   const gimmicks: { readonly x: number; readonly d: number; readonly halfW: number }[] = [];
@@ -252,7 +206,10 @@ export function chooseSafeTargetX(
   // 背後から迫るプレイヤーを軽くブロックするか（blocker 個性）
   const gap = rival.distance - playerDistance;
   const wantBlock =
-    profile.blockStrength > 0 && gap > 2 && gap < 24 && Math.abs(playerX - curX) < 2.8;
+    profile.blockStrength > 0 &&
+    gap > t.blockGapMin &&
+    gap < t.blockGapMax &&
+    Math.abs(playerX - curX) < t.blockLateral;
 
   if (threats.length === 0 && gimmicks.length === 0 && !wantBlock) return curX;
 
@@ -281,7 +238,8 @@ export function chooseSafeTargetX(
     }
     // 3. 背後プレイヤーの進路ブロック（blocker 個性。障害物回避よりずっと弱い重み）
     if (wantBlock) {
-      cost += Math.abs(cx - clamp(playerX, bounds.lo, bounds.hi)) * 1.4 * profile.blockStrength;
+      cost +=
+        Math.abs(cx - clamp(playerX, bounds.lo, bounds.hi)) * t.blockWeight * profile.blockStrength;
     }
     if (cost < bestCost) {
       bestCost = cost;
@@ -313,7 +271,7 @@ export function stepRival(
   realDt: number,
   time: number,
 ): void {
-  const profile = RIVAL_PROFILES[rival.personality];
+  const profile = rivalTuning.profiles[rival.personality];
   rival.prevX = rival.x;
   rival.prevDistance = rival.distance;
   rival.prevY = rival.y;
@@ -341,14 +299,14 @@ export function stepRival(
   if (
     profile.blockStrength > 0 &&
     gap > 0 &&
-    gap < 10 &&
+    gap < rivalTuning.resistGap &&
     rival.boostTimer <= 0 &&
     rival.boostCooldown <= 0 &&
     rival.stunTimer <= 0
   ) {
-    rival.boostTimer = 1.4;
-    rival.boostCooldown = 6.5;
-    rival.speed += 6;
+    rival.boostTimer = rivalTuning.resistBoostTime;
+    rival.boostCooldown = rivalTuning.resistCooldown;
+    rival.speed += rivalTuning.resistKick;
   }
 
   // 横の通行可能範囲（分岐区間にも対応）
@@ -382,8 +340,8 @@ export function stepRival(
           rival.vy = feel.jumpVelocity;
           rival.y = 0.06;
         } else {
-          rival.speed += feel.padBoost * 0.75;
-          rival.boostTimer = Math.max(rival.boostTimer, 1.0);
+          rival.speed += feel.padBoost * rivalTuning.padBoostScale;
+          rival.boostTimer = Math.max(rival.boostTimer, rivalTuning.padBoostTime);
         }
         break;
       }
@@ -411,7 +369,11 @@ export function stepRival(
     rival.vx += clamp(dv, -maxDv, maxDv);
     // キワ攻めなどの素早い横移動を急旋回姿勢として反映
     rival.sharpDir =
-      Math.abs(rival.vx) > rivalTuning.lateralSpeed * 0.78 ? (rival.vx > 0 ? 1 : -1) : 0;
+      Math.abs(rival.vx) > rivalTuning.lateralSpeed * rivalTuning.sharpThreshold
+        ? rival.vx > 0
+          ? 1
+          : -1
+        : 0;
   } else {
     rival.vx *= Math.exp(-3 * simDt);
     rival.sharpDir = 0;

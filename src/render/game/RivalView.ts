@@ -81,7 +81,7 @@ export class RivalView {
         vx: r.vx,
         spin,
         tilt,
-        drift: r.sharpDir * 0.45,
+        drift: r.sharpDir * this.tuning.rival.sharpDrift,
       });
       view.flame.update(flameThrust(r.speed), boosting, frameDt);
       view.rider.update(

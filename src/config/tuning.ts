@@ -407,6 +407,58 @@ export interface RivalTuning {
   bumpCooldown: number;
   /** ブーストで弾き飛ばされた敵の減速時間（s） */
   smashStunTime: number;
+  /** AI 個性ごとの走り方（REQ-RIVAL-09） */
+  profiles: Record<'daredevil' | 'cruiser' | 'blocker', RivalProfileTuning>;
+  /** ブースト中に上乗せする速度（巡航速度に対する倍率） */
+  boostSpeedBonus: number;
+  /** ブースト中に最高速度の倍率へ足す分 */
+  boostMaxSpeedBonus: number;
+  /** 後半のペースアップを始めるステージ進行率（0..1） */
+  latePaceStart: number;
+  /** ジャンプ台・加速パネルを探す最小の先読み距離（m） */
+  gimmickLookAhead: number;
+  /** ブロックする、背後のプレイヤーとの前後距離の下限（m） */
+  blockGapMin: number;
+  /** ブロックする、背後のプレイヤーとの前後距離の上限（m） */
+  blockGapMax: number;
+  /** ブロックする、プレイヤーとの横のずれの上限（m） */
+  blockLateral: number;
+  /** ブロックの重み（横位置の差 1m あたりのコスト） */
+  blockWeight: number;
+  /** 追い抜き抵抗ブーストを出す、すぐ後ろのプレイヤーとの距離（m） */
+  resistGap: number;
+  /** 追い抜き抵抗ブーストの長さ（s） */
+  resistBoostTime: number;
+  /** 追い抜き抵抗ブーストの再発動までの間隔（s） */
+  resistCooldown: number;
+  /** 追い抜き抵抗ブーストの発動時に足す速度（m/s） */
+  resistKick: number;
+  /** 加速パネルを踏んだときの加速（プレイヤーの padBoost に対する倍率） */
+  padBoostScale: number;
+  /** 加速パネルを踏んだときのブーストの長さ（s） */
+  padBoostTime: number;
+  /** 急旋回の姿勢にする横速度（lateralSpeed に対する割合） */
+  sharpThreshold: number;
+  /** 急旋回の見た目の振り出し量（SledView の drift に渡す値） */
+  sharpDrift: number;
+}
+
+/** 敵 NPC の AI 個性 1 種の走り方（013 REQ-RIVAL-09） */
+export interface RivalProfileTuning {
+  /** 回避の先読み距離の倍率 */
+  lookAheadScale: number;
+  /** 回避の余裕の倍率 */
+  marginScale: number;
+  /** 横移動の最高速の倍率 */
+  lateralSpeedScale: number;
+  /** 横移動の加速度の倍率 */
+  lateralAccelScale: number;
+  /** ジャンプ台・加速パネルを狙う強さ（コストから引く量） */
+  gimmickDesire: number;
+  /** 背後から迫るプレイヤーをブロックする強さ（0 ならしない） */
+  blockStrength: number;
+  /** ステージ後半に上乗せするペース（巡航速度に対する倍率） */
+  latePaceBonus: number;
 }
 
 export interface Tuning {
@@ -824,6 +876,54 @@ export const tuning: Tuning = {
     bumpPushVx: 5.5,
     bumpCooldown: 0.6,
     smashStunTime: 1.1,
+    profiles: {
+      // シアン：キワ攻め・アクロバット型
+      daredevil: {
+        lookAheadScale: 0.62,
+        marginScale: 0.45,
+        lateralSpeedScale: 1.38,
+        lateralAccelScale: 1.75,
+        gimmickDesire: 14,
+        blockStrength: 0,
+        latePaceBonus: 0,
+      },
+      // ライム：安全ライン・後半伸び型
+      cruiser: {
+        lookAheadScale: 1.45,
+        marginScale: 1.35,
+        lateralSpeedScale: 0.88,
+        lateralAccelScale: 0.8,
+        gimmickDesire: 3,
+        blockStrength: 0,
+        latePaceBonus: 0.055,
+      },
+      // マゼンタ：アグレッシブ・ブロック型
+      blocker: {
+        lookAheadScale: 0.95,
+        marginScale: 0.85,
+        lateralSpeedScale: 1.12,
+        lateralAccelScale: 1.25,
+        gimmickDesire: 5,
+        blockStrength: 1.0,
+        latePaceBonus: 0.015,
+      },
+    },
+    boostSpeedBonus: 0.18,
+    boostMaxSpeedBonus: 0.14,
+    latePaceStart: 0.35,
+    gimmickLookAhead: 24,
+    blockGapMin: 2,
+    blockGapMax: 24,
+    blockLateral: 2.8,
+    blockWeight: 1.4,
+    resistGap: 10,
+    resistBoostTime: 1.4,
+    resistCooldown: 6.5,
+    resistKick: 6,
+    padBoostScale: 0.75,
+    padBoostTime: 1.0,
+    sharpThreshold: 0.78,
+    sharpDrift: 0.45,
   },
   demo: {
     scrollSpeed: 20,

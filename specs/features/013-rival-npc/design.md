@@ -22,7 +22,7 @@ updated: 2026-12-06
 | REQ-RIVAL-06 | `sim/rival/rival.ts` の `computePlace`、`GameSim.place()`、`GameSim.finishPlace` |
 | REQ-RIVAL-07 | `render/game/SledView.ts`（`tint` オプション）、`render/game/RivalView.ts`、`GameView.ts` |
 | REQ-RIVAL-08 | `ui/Hud.ts`、`ui/GameScreens.ts`、`core/App.ts`、`styles.css` |
-| REQ-RIVAL-09 | `sim/rival/rival.ts`（`RivalPersonality`・`PERSONALITY_PROFILES`・`chooseTargetX`・ギミック連動・追い抜き抵抗ブースト）、`RivalView.ts`（`boosting`・`sharpDir` 反映） |
+| REQ-RIVAL-09 | `sim/rival/rival.ts`（`RivalPersonality`・調整値 `rival.profiles`・`chooseSafeTargetX`・ギミック連動・追い抜き抵抗ブースト）、`RivalView.ts`（`boosting`・`sharpDir` 反映） |
 
 ## データ構造（`src/sim/rival/rival.ts`）
 ```ts
@@ -125,6 +125,35 @@ export interface RivalState {
 | `rival.bumpPushVx` | 5.5 | m/s | 敵との通常接触時の横弾き初速 |
 | `rival.bumpCooldown` | 0.6 | s | 同じ敵と連続接触しない間隔 |
 | `rival.smashStunTime` | 1.1 | s | ブーストで弾き飛ばされた敵の減速時間 |
+| `rival.boostSpeedBonus` | 0.18 | 倍 | ブースト中に上乗せする速度（巡航速度に対する倍率） |
+| `rival.boostMaxSpeedBonus` | 0.14 | 倍 | ブースト中に最高速度の倍率へ足す分 |
+| `rival.latePaceStart` | 0.35 | 進行率 | 後半のペースアップを始めるステージ進行率 |
+| `rival.gimmickLookAhead` | 24 | m | ジャンプ台・加速パネルを探す最小の先読み距離 |
+| `rival.blockGapMin` | 2 | m | ブロックする、背後のプレイヤーとの前後距離の下限 |
+| `rival.blockGapMax` | 24 | m | ブロックする、背後のプレイヤーとの前後距離の上限 |
+| `rival.blockLateral` | 2.8 | m | ブロックする、プレイヤーとの横のずれの上限 |
+| `rival.blockWeight` | 1.4 | — | ブロックの重み（横位置の差 1m あたりのコスト） |
+| `rival.resistGap` | 10 | m | 追い抜き抵抗ブーストを出す、すぐ後ろのプレイヤーとの距離 |
+| `rival.resistBoostTime` | 1.4 | s | 追い抜き抵抗ブーストの長さ |
+| `rival.resistCooldown` | 6.5 | s | 追い抜き抵抗ブーストの再発動までの間隔 |
+| `rival.resistKick` | 6 | m/s | 追い抜き抵抗ブーストの発動時に足す速度 |
+| `rival.padBoostScale` | 0.75 | 倍 | 加速パネルを踏んだときの加速（`feel.padBoost` に対する倍率） |
+| `rival.padBoostTime` | 1.0 | s | 加速パネルを踏んだときのブーストの長さ |
+| `rival.sharpThreshold` | 0.78 | 割合 | 急旋回の姿勢にする横速度（`lateralSpeed` に対する割合） |
+| `rival.sharpDrift` | 0.45 | — | 急旋回の見た目の振り出し量（`SledView` の `drift`） |
+
+### AI 個性（`rival.profiles`。REQ-RIVAL-09）
+| 個性 | 色 | lookAheadScale | marginScale | lateralSpeedScale | lateralAccelScale | gimmickDesire | blockStrength | latePaceBonus |
+|---|---|---|---|---|---|---|---|---|
+| `daredevil`（キワ攻め・アクロバット型） | シアン | 0.62 | 0.45 | 1.38 | 1.75 | 14 | 0 | 0 |
+| `cruiser`（安全ライン・後半伸び型） | ライム | 1.45 | 1.35 | 0.88 | 0.8 | 3 | 0 | 0.055 |
+| `blocker`（アグレッシブ・ブロック型） | マゼンタ | 0.95 | 0.85 | 1.12 | 1.25 | 5 | 1.0 | 0.015 |
+
+- `lookAheadScale`・`marginScale`：`avoidLookAhead`・`avoidMargin` に掛ける倍率
+- `lateralSpeedScale`・`lateralAccelScale`：`lateralSpeed`・`lateralAccel` に掛ける倍率
+- `gimmickDesire`：ジャンプ台・加速パネルの上を通る横位置のコストから引く量
+- `blockStrength`：ブロックの強さ（0 ならしない）。0 より大きい個性だけが追い抜き抵抗ブーストも使う
+- `latePaceBonus`：進行率 `latePaceStart` 以降、ゴールに向けて巡航速度に上乗せするペースの最大値
 
 ## 描画（`SledView` / `RivalView`）
 - テーマカラー：`[0x2ec4f1, 0x6be044, 0xe8489c]`（シアン、ライム、マゼンタ — 赤いプレイヤーソリと明確に区別）

@@ -70,3 +70,7 @@ updated: 2026-12-06
   - `RivalView` で敵 NPC のブースト青炎と急旋回ドリフト／乗り手姿勢を 3D 描画に反映
   - 単体テスト（`tests/unit/sim/rival/rival.test.ts`）に `[REQ-RIVAL-09]` を追加し、`npm run check`・`npm run trace` 通過を確認
 - 手動検証が必要: 実機で 3 台の走りの違い（シアンのキワ回避＆ジャンプ、ライムの安定＆後半伸び、マゼンタのブロック寄せ＆青炎ブースト）が視覚的にも手触りでも分かるか
+
+### 2026-12-06 claude@claude/gallant-davinci-larg6o
+- PR #9 の取り込み後、`src/sim/rival/rival.ts` と `RivalView.ts` に直書きされていた REQ-RIVAL-09 の調整値（`RIVAL_PROFILES`、ブースト量、ブロック・追い抜き抵抗ブーストの条件、加速パネル、急旋回の見た目）を `tuning.ts` の `rival` セクションへ移し、design.md の調整値表に追加した（AGENTS.md「調整値は tuning.ts だけに置く」）。値と挙動は変えていない
+- PR #6 由来の直書きの値（吹き飛び中の速度 0.55 倍、横の追従ゲイン 5.5、回転速度など）はそのまま残っている
