@@ -236,7 +236,8 @@ def build_obs_car():
 
     obj = create_mesh_object("obs.car", bm, mats)
     return bake_and_finalize_asset(
-        obj, "obs.car", tex_size=1024, bake_metallic=True, bake_emission=True, ao_strength=0.22
+        # ゲームは環境マップを使わないので、金属の面は真っ黒になる。金属感は焼かず metallic 0 で書き出す
+        obj, "obs.car", tex_size=1024, bake_metallic=False, bake_emission=True, ao_strength=0.22
     )
 
 
@@ -360,7 +361,8 @@ def build_obs_bicycle():
 
     obj = create_mesh_object("obs.bicycle", bm, mats)
     return bake_and_finalize_asset(
-        obj, "obs.bicycle", tex_size=512, bake_metallic=True, bake_emission=True, ao_strength=0.18
+        # ゲームは環境マップを使わないので、金属の面は真っ黒になる。金属感は焼かず metallic 0 で書き出す
+        obj, "obs.bicycle", tex_size=512, bake_metallic=False, bake_emission=True, ao_strength=0.18
     )
 
 
@@ -399,7 +401,8 @@ def build_pickup_coin():
 
     obj = create_mesh_object("pickup.coin", bm, mats)
     return bake_and_finalize_asset(
-        obj, "pickup.coin", tex_size=512, bake_metallic=True, bake_emission=True, ao_strength=0.10
+        # ゲームは環境マップを使わないので、金属の面は真っ黒になる。金属感は焼かず metallic 0 で書き出す
+        obj, "pickup.coin", tex_size=512, bake_metallic=False, bake_emission=True, ao_strength=0.10
     )
 
 
@@ -449,7 +452,8 @@ def build_pickup_fuel():
 
     obj = create_mesh_object("pickup.fuel", bm, mats)
     return bake_and_finalize_asset(
-        obj, "pickup.fuel", tex_size=512, bake_metallic=True, bake_emission=True, ao_strength=0.14
+        # ゲームは環境マップを使わないので、金属の面は真っ黒になる。金属感は焼かず metallic 0 で書き出す
+        obj, "pickup.fuel", tex_size=512, bake_metallic=False, bake_emission=True, ao_strength=0.14
     )
 
 
