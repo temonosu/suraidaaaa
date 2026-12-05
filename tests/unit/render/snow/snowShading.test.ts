@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { tuning } from '../../../../src/config/tuning.ts';
 import {
+  cavityAO,
+  iceSheen,
   packedAmount,
   rimLight,
+  roadRutAmount,
   snowHeight,
   wrapDiffuse,
 } from '../../../../src/render/snow/snowShading.ts';
@@ -49,5 +52,30 @@ describe('もふもふのシェーディング', () => {
       const [r, , b] = rgb(hex);
       expect(b).toBeGreaterThan(r as number);
     }
+  });
+
+  it('[REQ-SNOW-07] 圧雪面の氷光沢は未踏で 0、押し固めた面でハーフベクトルに近いほど強い', () => {
+    expect(iceSheen(1, 0)).toBe(0);
+    expect(iceSheen(0, 1)).toBe(0);
+    expect(iceSheen(0.95, 1)).toBeGreaterThan(iceSheen(0.6, 1));
+    expect(iceSheen(0.95, 1)).toBeGreaterThan(iceSheen(0.95, 0.3));
+  });
+
+  it('[REQ-SNOW-02] 住宅街の雪道の車轍は左右2本の位置で最大になり、中央や端で弱まる', () => {
+    const leftRut = roadRutAmount(-1.15, 0);
+    const rightRut = roadRutAmount(1.15, 0);
+    const center = roadRutAmount(0, 0);
+    const farEdge = roadRutAmount(3.2, 0);
+    expect(leftRut).toBeCloseTo(1, 5);
+    expect(rightRut).toBeCloseTo(1, 5);
+    expect(center).toBeLessThan(0.1);
+    expect(farEdge).toBeLessThan(0.01);
+  });
+
+  it('[REQ-SNOW-07] 溝や路肩の簡易 AO は押し固め・路肩の影が増えるほど下がり下限 0.65 を下回らない', () => {
+    expect(cavityAO(0, 0)).toBe(1);
+    expect(cavityAO(1, 0)).toBeLessThan(1);
+    expect(cavityAO(0, 1)).toBeLessThan(1);
+    expect(cavityAO(1, 1)).toBeGreaterThanOrEqual(0.65);
   });
 });
