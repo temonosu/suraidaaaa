@@ -63,6 +63,16 @@ export class SnowUniforms {
    */
   readonly uFork = { value: new Vector4(0, 1, 1, 0) };
   readonly uNearSide = { value: 1 };
+  /** 路肩：(edgeLift, edgeLiftWidth, edgeShade, edgeShadeWidth)（REQ-SNOW-02） */
+  readonly uRoadEdge = { value: new Vector4() };
+  /** (sheen, pushedBright, pushedRim, sunBoost)（REQ-SNOW-07） */
+  readonly uSnowLight = { value: new Vector4() };
+  /** (aoPacked, aoEdge, aoMin, shadeStart)（REQ-SNOW-07） */
+  readonly uSnowAo = { value: new Vector4() };
+  /** きらめき：(sparklePackedFade, shimmer, shimmerRange, 0) */
+  readonly uSparkle2 = { value: new Vector4() };
+  /** 足元：(groundAo, groundAoHeight, wallGrime, dampEdge)（REQ-SNOW-01） */
+  readonly uGroundAo = { value: new Vector4() };
   private readonly t: SnowTuning;
 
   constructor(t: SnowTuning) {
@@ -95,7 +105,25 @@ export class SnowUniforms {
     this.uBumpRange.value = t.bumpRange;
     this.uSnowDepth.value = t.snowDepth;
     this.uRimHeight.value = t.rimHeight;
+    this.uRoadEdge.value.set(t.edgeLift, t.edgeLiftWidth, t.edgeShade, t.edgeShadeWidth);
+    this.uSnowLight.value.set(t.sheen, t.pushedBright, t.pushedRim, t.sunBoost);
+    this.uSnowAo.value.set(t.aoPacked, t.aoEdge, t.aoMin, t.shadeStart);
+    this.uSparkle2.value.set(t.sparklePackedFade, t.shimmer, t.shimmerRange, 0);
+    this.uGroundAo.value.set(t.groundAo, t.groundAoHeight, t.wallGrime, t.dampEdge);
   }
+}
+
+/**
+ * 雪を載せる物の足元の接地 AO（REQ-SNOW-01）：足元（高さ 0）で groundAo 倍、groundAoHeight m 以上で 1。
+ * localY は物の座標での高さ（原点は底面の中心。assets.md）。applySnowCover の GLSL と同じ式
+ */
+export function groundShade(
+  localY: number,
+  t: Pick<SnowTuning, 'groundAo' | 'groundAoHeight'>,
+): number {
+  const u = Math.min(Math.max(localY / t.groundAoHeight, 0), 1);
+  const s = u * u * (3 - 2 * u);
+  return t.groundAo + (1 - t.groundAo) * s;
 }
 
 /** ワールド座標を渡すための頂点シェーダーの追加（インスタンスにも対応） */
@@ -149,6 +177,7 @@ export function applySnowCover(material: Material, u: SnowUniforms): Material {
       uSnowEdge1: u.uSnowEdge1,
       uSnowColor: u.uSnowColor,
       uShadowColor: u.uShadowColor,
+      uGroundAo: u.uGroundAo,
     });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${WORLD_POS_PARS}`)
@@ -163,6 +192,7 @@ uniform float uSnowEdge0;
 uniform float uSnowEdge1;
 uniform vec3 uSnowColor;
 uniform vec3 uShadowColor;
+uniform vec4 uGroundAo; // (足元の明るさの倍, 高さ m, 壁のムラ, 雪の縁の湿り)
 ${NOISE_GLSL}`,
       )
       .replace(
@@ -174,12 +204,13 @@ ${NOISE_GLSL}`,
   float snowN = snowNoise(vSnowWorld.xz * 1.7) + 0.5 * snowNoise(vSnowWorld.xz * 5.3);
   float snowAmt = uSnowCover * smoothstep(uSnowEdge0 - 0.12 * snowN, uSnowEdge1, snowUp);
   // 街の写実化：建物・塀・障害物の足元（接地付近）に自然な冷たい接地 AO と、壁面の微細な経年ムラを足す
-  float groundAo = mix(0.72, 1.0, smoothstep(0.0, 0.95, max(vSnowLocalY, 0.0)));
-  float wallGrime = 0.93 + 0.07 * snowNoise(vSnowWorld.xz * 0.65 + vec2(vSnowWorld.y * 0.45));
+  // 原点は底面の中心（assets.md）なので、物の座標の高さが足元からの高さ
+  float groundAo = mix(uGroundAo.x, 1.0, smoothstep(0.0, uGroundAo.y, max(vSnowLocalY, 0.0)));
+  float wallGrime = 1.0 - uGroundAo.z + uGroundAo.z * snowNoise(vSnowWorld.xz * 0.65 + vec2(vSnowWorld.y * 0.45));
   // 雪の縁のわずかな湿り・締まり（積雪境界のリアリティ）
   float dampEdge = smoothstep(0.05, 0.35, snowAmt) * (1.0 - smoothstep(0.35, 0.85, snowAmt));
   vec3 baseCol = diffuseColor.rgb * mix(uShadowColor * 0.85 + vec3(0.15), vec3(1.0), groundAo) * wallGrime;
-  baseCol *= 1.0 - 0.10 * dampEdge;
+  baseCol *= 1.0 - uGroundAo.w * dampEdge;
   diffuseColor.rgb = mix(baseCol, uSnowColor, snowAmt);
 }`,
       );

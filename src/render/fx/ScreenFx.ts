@@ -11,8 +11,8 @@ import {
   type WebGLRenderer,
 } from 'three';
 import type { VfxTuning } from '../../config/tuning.ts';
+import { gradeUniform } from '../scene/look.ts';
 import type { ScreenFxLevels } from './screenFxState.ts';
-import { digicamFragment } from './digicamLook.ts';
 import { compositeFragment, fullscreenVertex, screenFxFragment } from './screenFxShader.ts';
 
 /** 後処理に渡す、効果の強さ以外の値 */
@@ -34,8 +34,6 @@ export class ScreenFx {
   private readonly history: [WebGLRenderTarget, WebGLRenderTarget];
   private readonly fxMaterial: ShaderMaterial;
   private readonly compositeMaterial: ShaderMaterial;
-  /** 通常フレーム用の軽量 1 パス（平成デジカメのハイライト滲み＆クリアな仕上げ） */
-  private readonly digicamMaterial: ShaderMaterial;
   private readonly quad: Mesh;
   private readonly quadScene = new Scene();
   private readonly quadCamera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -55,6 +53,7 @@ export class ScreenFx {
       uniforms: {
         tScene: { value: this.sceneTarget.texture },
         uExposure: { value: 1 },
+        uGrade: gradeUniform,
         tPrev: { value: this.history[0].texture },
         uRes: { value: new Vector2(1, 1) },
         uPixelRatio: { value: 1 },
@@ -88,19 +87,6 @@ export class ScreenFx {
         uFlash: { value: 0 },
         uSide: { value: 1 },
         uFlashStrength: { value: tuning.flashStrength },
-      },
-    });
-    this.digicamMaterial = new ShaderMaterial({
-      vertexShader: fullscreenVertex,
-      fragmentShader: digicamFragment,
-      depthTest: false,
-      depthWrite: false,
-      uniforms: {
-        tScene: { value: this.sceneTarget.texture },
-        uExposure: { value: 1 },
-        uRes: { value: new Vector2(1, 1) },
-        uPixelRatio: { value: 1 },
-        uTime: { value: 0 },
       },
     });
     this.quad = new Mesh(new PlaneGeometry(2, 2), this.fxMaterial);
@@ -142,33 +128,23 @@ export class ScreenFx {
     this.quad.material = this.compositeMaterial;
     renderer.setRenderTarget(null);
     renderer.render(this.quadScene, this.quadCamera);
-    this.quad.material = this.digicamMaterial;
-    renderer.setRenderTarget(null);
-    renderer.render(this.quadScene, this.quadCamera);
     renderer.setRenderTarget(prev);
     // 履歴は準備で汚れたので、次の効果の最初のフレームでは使わない
     this.fresh = true;
   }
 
-  /** シーンを描く。通常フレームは軽量 1 パスの平成デジカメ仕上げ、イベント時は画面効果を通す */
+  /** シーンを描く。効果が出ているときだけ後処理を通す */
   render(renderer: WebGLRenderer, scene: Scene, camera: Camera, frame: ScreenFxFrame): void {
     const { levels } = frame;
+    if (!levels.active) {
+      this.fresh = true;
+      renderer.setRenderTarget(null);
+      renderer.render(scene, camera);
+      return;
+    }
     this.resize(renderer);
     renderer.setRenderTarget(this.sceneTarget);
     renderer.render(scene, camera);
-
-    if (!levels.active) {
-      this.fresh = true;
-      const d = this.digicamMaterial.uniforms as Record<string, { value: unknown }>;
-      (d['uExposure'] as { value: unknown }).value = renderer.toneMappingExposure;
-      (d['uRes']?.value as Vector2).copy(this.size);
-      (d['uPixelRatio'] as { value: unknown }).value = renderer.getPixelRatio();
-      (d['uTime'] as { value: unknown }).value = frame.time;
-      this.quad.material = this.digicamMaterial;
-      renderer.setRenderTarget(null);
-      renderer.render(this.quadScene, this.quadCamera);
-      return;
-    }
 
     const write: 0 | 1 = this.read === 0 ? 1 : 0;
     const t = this.tuning;
@@ -221,7 +197,6 @@ export class ScreenFx {
     for (const h of this.history) h.dispose();
     this.fxMaterial.dispose();
     this.compositeMaterial.dispose();
-    this.digicamMaterial.dispose();
     this.quad.geometry.dispose();
   }
 }

@@ -156,6 +156,34 @@ export function installDebug(opts: DebugOptions): DebugHooks {
   look.add(st, 'sparkleRange', 0, 60, 1).onChange(onSnow);
   look.add(st, 'lumpHeight', 0, 0.08, 0.002).onChange(onSnow);
   look.add(st, 'bumpRange', 0, 100, 1).onChange(onSnow);
+  // 路肩、氷の光沢、簡易 AO、2 層のきらめき、足元の接地 AO（REQ-SNOW-01/02/07）
+  const detail = sn.addFolder('detail');
+  const ranges: Partial<Record<keyof typeof st, [number, number, number]>> = {
+    edgeLift: [0, 1.5, 0.05],
+    edgeLiftWidth: [0.1, 3, 0.05],
+    edgeShade: [0, 0.6, 0.01],
+    edgeShadeWidth: [0.1, 3, 0.05],
+    sheen: [0, 2, 0.05],
+    pushedBright: [0, 1, 0.05],
+    pushedRim: [0, 2, 0.05],
+    sunBoost: [0, 0.6, 0.01],
+    shadeStart: [0, 0.9, 0.01],
+    aoPacked: [0, 0.6, 0.01],
+    aoEdge: [0, 0.6, 0.01],
+    aoMin: [0, 1, 0.01],
+    sparklePackedFade: [0, 1, 0.05],
+    shimmer: [0, 1, 0.01],
+    shimmerRange: [1, 3, 0.05],
+    groundAo: [0, 1, 0.01],
+    groundAoHeight: [0.1, 3, 0.05],
+    wallGrime: [0, 0.3, 0.01],
+    dampEdge: [0, 0.4, 0.01],
+  };
+  for (const [key, r] of Object.entries(ranges) as [keyof typeof st, [number, number, number]][]) {
+    const [min, max, step] = r;
+    detail.add(st, key, min, max, step).onChange(onSnow);
+  }
+  detail.close();
   const press = sn.addFolder('press');
   press.add(st, 'snowDepth', 0, 0.3, 0.005).onChange(onSnow);
   press.add(st, 'rimHeight', 0, 0.2, 0.005).onChange(onSnow);

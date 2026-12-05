@@ -11,6 +11,8 @@ import { tuning } from '../../../../src/config/tuning.ts';
 import { carveRate } from '../../../../src/render/fx/intensity.ts';
 import { createModelFactory } from '../../../../src/render/models/ModelFactory.ts';
 import {
+  applySnowCover,
+  groundShade,
   hasSnowCover,
   snowAmount,
   snowCoverDecorator,
@@ -77,6 +79,43 @@ describe('上向きの面の雪', () => {
     expect(firstMaterial(plain.create('player.sled')).customProgramCacheKey()).not.toBe(
       'snow-cover',
     );
+  });
+
+  it('[REQ-SNOW-01] 足元に接地の陰（簡易 AO）を付け、上へ行くほど薄れ、高さ groundAoHeight で消える', () => {
+    expect(groundShade(0, t)).toBeCloseTo(t.groundAo, 6);
+    expect(groundShade(-0.3, t)).toBeCloseTo(t.groundAo, 6);
+    expect(groundShade(t.groundAoHeight, t)).toBe(1);
+    expect(groundShade(5, t)).toBe(1);
+    let prev = 0;
+    for (let y = 0; y <= t.groundAoHeight; y += 0.05) {
+      const v = groundShade(y, t);
+      expect(v).toBeGreaterThanOrEqual(prev);
+      prev = v;
+    }
+    expect(t.groundAo).toBeGreaterThan(0.5);
+    expect(t.groundAo).toBeLessThan(1);
+  });
+
+  it('[REQ-SNOW-01] 足元の陰と壁のムラは、調整値（uGroundAo）をシェーダーに渡して使う', () => {
+    const snow = new SnowUniforms(t);
+    const m = applySnowCover(new MeshStandardMaterial(), snow);
+    const shader = {
+      uniforms: {},
+      vertexShader: '#include <common>\n#include <begin_vertex>',
+      fragmentShader:
+        '#include <common>\n#include <color_fragment>\n#include <normal_fragment_maps>',
+    } as unknown as Parameters<NonNullable<typeof m.onBeforeCompile>>[0];
+    m.onBeforeCompile(shader, undefined as never);
+    const u = shader.uniforms as Record<string, { value: unknown }>;
+    expect(u['uGroundAo']).toBe(snow.uGroundAo);
+    expect(snow.uGroundAo.value.toArray()).toEqual([
+      t.groundAo,
+      t.groundAoHeight,
+      t.wallGrime,
+      t.dampEdge,
+    ]);
+    expect(shader.fragmentShader).toContain('uGroundAo');
+    expect(shader.vertexShader).toContain('vSnowLocalY = transformed.y');
   });
 
   it('[REQ-SNOW-01] glTF のアセットにも効く', async () => {

@@ -44,23 +44,16 @@ export function iceSheen(nh: number, packed: number): number {
 }
 
 /**
- * 住宅街の雪道にある左右2本の自然なタイヤ轍（わだち）の圧雪度（0..1）。
- * lateral は道の中心からの横位置（m）、meander は道に沿った緩やかな蛇行（m）
+ * 溝（押し固めた所）と路肩の根元の簡易アンビエントオクルージョン係数（aoMin..1）。
+ * packed は押し固めの割合、edgeShadow は路肩の近さ（0..1）
  */
-export function roadRutAmount(lateral: number, meander = 0): number {
-  const x = lateral - meander;
-  const dL = (x + 1.15) / 0.42;
-  const dR = (x - 1.15) / 0.42;
-  return clamp01(Math.max(Math.exp(-(dL * dL)), Math.exp(-(dR * dR))));
-}
-
-/**
- * 溝・轍・路肩の窪みでの簡易アンビエントオクルージョン係数（0.65..1.0）。
- * 深く押し固められた溝の底や路肩の土手の根元を冷たく引き締める
- */
-export function cavityAO(packed: number, edgeShadow: number): number {
-  const k = 1 - 0.24 * clamp01(packed) - 0.14 * clamp01(edgeShadow);
-  return Math.max(0.65, Math.min(1, k));
+export function cavityAO(
+  packed: number,
+  edgeShadow: number,
+  t: Pick<SnowTuning, 'aoPacked' | 'aoEdge' | 'aoMin'>,
+): number {
+  const k = 1 - t.aoPacked * clamp01(packed) - t.aoEdge * clamp01(edgeShadow);
+  return Math.max(t.aoMin, Math.min(1, k));
 }
 
 /** 上の関数と同じ式の GLSL */
@@ -79,13 +72,8 @@ float snowIceSheen(float nh, float packed) {
   float h = clamp(nh, 0.0, 1.0);
   return p * (0.16 * pow(h, 14.0) + 0.34 * pow(h, 64.0));
 }
-float snowRoadRut(float lateral, float meander) {
-  float x = lateral - meander;
-  float dL = (x + 1.15) / 0.42;
-  float dR = (x - 1.15) / 0.42;
-  return clamp(max(exp(-dL * dL), exp(-dR * dR)), 0.0, 1.0);
-}
-float snowCavityAO(float packed, float edgeShadow) {
-  return clamp(1.0 - 0.24 * clamp(packed, 0.0, 1.0) - 0.14 * clamp(edgeShadow, 0.0, 1.0), 0.65, 1.0);
+// k = (aoPacked, aoEdge, aoMin)
+float snowCavityAO(float packed, float edgeShadow, vec3 k) {
+  return clamp(1.0 - k.x * clamp(packed, 0.0, 1.0) - k.y * clamp(edgeShadow, 0.0, 1.0), k.z, 1.0);
 }
 `;

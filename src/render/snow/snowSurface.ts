@@ -24,6 +24,7 @@ float nearShift(float s) {
 /** 頂点とフラグメントの両方で使う、雪の高さ（m）。tr は道に沿った座標（横位置 m、距離 m） */
 const HEIGHT_GLSL = /* glsl */ `
 uniform float uLumpHeight;
+uniform vec4 uRoadEdge; // 路肩：(盛り上がり, その幅 m, ペールブルーを減らす量, その幅 m)
 
 // -0.75..0.75
 float snowLump(vec2 tr) {
@@ -33,14 +34,10 @@ float snowLump(vec2 tr) {
     vec2 w2 = mat2(0.78, 0.62, -0.62, 0.78) * tr * vec2(2.1, 0.88);
     vec2 w3 = mat2(0.6, -0.8, 0.8, 0.6) * tr * vec2(4.8, 3.6);
     float sastrugi = 0.55 * snowNoise(w1) + 0.32 * snowNoise(w2 + 13.7) + 0.18 * snowNoise(w3 + 5.1) - 0.52;
-    // 住宅街の雪道らしい、緩やかに蛇行する左右2本の車轍（わだち）の窪み
+    // 道の両端（路肩・土手の根元）に向かって除雪の雪がわずかに盛り上がる。車のわだちは描かない（REQ-SNOW-02）
     float lx = tr.x - nearShift(tr.y);
-    float meander = (snowNoise(vec2(0.37, tr.y * 0.045)) - 0.5) * 0.36;
-    float rutMask = 0.65 + 0.35 * snowNoise(vec2(1.9, tr.y * 0.11));
-    float rut = snowRoadRut(lx, meander) * rutMask;
-    // 道の両端（路肩・土手の根元）に向かって除雪の雪がわずかに盛り上がる
-    float edgeLift = smoothstep(uNearHalf - 1.1, uNearHalf, abs(lx)) * 0.55;
-    return sastrugi - 0.62 * rut + edgeLift;
+    float edgeLift = smoothstep(uNearHalf - uRoadEdge.y, uNearHalf, abs(lx)) * uRoadEdge.x;
+    return sastrugi + edgeLift;
   #else
     // 道の外：長い波長の吹きだまり＋風紋
     vec2 p1 = mat2(0.88, -0.47, 0.47, 0.88) * tr * vec2(0.42, 0.22);
@@ -177,6 +174,10 @@ export function applySnowSurface(
       uNearHalf: u.uNearHalf,
       uFork: u.uFork,
       uNearSide: u.uNearSide,
+      uRoadEdge: u.uRoadEdge,
+      uSnowLight: u.uSnowLight,
+      uSnowAo: u.uSnowAo,
+      uSparkle2: u.uSparkle2,
       ...extra,
     });
     const common = `${defines(kind)}
@@ -222,6 +223,9 @@ uniform float uSparkleRange;
 uniform float uBumpRange;
 uniform float uNearFrom;
 uniform float uNearTo;
+uniform vec4 uSnowLight; // (氷の光沢, 押し出した縁の明るさ, そのリム光, 日向の斜面の明るさ)
+uniform vec4 uSnowAo;    // (押し固めの AO, 路肩の AO, AO の下限, 陰の始まり)
+uniform vec4 uSparkle2;  // (押し固めで弱める割合, 中距離の層の明るさ, その距離の倍, 0)
 #ifdef SNOW_NEAR
 varying vec3 vNearRight;
 varying vec3 vNearFwd;
@@ -241,22 +245,18 @@ if (vSnowTrack.y > uNearFrom + 0.05 && vSnowTrack.y < uNearTo - 0.05
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-// 日向の雪の色の、ペールブルーの割合（REQ-SNOW-07）。道路と道の外で変え、轍・風紋・路肩のムラを足す
+// 日向の雪の色の、ペールブルーの割合（REQ-SNOW-07）。道路と道の外で変え、ムラと路肩の陰を足す
 float snowPaleK;
-float snowRut = 0.0;
 float snowEdgeShadow = 0.0;
 {
   vec2 tr = vSnowTrack;
   float n = snowNoise(tr * vec2(0.55, 0.11)) + 0.5 * snowNoise(tr * vec2(2.1, 0.75)) - 0.75;
   #ifdef SNOW_ROAD
     float lx = tr.x - nearShift(tr.y);
-    float meander = (snowNoise(vec2(0.37, tr.y * 0.045)) - 0.5) * 0.36;
-    float rutMask = 0.65 + 0.35 * snowNoise(vec2(1.9, tr.y * 0.11));
-    snowRut = snowRoadRut(lx, meander) * rutMask;
     // 路肩（土手の根元）に近いほどわずかに影が落ち、新雪の白さが縁を彩る
-    float edgeT = smoothstep(uNearHalf - 0.95, uNearHalf, abs(lx));
+    float edgeT = smoothstep(uNearHalf - uRoadEdge.w, uNearHalf, abs(lx));
     snowEdgeShadow = edgeT * (0.75 + 0.25 * snowNoise(tr * vec2(1.4, 0.35)));
-    snowPaleK = uRoadPale + n * uRoadMottle + snowRut * 0.22 - edgeT * 0.18;
+    snowPaleK = uRoadPale + n * uRoadMottle - edgeT * uRoadEdge.z;
   #else
     snowPaleK = uFieldPale + n * uRoadMottle * 0.55;
   #endif
@@ -358,30 +358,30 @@ float snowDist = length(vSnowWorld - cameraPosition);
   #endif
   float wrapD = snowWrapDiffuse(dot(normal, sunDir), uWrap);
   float flatD = max(snowWrapDiffuse(dot(upView, sunDir), uWrap), 0.05);
-  // 総合的な圧雪度（ソリの跡 R ＋ 住宅街の車轍）
-  float totalPacked = clamp(snowR + snowRut * 0.45, 0.0, 1.0);
+  // 押し固めの割合（ソリの跡 R）
+  float totalPacked = clamp(snowR, 0.0, 1.0);
   // 日向の雪（アイボリー〜ペールブルー）。押し固めた所は暗く冷たい青に、押し出した雪の縁は明るく
   vec3 albedo = mix(diffuseColor.rgb, uPackedColor, snowPackedAmount(totalPacked, uPackedTint));
-  albedo = mix(albedo, uSnowColor, clamp(snowG * 0.55, 0.0, 0.55));
+  albedo = mix(albedo, uSnowColor, clamp(snowG, 0.0, 1.0) * uSnowLight.y);
   // 太陽に背く面ほどアイスブルー。太陽に向いた斜面は朝日の暖かなハイライトを少しだけ通す
   float sunRatio = wrapD / flatD;
-  float shadowT = smoothstep(0.18, 1.0, clamp(sunRatio, 0.0, 1.0));
+  float shadowT = smoothstep(uSnowAo.w, 1.0, clamp(sunRatio, 0.0, 1.0));
   vec3 shade = mix(uShadowColor, vec3(1.0), shadowT);
-  float sunBoost = 1.0 + 0.16 * clamp((wrapD - flatD) / max(1.0 - flatD, 0.18), 0.0, 1.0);
+  float sunBoost = 1.0 + uSnowLight.w * clamp((wrapD - flatD) / max(1.0 - flatD, 0.18), 0.0, 1.0);
   // 溝・轍・路肩の根元の簡易 AO（冷たい青寄りの締まり）
-  float ao = snowCavityAO(totalPacked, snowEdgeShadow);
+  float ao = snowCavityAO(totalPacked, snowEdgeShadow, uSnowAo.xyz);
   vec3 aoTint = mix(uShadowColor, vec3(1.0), ao);
   vec3 col = albedo * shade * aoTint * (sunCol * wrapD * sunBoost + sky) * RECIPROCAL_PI;
   // フレネルのリム光（未踏の雪・盛り上がり縁に強く、押し固めた雪に弱く）
   float level = dot((sunCol * flatD + skyFlat) * RECIPROCAL_PI, vec3(0.2126, 0.7152, 0.0722));
-  float rimBoost = 1.0 + 0.45 * clamp(snowG, 0.0, 1.0);
+  float rimBoost = 1.0 + uSnowLight.z * clamp(snowG, 0.0, 1.0);
   col += uRimColor * snowRimLight(dot(normal, viewDir), uRimPower, uRim, totalPacked) * level * rimBoost;
   // 圧雪面・ソリの跡の氷っぽい朝日の光沢（グレース・スペキュラ）
   vec3 hv = normalize(sunDir + viewDir);
   float sheen = snowIceSheen(dot(normal, hv), totalPacked);
-  col += sunCol * (sheen * 0.55 * RECIPROCAL_PI);
+  col += sunCol * (sheen * uSnowLight.x * RECIPROCAL_PI);
   // 2層スパークル：近距離の鋭い氷結晶きらめき＋中距離の柔らかな朝日シマー（新雪ほど強い）
-  float freshMask = 1.0 - 0.65 * totalPacked;
+  float freshMask = 1.0 - uSparkle2.x * totalPacked;
   float skNear = uSparkle * (1.0 - smoothstep(uSparkleRange * 0.55, uSparkleRange, snowDist)) * freshMask;
   if (skNear > 0.0) {
     vec2 g = vSnowWorld.xz / 0.075;
@@ -393,7 +393,7 @@ float snowDist = length(vSnowWorld - cameraPosition);
     float sp = pow(max(dot(facet, hv), 0.0), 180.0) * step(-0.08, r.y) * pt;
     col += sunCol * (sp * skNear * 0.95);
   }
-  float skMid = uSparkle * (1.0 - smoothstep(uSparkleRange * 0.7, uSparkleRange * 1.65, snowDist)) * freshMask;
+  float skMid = uSparkle * (1.0 - smoothstep(uSparkleRange * 0.7, uSparkleRange * uSparkle2.z, snowDist)) * freshMask;
   if (skMid > 0.0) {
     vec2 gm = vSnowWorld.xz / 0.19;
     vec2 cm = floor(gm);
@@ -402,7 +402,7 @@ float snowDist = length(vSnowWorld - cameraPosition);
     vec2 sm = vec2(snowHash(cm + 4.3), snowHash(cm + 15.2)) * 0.5 + 0.25;
     float ptm = 1.0 - smoothstep(0.08, 0.34, length(fract(gm) - sm));
     float spm = pow(max(dot(fm, hv), 0.0), 48.0) * step(0.05, rm.y) * ptm;
-    col += mix(sunCol, uRimColor, 0.35) * (spm * skMid * 0.28);
+    col += mix(sunCol, uRimColor, 0.35) * (spm * skMid * uSparkle2.y);
   }
   outgoingLight = col;
 }

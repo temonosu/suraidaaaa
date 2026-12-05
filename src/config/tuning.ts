@@ -230,6 +230,30 @@ export interface SnowTuning {
   fieldReliefLength: number;
   carveMinRatio: number;
   carveMaxRate: number;
+  /** 路肩（土手の根元）：除雪の雪の盛り上がり（でこぼこの振れ幅に対する倍）と幅、ペールブルーを減らす量と幅（REQ-SNOW-02） */
+  edgeLift: number;
+  edgeLiftWidth: number;
+  edgeShade: number;
+  edgeShadeWidth: number;
+  /** 押し固めた所の氷の光沢、押し出した雪の縁の明るさとリム光、日向の斜面の明るさ、陰の始まり（REQ-SNOW-07） */
+  sheen: number;
+  pushedBright: number;
+  pushedRim: number;
+  sunBoost: number;
+  shadeStart: number;
+  /** 溝・路肩の根元の簡易 AO（REQ-SNOW-07） */
+  aoPacked: number;
+  aoEdge: number;
+  aoMin: number;
+  /** きらめき：押し固めた所で弱める割合、中距離の柔らかい層の明るさと届く距離（sparkleRange に対する倍） */
+  sparklePackedFade: number;
+  shimmer: number;
+  shimmerRange: number;
+  /** 雪を載せる物の足元の接地 AO（足元の明るさの倍と高さ m）、壁のムラ、雪の縁の湿り（REQ-SNOW-01） */
+  groundAo: number;
+  groundAoHeight: number;
+  wallGrime: number;
+  dampEdge: number;
 }
 
 /** 012 design: 色と光（REQ-SNOW-08。ADR 0006） */
@@ -253,6 +277,11 @@ export interface LightTuning {
   dustSize: number;
   leak: number;
   vignette: number;
+  /** 写真のような色の仕上げ（REQ-SNOW-08）。起動時に決める（シェーダーに埋め込む） */
+  gradeContrast: number;
+  gradeSaturation: number;
+  gradeGlow: number;
+  gradeGlowStart: number;
 }
 
 /** 008 design: サウンド */
@@ -638,6 +667,25 @@ export const tuning: Tuning = {
     fieldReliefLength: 9,
     carveMinRatio: 0.25,
     carveMaxRate: 260,
+    edgeLift: 0.55,
+    edgeLiftWidth: 1.1,
+    edgeShade: 0.18,
+    edgeShadeWidth: 0.95,
+    sheen: 0.55,
+    pushedBright: 0.55,
+    pushedRim: 0.45,
+    sunBoost: 0.16,
+    shadeStart: 0.18,
+    aoPacked: 0.24,
+    aoEdge: 0.14,
+    aoMin: 0.65,
+    sparklePackedFade: 0.65,
+    shimmer: 0.28,
+    shimmerRange: 1.65,
+    groundAo: 0.72,
+    groundAoHeight: 0.95,
+    wallGrime: 0.07,
+    dampEdge: 0.1,
   },
   light: {
     exposure: 0.88,
@@ -657,6 +705,10 @@ export const tuning: Tuning = {
     dustSize: 0.035,
     leak: 0.45,
     vignette: 0.22,
+    gradeContrast: 0.14,
+    gradeSaturation: 1.09,
+    gradeGlow: 0.26,
+    gradeGlowStart: 0.66,
   },
 
   audio: {

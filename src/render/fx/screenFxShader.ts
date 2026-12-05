@@ -90,9 +90,9 @@ vec3 toSrgb(vec3 c) {
   return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
 }
 
-// three は描画ターゲットにトーンマッピングを掛けないので、ここで同じ ACES を掛ける（012 REQ-SNOW-08）
+// three は描画ターゲットにトーンマッピングを掛けないので、ここで同じ ACES と色の仕上げを掛ける（012 REQ-SNOW-08）
 vec3 sceneAt(vec2 uv) {
-  return toSrgb(lookACES(texture2D(tScene, clamp(uv, vec2(0.0), vec2(1.0))).rgb));
+  return toSrgb(lookTone(texture2D(tScene, clamp(uv, vec2(0.0), vec2(1.0))).rgb));
 }
 
 float hash(vec2 p) {
