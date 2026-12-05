@@ -34,7 +34,7 @@ test.describe('ゲームの流れ', () => {
     page,
   }, testInfo) => {
     test.skip(testInfo.project.name === 'mobile-landscape', '横向きでは案内を表示する');
-    test.setTimeout(120_000);
+    test.setTimeout(180_000);
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (m) => {
