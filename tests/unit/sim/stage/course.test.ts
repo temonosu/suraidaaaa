@@ -138,8 +138,8 @@ describe('ステージ1の起伏', () => {
     );
     expect(course.slopes.filter((s) => s.rise < 0).length).toBeGreaterThanOrEqual(2);
     expect(course.slopes.filter((s) => s.rise > 0).length).toBeGreaterThanOrEqual(1);
-    // 大きな坂（高さ 20m 以上）と、短いうねり（上ってすぐ下る、長さ 80m 以下の坂の組）がある
-    expect(course.slopes.filter((s) => Math.abs(s.rise) >= 20).length).toBeGreaterThanOrEqual(3);
+    // 大きな坂（高さ 14m 以上。ADR 0009 で 0.7 倍に縮めた）と、短いうねり（上ってすぐ下る、長さ 80m 以下の坂の組）がある
+    expect(course.slopes.filter((s) => Math.abs(s.rise) >= 14).length).toBeGreaterThanOrEqual(3);
     const rolls = course.slopes.filter((s, i) => {
       const next = course.slopes[i + 1];
       return s.rise > 0 && s.to - s.from <= 80 && next?.from === s.to && next.rise < 0;

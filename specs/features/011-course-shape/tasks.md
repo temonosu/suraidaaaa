@@ -18,7 +18,7 @@ updated: 2026-12-04
 - [x] T-COURSE-07 カーブのバンク：`turnRateAt`・`bankAt`、道路の起伏の横の傾きに足す、ソリ・カメラ・道の端の背景 (REQ-COURSE-10)
 - [x] T-COURSE-08 陸橋と立体交差：`lifts`・`liftAt`、地面と背景を周りの高さに、擁壁・欄干・くぐり口・橋・横切る道、区間の横道をなくす、stage1 に3か所 (REQ-COURSE-11)
 - [x] T-COURSE-09 道の分岐と合流：`forks`・`forkSpreadAt`、ソリの範囲と道への追従（GameSim）、左右の道の配置（generateStage）、道路の幅・分離帯・背景・近くの路面・カメラ、stage1 に2か所 (REQ-COURSE-12)
-- [ ] T-COURSE-16 stage1.json の course を 0.7 倍（相似）に縮め、陸橋を平らな所に置き直し、試走で基準タイムとランクのしきい値を合わせ直す。ステージ1の起伏のテストを合わせる (REQ-COURSE-08) — 🔒 claude@claude/gallant-davinci-larg6o
+- [x] T-COURSE-16 stage1.json の course を 0.7 倍（相似）に縮め、陸橋を平らな所に置き直し、試走で基準タイムとランクのしきい値を合わせ直す。ステージ1の起伏のテストを合わせる (REQ-COURSE-08)
 
 ## テスト
 - [x] T-COURSE-10 course と GameSim の坂の単体テスト (REQ-COURSE-01〜04, REQ-COURSE-08, NFR-COURSE-01)
@@ -38,7 +38,7 @@ updated: 2026-12-04
 | カーブで道が傾き、傾いた道を走る感じがする（酔わない） | REQ-COURSE-10 | iPhone / Android | | |
 | 陸橋・立体交差が自然に見え、上り下りとくぐる感じが楽しい | REQ-COURSE-11 | iPhone / Android | | |
 | 道が分かれる・合流するのが分かりやすく、道を選ぶのが楽しい。分離帯の先端で押し出される感じが不自然でない | REQ-COURSE-12 | iPhone / Android | | |
-| 2分半のステージが長すぎず、飽きない | REQ-COURSE-08 | iPhone / Android | | |
+| 約1分45秒のステージが長すぎず短すぎず、飽きない | REQ-COURSE-08 | iPhone / Android | | |
 | FPS とドローコールが保たれる | NFR-COURSE-01 | ミドルレンジのスマホ | | |
 
 ## 完了条件
@@ -81,3 +81,11 @@ updated: 2026-12-04
 - テスト: tests/unit/sim/game/fork.test.ts、tests/unit/render/game/fork.test.ts、stage.test.ts（REQ-STAGE-04 を道ごとに確かめる）
 - 仕様の変更: REQ-COURSE-12（分離帯の中身、道と一緒に動くこと）、002 REQ-SLED-07、004 REQ-STAGE-04 に分岐の場合を追加（要レビュー）。調整値 `course.maxForkDrift` を追加
 - 手動検証が必要: 分岐の見た目と分かりやすさ、道と一緒に動く感じ、分離帯の先端での押し出し、分岐の中のソリの跡、FPS
+
+### 2026-12-05 claude@claude/gallant-davinci-larg6o（ステージを 0.7 倍に）
+- 完了: T-COURSE-16（REQ-COURSE-08）、004 の T-STAGE-08（REQ-STAGE-03）
+- オーナーの指示「コースの長さを今の0.7倍にして」による（ADR 0009）。7100m → 4970m。位置・長さ・坂の高さを 0.7 倍にし、勾配とカーブの角度は変えない（相似）
+- 陸橋・立体交差は構造をそのままにして、平らな所に置き直した（立体交差の直後のうねり 4 つを 30m 後ろへ）。分岐の分離帯と前後の長さもそのまま
+- 試走：自動操作 93.7 秒（縮める前 132.1 秒）、得点 40375（同 56325）。基準タイム 92 秒、ランク S 54000 / A 33000 / B 19000（自動操作との比を据え置き）
+- product.md（steering）の「2分半」とステージの流れの表を、オーナーの指示に合わせて約1分45秒に書き換えた
+- 手動検証が必要: 実機で、ステージの長さと難易度の流れ、少しきつくなったカーブ、陸橋・立体交差の位置の見た目、基準タイムとランクのしきい値

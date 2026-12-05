@@ -16,7 +16,7 @@ updated: 2026-12-04
 - [x] T-STAGE-05 `town.ts`、タイルの種類ごとの配置、`Scenery` の割り当て、土手の切れ目と横道の路面、`env.tree` (REQ-STAGE-09, REQ-STAGE-10, REQ-SNOW-05)
 - [x] T-STAGE-06 stage1.json の区間を 7100m に合わせる（ひと息の区間を追加。ADR 0007） (REQ-STAGE-03)
 - [x] T-STAGE-07 商店の区画と家の種類：アセットの登録、`town.ts`・`sceneryLayout.ts`、`Scenery` のインスタンスを詰めて並べる (REQ-STAGE-11)
-- [ ] T-STAGE-08 stage1.json の区間を 4970m（0.7 倍）に合わせる (REQ-STAGE-03) — 🔒 claude@claude/gallant-davinci-larg6o
+- [x] T-STAGE-08 stage1.json の区間を 4970m（0.7 倍）に合わせる (REQ-STAGE-03)
 
 ## テスト
 - [x] T-STAGE-10 stageDef と generateStage の単体テスト (REQ-STAGE-01〜07, NFR-STAGE-01)
@@ -75,3 +75,7 @@ updated: 2026-12-04
 - REQ-STAGE-04 に、道が分かれている区間の列の置き方を追加（011 REQ-COURSE-12）。実装とテストは 011 の T-COURSE-09、T-COURSE-15（`generateStage` の道ごとの列、stage.test.ts と fork.test.ts）
 - 陸橋・立体交差と分岐の区間のタイルには横道を作らない（011 REQ-COURSE-11、12）
 - 手動検証が必要: 左右の道の並びの違いが、道を選ぶ意味になっているか
+
+### 2026-12-05 claude@claude/gallant-davinci-larg6o（ステージを 0.7 倍に）
+- 完了: T-STAGE-08（REQ-STAGE-03）。stage1.json の区間を 0.7 倍（4970m）にした。巡航速度・列の間隔・確率は変えていない（ADR 0009。詳細は 011 の作業ログ）
+- 区間の境目を決め打ちしていた単体テスト（segmentAt、区間ごとの密度）を新しい境目に合わせた

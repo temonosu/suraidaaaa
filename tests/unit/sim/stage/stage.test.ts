@@ -26,7 +26,7 @@ const segs = (raw: Record<string, unknown>): Record<string, unknown>[] =>
 describe('ステージ定義', () => {
   it('[REQ-STAGE-01] stage1.json とテスト用ステージを読み込める', () => {
     expect(stage1.id).toBe('stage1');
-    expect(stage1.length).toBe(7100);
+    expect(stage1.length).toBe(4970);
     expect(stage1.segments).toHaveLength(6);
     expect(parseStageDef(testRaw).length).toBe(150);
   });
@@ -63,10 +63,10 @@ describe('ステージ定義', () => {
 
   it('[REQ-STAGE-03] segmentAt は距離が属する区間を返す', () => {
     expect(segmentAt(stage1, 0).cruiseSpeed).toBe(38);
-    expect(segmentAt(stage1, 1199).cruiseSpeed).toBe(38);
-    expect(segmentAt(stage1, 1200).cruiseSpeed).toBe(44);
-    expect(segmentAt(stage1, 3000).cruiseSpeed).toBe(46);
-    expect(segmentAt(stage1, 5000).cruiseSpeed).toBe(52);
+    expect(segmentAt(stage1, 839).cruiseSpeed).toBe(38);
+    expect(segmentAt(stage1, 840).cruiseSpeed).toBe(44);
+    expect(segmentAt(stage1, 2000).cruiseSpeed).toBe(46);
+    expect(segmentAt(stage1, 4000).cruiseSpeed).toBe(52);
     expect(segmentAt(stage1, 9999).cruiseSpeed).toBe(55);
   });
 });
@@ -106,9 +106,10 @@ describe('配置の生成', () => {
     const obstacles = gen.entities.filter((e) => e.kind === 'obstacle');
     const per100m = (from: number, to: number): number =>
       (obstacles.filter((e) => e.d >= from && e.d < to).length / (to - from)) * 100;
-    const intro = per100m(120, 700);
-    const middle = per100m(700, 1700);
-    const climax = per100m(1700, 2700);
+    // 区間（004 design「最初のステージ」）：導入 0–840、中盤 840–1750、クライマックス 3430–4830
+    const intro = per100m(120, 840);
+    const middle = per100m(840, 1750);
+    const climax = per100m(3430, 4830);
     expect(middle).toBeGreaterThan(intro);
     expect(climax).toBeGreaterThan(middle);
     for (const e of obstacles) {
