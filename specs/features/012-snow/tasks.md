@@ -24,10 +24,10 @@ updated: 2026-12-04
 - [x] T-SNOW-19 `look.ts`（ACES、露出、太陽の向き）、tuning の `light`、GameView の光、画面効果の後処理のトーンマッピング (REQ-SNOW-08)
 - [x] T-SNOW-21 `relief.ts`、道路と地面のジオメトリ、近くの路面、ソリ・雪煙・障害物の高さへの起伏の反映、tuning の追加分 (REQ-SNOW-09, REQ-SNOW-05, REQ-SNOW-06)
 - [x] T-SNOW-23 ソリの底全体の筆、ソリの前の端から押す、ソリの沈み込み、雪の深さ 0.18m (REQ-SNOW-03)
-- [ ] T-SNOW-25 `sky.ts`（`SkyDome`、`DistantMountains`、`buildMountainRing`）、背景とフォグの色、tuning の `light` の色 (REQ-SNOW-10, NFR-SNOW-02) — 🔒 claude@claude/gallant-davinci-larg6o
-- [ ] T-SNOW-26 朝の光の色（太陽、空の光）と、`sunShadow`・`SledView` の長い影 (REQ-SNOW-11) — 🔒 claude@claude/gallant-davinci-larg6o
-- [ ] T-SNOW-27 `DiamondDust`（細氷のきらめき） (REQ-SNOW-12, NFR-SNOW-02) — 🔒 claude@claude/gallant-davinci-larg6o
-- [ ] T-SNOW-28 `LightLeak`（光のにじみと周辺減光） (REQ-SNOW-13, NFR-SNOW-02) — 🔒 claude@claude/gallant-davinci-larg6o
+- [x] T-SNOW-25 `sky.ts`（`SkyDome`、`DistantMountains`、`buildMountainRing`）、背景とフォグの色、tuning の `light` の色 (REQ-SNOW-10, NFR-SNOW-02)
+- [x] T-SNOW-26 朝の光の色（太陽、空の光）と、`sunShadow`・`SledView` の長い影 (REQ-SNOW-11)
+- [x] T-SNOW-27 `DiamondDust`（細氷のきらめき） (REQ-SNOW-12, NFR-SNOW-02)
+- [x] T-SNOW-28 `LightLeak`（光のにじみと周辺減光） (REQ-SNOW-13, NFR-SNOW-02)
 
 ## テスト
 - [x] T-SNOW-10 snowAmount、hasSnowCover、decorate、TrailPoints、carveRate の単体テスト (REQ-SNOW-01, REQ-SNOW-03, REQ-SNOW-04)
@@ -38,11 +38,16 @@ updated: 2026-12-04
 - [x] T-SNOW-20 SnowField（R・G）、snowShading、look の単体テスト。palette のテストの削除 (REQ-SNOW-03, REQ-SNOW-07, REQ-SNOW-08)
 - [x] T-SNOW-22 roadRelief、fieldRelief、起伏を乗せた地面と道路の単体テスト (REQ-SNOW-09)
 - [x] T-SNOW-24 SnowField のソリの底全体の筆の単体テスト (REQ-SNOW-03)
-- [ ] T-SNOW-29 buildMountainRing、sunShadow、wrapInBox、sunFacing の単体テスト (REQ-SNOW-10〜13) — 🔒 claude@claude/gallant-davinci-larg6o
+- [x] T-SNOW-29 buildMountainRing、sunShadow、wrapInBox、sunFacing の単体テスト (REQ-SNOW-10〜13)
 
 ## 手動検証（実機）
 | 項目 | 対応 | 端末 | 結果 | 日付 |
 |---|---|---|---|---|
+| 晴れた雪山の朝の空気感がある（空のグラデーション、遠くの雪山、朝日の色、青い陰） | REQ-SNOW-10, REQ-SNOW-11 | iPhone / Android | | |
+| ソリの長い影が自然に見える（障害物に重なっても気にならない） | REQ-SNOW-11 | iPhone / Android | | |
+| 細氷のきらめきがきれいで、邪魔にならない | REQ-SNOW-12 | iPhone / Android | | |
+| 光のにじみと周辺減光が自然（白っぽくなりすぎない） | REQ-SNOW-13 | iPhone / Android | | |
+| 朝の空気感を加えても FPS が保たれる | NFR-SNOW-02 | ミドルレンジのスマホ | | |
 | 屋根や塀の上に雪が積もって見える。ソリや取得物は白くならない | REQ-SNOW-01 | iPhone / Android | | |
 | 道路が圧雪に見え、道幅が分かる。きらめきがうるさくない | REQ-SNOW-02 | iPhone / Android | | |
 | でこぼこに陰影があり、雪に厚みがある。土手が自然で、遠くでちらつかない | REQ-SNOW-02, REQ-SNOW-05 | iPhone / Android | | |
@@ -133,3 +138,12 @@ updated: 2026-12-04
 - ソリ（体と影）は、ソリの中心の下の沈み込み（R × snowDepth）だけ低く描く（NearSnow.depthUnder、1秒に 12 の速さで追う）。sim は変えない
 - snowDepth 0.1m → 0.18m。調整パネルに hullWidth、hullPress、hullEdge、stampOffset を追加
 - 手動検証が必要: 実機で、ソリの幅いっぱいの溝の見え方、ソリが溝に沈んで見えること、溝の壁の陰、曲がるときの外側の盛り上がり
+
+### 2026-12-05 claude@claude/gallant-davinci-larg6o（晴れた雪山の朝）
+- オーナーの指示「アセットとかはローポリだけど、ライティングや画面効果でとかで雪山の朝の空気感を出したい。(スマホで動く範囲内)」と選択（朝の空と遠くの雪山、朝の光の色、細氷のきらめきと光のにじみ）による（ADR 0008）
+- 完了: T-SNOW-25〜29（REQ-SNOW-10〜13、NFR-SNOW-02）
+- テスト: tests/unit/render/scene/morning.test.ts
+- 追加したドローコール：空、雪山、細氷、光のにじみの 4（デバッグ表示で 106〜107 → 111〜118）
+- 開発ビルドの lil-gui の `light` フォルダーに、色・影の高さ・細氷・にじみ・周辺減光を追加した
+- 手動検証が必要: 全体の色（白っぽさ、朝らしさ）、雪山の濃さ、影、細氷、にじみの強さ、実機の FPS
+- 気づいた仕様の問題: product.md の O1（天候・時間帯）を、ADR 0008 に合わせて書き換えるには、オーナーの確認が要る

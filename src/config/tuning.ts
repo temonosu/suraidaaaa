@@ -227,6 +227,20 @@ export interface LightTuning {
   sunAzimuth: number;
   sunIntensity: number;
   hemiIntensity: number;
+  /** 晴れた雪山の朝（012 REQ-SNOW-10〜13、ADR 0008）。色は 16 進（sRGB） */
+  sunColor: number;
+  skyLight: number;
+  groundLight: number;
+  skyZenith: number;
+  /** 地平線の霞の色。背景とフォグの色にも使う */
+  skyHorizon: number;
+  sunTint: number;
+  mountainSnow: number;
+  shadowHeight: number;
+  dustCount: number;
+  dustSize: number;
+  leak: number;
+  vignette: number;
 }
 
 export interface FlickTuning {
@@ -509,6 +523,18 @@ export const tuning: Tuning = {
     sunAzimuth: 60,
     sunIntensity: 1.9,
     hemiIntensity: 2.0,
+    sunColor: 0xffd3a8,
+    skyLight: 0xa8c3ee,
+    groundLight: 0xf3e3d3,
+    skyZenith: 0x6f9bd8,
+    skyHorizon: 0xdde3ee,
+    sunTint: 0xffc79a,
+    mountainSnow: 0xf4f6fb,
+    shadowHeight: 0.9,
+    dustCount: 240,
+    dustSize: 0.035,
+    leak: 0.45,
+    vignette: 0.22,
   },
 
   score: {

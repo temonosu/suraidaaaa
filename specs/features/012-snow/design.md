@@ -113,16 +113,19 @@ updated: 2026-12-05
 - 色：
   ```
   lit  = max(dot(n, L), 0)
-  c    = mountainSnow · (skyLight·0.55 + sunColor·lit·0.9)
-  c    = mix(c · (0.55, 0.62, 0.75), c, smoothstep(0.15, 0.6, aHeight))   // 麓は林で暗く青い
-  haze = max(aLayer == 奥 ? 0.55 : 0.35, 1 − smoothstep(0, 0.35, aHeight))
+  sun  = mix(sunColor, sunTint, 0.35)                                       // 朝日の当たる斜面は杏色を帯びる
+  c    = mountainSnow · (skyLight·0.6 + sun·lit^0.8·1.1)
+  c   *= mix(0.8, 1.15, smoothstep(0.5, 1, aHeight))                          // 稜線に近いほど雪が白く明るい
+  c    = mix(c · (0.62, 0.7, 0.82), c, smoothstep(0.2, 0.55, aHeight))        // 麓は林で暗く青い
+  haze = max(aLayer == 奥 ? 0.3 : 0.12, 1 − smoothstep(0, 0.25, aHeight))
   c    = mix(c, skyHorizon, haze)                                        // 空気遠近。裾は霞の色に溶ける
   ```
 
 ### 朝の光の色（REQ-SNOW-11）
 - 太陽（`DirectionalLight`）の色 `light.sunColor`（朝日の金色）、空の光（`HemisphereLight`）の空の色 `light.skyLight`（青）、地面の色 `light.groundLight`（雪の照り返しの淡い暖色）。
 - ソリの影：`sunShadow(elevation, azimuth, height)`（純粋）は、太陽と逆向きの水平の単位ベクトル（ワールド）と、影の長さ `height / tan(elevation)`（最大 4m）を返す。高さは `light.shadowHeight`（ソリと乗り手の高さの目安）。
-  - `SledView` の影は、中心から外へ薄くなる楕円（起動時に作る 64 × 64 のアルファのテクスチャ）。色は青みの黒（朝の陰）。幅の半径 0.5m、長さの半径 0.55m + 長さ/2、中心を長さ/2 だけ影の向きへずらす。
+  - `SledView` の影は、中心から外へ薄くなる楕円（起動時に作る 64 × 64 のアルファのテクスチャ）。色は青みの黒（朝の陰、濃さ 0.38）。
+  - 影は雪の凹凸（押し固めていない雪、ソリの溝）の上に見せるため、奥行きで隠さない（`depthTest: false`）。不透明の物の列で、地面などの後（`renderOrder = 1`）、ソリと乗り手の前（`renderOrder = 2`）に描き、合成は `CustomBlending`（SrcAlpha、OneMinusSrcAlpha）で行う。近くの障害物の上にも影が重なることがあるが、すぐ後ろへ流れるので許す。幅の半径 0.5m、長さの半径 0.55m + 長さ/2、中心を長さ/2 だけ影の向きへずらす。
   - 向きは、路面の傾き（勾配とバンク）の面の中で、ワールドの影の向きに合わせる（`rotation.set(pitch, −heading, bank)` の後に、面の中で `影の方位 + heading` だけ回す。ずらす量も面の中で回して足す）。高く跳ぶほど薄く小さくするのは今のまま。
 
 ### 細氷のきらめき（`DiamondDust`）

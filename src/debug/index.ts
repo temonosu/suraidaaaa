@@ -153,6 +153,22 @@ export function installDebug(opts: DebugOptions): DebugHooks {
   li.add(tuning.light, 'sunAzimuth', -180, 180, 1).onChange(onSnow);
   li.add(tuning.light, 'sunIntensity', 0, 5, 0.05).onChange(onSnow);
   li.add(tuning.light, 'hemiIntensity', 0, 5, 0.05).onChange(onSnow);
+  // 晴れた雪山の朝（012 REQ-SNOW-10〜13）
+  const colors = [
+    'sunColor',
+    'skyLight',
+    'groundLight',
+    'skyZenith',
+    'skyHorizon',
+    'sunTint',
+    'mountainSnow',
+  ] as const;
+  for (const key of colors) li.addColor(tuning.light, key).onChange(onSnow);
+  li.add(tuning.light, 'shadowHeight', 0, 3, 0.05);
+  li.add(tuning.light, 'dustCount', 0, 600, 10).onChange(onSnow);
+  li.add(tuning.light, 'dustSize', 0.005, 0.15, 0.005).onChange(onSnow);
+  li.add(tuning.light, 'leak', 0, 2, 0.05).onChange(onSnow);
+  li.add(tuning.light, 'vignette', 0, 1, 0.02).onChange(onSnow);
   const d = gui.addFolder('demo');
   d.add(tuning.demo, 'scrollSpeed', 0, 80, 1);
   d.add(tuning.demo, 'fogNear', 0, 150, 1).onChange(opts.onSceneTuningChange);

@@ -5,6 +5,7 @@ import {
   HemisphereLight,
   MeshLambertMaterial,
   Scene,
+  Vector2,
   Vector3,
   type Material,
   type WebGLRenderer,
@@ -39,6 +40,9 @@ import { Sparks } from '../fx/Sparks.ts';
 import { CarveSpray } from '../fx/CarveSpray.ts';
 import { warmUpScene } from '../scene/warmUp.ts';
 import { applyLook, sunDirection } from '../scene/look.ts';
+import { DistantMountains, SkyDome } from '../scene/sky.ts';
+import { DiamondDust } from '../fx/DiamondDust.ts';
+import { LightLeak } from '../fx/LightLeak.ts';
 import { RoadReliefSampler } from '../snow/relief.ts';
 import { edgeGroundShift, roadReliefOf } from './CourseGround.ts';
 import { carveRate } from '../fx/intensity.ts';
@@ -91,6 +95,12 @@ export class GameView {
   readonly screenFx: ScreenFx;
   private readonly hemi = new HemisphereLight(0xe6eefa, 0xaab4c2, 2.0);
   private readonly sun = new DirectionalLight(0xffffff, 1.6);
+  /** 晴れた雪山の朝（012 REQ-SNOW-10〜13、ADR 0008） */
+  private readonly sky = new SkyDome();
+  private readonly mountains = new DistantMountains();
+  private readonly dust: DiamondDust;
+  private readonly leak: LightLeak;
+  private readonly drawSize = new Vector2();
   private readonly fxState = createScreenFxState();
   private readonly vanish = new Vector3();
   private readonly vanishUv = { x: 0.5, y: 0.6 };
@@ -121,11 +131,17 @@ export class GameView {
       ground: applySnowSurface(new MeshLambertMaterial(), 'field', this.snow),
     };
     this.near = new NearSnow(this.snow, tuning.snow, tuning.sled.roadHalfWidth);
-    // 空とフォグ（雪の昼。天候は product.md O1 で未決のため仮）
-    const sky = 0xcdd7e3;
-    this.scene.background = new Color(sky);
-    this.scene.fog = new Fog(sky, tuning.scenery.fogNear, tuning.scenery.fogFar);
-    // 光：低い太陽の斜光と空の光（REQ-SNOW-08。ADR 0006）
+    // 空とフォグ：晴れた雪山の朝。遠くの物は地平線の霞の色に溶ける（REQ-SNOW-10。ADR 0008）
+    this.scene.background = new Color(tuning.light.skyHorizon);
+    this.scene.fog = new Fog(
+      tuning.light.skyHorizon,
+      tuning.scenery.fogNear,
+      tuning.scenery.fogFar,
+    );
+    this.dust = new DiamondDust(tuning.light);
+    this.leak = new LightLeak(tuning.light);
+    this.scene.add(this.sky.object, this.mountains.object, this.dust.object, this.leak.object);
+    // 光：低い太陽の斜光と空の光（REQ-SNOW-08。ADR 0006）。色は朝（REQ-SNOW-11）
     this.scene.add(this.hemi, this.sun);
     this.applyLight();
 
@@ -259,7 +275,17 @@ export class GameView {
     const d = sunDirection(l.sunElevation, l.sunAzimuth);
     this.sun.position.set(d.x * 50, d.y * 50, d.z * 50);
     this.sun.intensity = l.sunIntensity;
+    this.sun.color.setHex(l.sunColor);
     this.hemi.intensity = l.hemiIntensity;
+    this.hemi.color.setHex(l.skyLight);
+    this.hemi.groundColor.setHex(l.groundLight);
+    // 空・雪山・細氷・光のにじみ（REQ-SNOW-10〜13）。背景とフォグは地平線の霞の色
+    this.sky.apply(l);
+    this.mountains.apply(l);
+    this.dust.apply(l);
+    this.leak.apply(l);
+    if (this.scene.background instanceof Color) this.scene.background.setHex(l.skyHorizon);
+    if (this.scene.fog instanceof Fog) this.scene.fog.color.setHex(l.skyHorizon);
   }
 
   applyTuning(): void {
@@ -333,6 +359,14 @@ export class GameView {
     if (this.needsWarmUp) this.warmUp(renderer);
     // ACES と露出（REQ-SNOW-08）。調整値の変更もここで反映する
     applyLook(renderer, this.tuning.light);
+    // 空と雪山はカメラと一緒に動かす。細氷と光のにじみは、最終のカメラで決める（REQ-SNOW-10〜13）
+    const cam = this.follow.camera;
+    cam.updateMatrixWorld();
+    this.sky.follow(cam);
+    this.mountains.follow(cam);
+    renderer.getSize(this.drawSize);
+    this.dust.update(cam, this.drawSize.y, renderer.getPixelRatio(), this.clock);
+    this.leak.update(cam);
     const levels = screenFxLevels(this.fxState, this.tuning.vfx);
     this.screenFx.render(renderer, this.scene, this.follow.camera, {
       levels,
