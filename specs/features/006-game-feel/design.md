@@ -2,7 +2,7 @@
 id: 006-game-feel
 status: approved
 approved_by: delegated   # 人間の委任によりエージェントが承認（要レビュー）
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 # 006 爽快演出 — 設計
@@ -14,7 +14,7 @@ updated: 2026-12-04
 ## 対応する要件
 | REQ | 対応箇所 |
 |---|---|
-| REQ-FEEL-01 | `GameSim` の通過判定（`entity.minGap`、`entity.passed`） |
+| REQ-FEEL-01 | `GameSim` の通過判定（`entity.threatened`、`entity.minGap`、`entity.passed`） |
 | REQ-FEEL-02 | `GameSim.timeScale`、`slowTimer`、`slowCooldown` |
 | REQ-FEEL-03 | `sim/scoring/scoring.ts` の `addCombo`、`comboMultiplier` |
 | REQ-FEEL-04, 05 | `GameSim` の `boostGauge`、`boostTime`、衝突時の分岐 |
@@ -51,7 +51,7 @@ score: ScoreState;                        // points, combo, comboTimer, maxCombo
    - ジャンプ台（地上のとき）：`vy = jumpVelocity`、`airborne = true`、`spinDir = vx の向き（0 なら 1）`、`jump` イベント
    - 加速パネル（地上のとき）：`speed += padBoost`、`boostPad` イベント
    - ゴール：007
-6. ニアミス：前後方向で重なっている障害物について `minGap = min(minGap, |x - ex| - (sledHalfW + halfW))` を記録。ソリの後端が障害物の前端を越えたら `passed`。そのとき `!hit && 0 ≤ minGap < nearMissGap && 重なっている間ずっと地上` なら `nearMiss` イベント、得点、ゲージ、スロー開始（クールダウン中でなければ）。
+6. ニアミス：走査の先読み距離を `max(collision.lookAhead, speed × nearMissDodgeTime)` に広げ、各障害物の前端までの距離 `frontGap = (e.d − halfD_e) − (sled.distance + sledHalfLength)` が `0 ≤ frontGap ≤ speed × nearMissDodgeTime` かつ地上かつ横幅が重なっている（`|x − ex| < sledHalfW + halfW`）とき `entity.threatened = true` を記録する。前後方向で重なっている間に一度でも空中にいたら `minGap = -1` を記録する。ソリの後端が障害物の後端を越えたら `passed`。そのとき `!hit && entity.threatened && minGap ≠ -1` なら `nearMiss` イベント、得点、ゲージ、スロー開始（クールダウン中でなければ）。
 7. ゲージ：`boostGauge ≥ 1` かつ非ブーストなら `boostTime = boostDuration`、`speed += boostKick`、`boost` イベント。ブースト中は `boostGauge = boostTime / boostDuration`。
 8. コンボの継続時間を `simDt` で減らし、0 になったらコンボを 0 にする。
 9. ニアミスの後のひと伸び（REQ-FEEL-14）：
@@ -202,7 +202,7 @@ addScore(score, base, kind)：points += round(base * comboMultiplier(combo))。�
 ## 調整値（tuning の `feel` セクション）
 | キー | 初期値 | 単位 | 説明 |
 |---|---|---|---|
-| `feel.nearMissGap` | 0.6 | m | ニアミスとみなす隙間 |
+| `feel.nearMissDodgeTime` | 0.35 | s | 障害物の前端に到達する何秒前以内で衝突進路にいたかをニアミス対象とするか |
 | `feel.nearMissGauge` | 0.2 | 割合 | ニアミスで増えるゲージ |
 | `feel.fuelGauge` | 0.35 | 割合 | 燃料で増えるゲージ |
 | `feel.slowScale` | 0.45 | 倍 | スロー中の時間の進み |
@@ -226,7 +226,7 @@ addScore(score, base, kind)：points += round(base * comboMultiplier(combo))。�
 ## テスト方針
 | REQ | 種類 | 内容 |
 |---|---|---|
-| REQ-FEEL-01 | unit | すれすれで通過 → nearMiss。離れて通過・衝突・空中 → なし |
+| REQ-FEEL-01 | unit | 直前（0.35 秒以内）に衝突進路から横へ避けて通過 → nearMiss。最初から横を通過・早すぎる回避・衝突・空中 → なし |
 | REQ-FEEL-02 | unit | nearMiss で timeScale が下がり、元に戻る。クールダウン中は再発しない |
 | REQ-FEEL-03 | unit | コンボが増え、倍率が掛かる。時間切れと衝突で 0 |
 | REQ-FEEL-04, 05 | unit | ゲージ満タンでブースト。ブースト中は衝突で減速せず smash。時間で終わる |

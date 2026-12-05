@@ -81,7 +81,8 @@ export interface SceneryTuning {
 }
 
 export interface FeelTuning {
-  nearMissGap: number;
+  /** 障害物の前端に到達する何秒前以内で衝突進路にいたかをニアミス対象とするか（s。REQ-FEEL-01） */
+  nearMissDodgeTime: number;
   nearMissGauge: number;
   fuelGauge: number;
   slowScale: number;
@@ -572,7 +573,7 @@ export const tuning: Tuning = {
     cameraBankRatio: 0.6,
   },
   feel: {
-    nearMissGap: 0.6,
+    nearMissDodgeTime: 0.35,
     nearMissGauge: 0.2,
     fuelGauge: 0.35,
     slowScale: 0.45,

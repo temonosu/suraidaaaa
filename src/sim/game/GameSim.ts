@@ -365,7 +365,8 @@ export class GameSim {
     const halfW = this.t.sled.halfWidth;
     const halfD = collision.sledHalfLength;
     const rear = sled.distance - halfD;
-    const limit = sled.distance + halfD + collision.lookAhead;
+    const dodgeDist = sled.speed * feel.nearMissDodgeTime;
+    const limit = sled.distance + halfD + Math.max(collision.lookAhead, dodgeDist);
 
     // 後ろへ抜けたものは走査の対象から外す
     while (this.cursor < entities.length) {
@@ -396,6 +397,15 @@ export class GameSim {
             this.hitObstacle(e);
             break;
           }
+          const frontGap = e.d - fp.halfD - (sled.distance + halfD);
+          if (
+            !this.airborne &&
+            frontGap >= 0 &&
+            frontGap <= dodgeDist &&
+            Math.abs(sled.x - e.x) < halfW + fp.halfW
+          ) {
+            e.threatened = true;
+          }
           if (zOverlap) {
             if (this.airborne) e.minGap = AIRBORNE_PASS;
             else if (e.minGap !== AIRBORNE_PASS) {
@@ -404,7 +414,7 @@ export class GameSim {
           }
           if (rear > e.d + fp.halfD) {
             e.passed = true;
-            if (e.minGap >= 0 && e.minGap < feel.nearMissGap) this.nearMiss(e);
+            if (e.threatened && e.minGap !== AIRBORNE_PASS) this.nearMiss(e);
           }
           break;
         }

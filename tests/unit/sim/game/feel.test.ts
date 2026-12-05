@@ -8,47 +8,69 @@ import { DT, cloneTuning, eventTypes, makeSim, run } from './helpers.ts';
 const TRASH = 'obs.trash-station' as const;
 
 describe('ニアミス', () => {
-  it('[REQ-FEEL-01] すれすれで通過するとニアミス、得点とゲージが増える', () => {
-    const sim = makeSim([['obstacle', TRASH, 1.3, 30]]); // 隙間 0.3m
-    run(sim, 1.5);
+  it('[REQ-FEEL-01] 衝突進路から直前（回避判定時間以内）に横へ避けて通過するとニアミス、得点とゲージが増える', () => {
+    // 障害物は d=30, x=0（前端まで約 0.71s）。0.35s 以内（t≈0.45s, i=27）まで衝突進路にいてからフリックで大きく回避
+    const sim = makeSim([['obstacle', TRASH, 0, 30]]);
+    run(sim, 1.5, (i) => ({ steer: 0, flick: i === 27 ? 1 : 0 }));
+    expect(sim.score.crashes).toBe(0);
     expect(eventTypes(sim)).toContain('nearMiss');
     expect(sim.score.nearMisses).toBe(1);
     expect(sim.score.points).toBe(tuning.score.nearMiss);
     expect(sim.boostGauge).toBeCloseTo(tuning.feel.nearMissGauge);
   });
 
-  it('[REQ-FEEL-01] 離れて通過・衝突・空中ではニアミスにならない', () => {
-    const far = makeSim([['obstacle', TRASH, 2.0, 30]]); // 隙間 1.0m
-    run(far, 1.5);
-    expect(far.score.nearMisses).toBe(0);
+  it('[REQ-FEEL-01] 最初から横をスレスレで通過・早すぎる回避・衝突・空中ではニアミスにならない', () => {
+    // 最初から横をスレスレ（隙間 0.3m）で直進しても、衝突進路にいなければニアミスにならない
+    const straightClose = makeSim([['obstacle', TRASH, 1.3, 30]]);
+    run(straightClose, 1.5);
+    expect(straightClose.score.crashes).toBe(0);
+    expect(straightClose.score.nearMisses).toBe(0);
 
+    // 十分手前（d=60 に対して開始直後、約 1.4s 前）に避け終えていた場合はニアミスにならない
+    const earlyDodge = makeSim([['obstacle', TRASH, 0, 60]]);
+    run(earlyDodge, 2.0, (i) => ({ steer: 0, flick: i === 1 ? 1 : 0 }));
+    expect(earlyDodge.score.crashes).toBe(0);
+    expect(earlyDodge.score.nearMisses).toBe(0);
+
+    // 衝突はニアミスにならない
     const crash = makeSim([['obstacle', TRASH, 0.9, 30]]);
     run(crash, 1.5);
     expect(crash.score.crashes).toBe(1);
     expect(crash.score.nearMisses).toBe(0);
 
+    // 空中で避けて通過してもニアミスにならない
     const t = cloneTuning();
     t.feel.gravity = 0;
-    const air = makeSim([['obstacle', TRASH, 1.3, 30]], t);
+    const air = makeSim([['obstacle', TRASH, 0, 30]], t);
     air.airborne = true;
     air.y = 3;
-    run(air, 1.5);
+    run(air, 1.5, (i) => ({ steer: 0, flick: i === 27 ? 1 : 0 }));
     expect(air.score.nearMisses).toBe(0);
   });
 
   it('[REQ-FEEL-02] ニアミスでスローになり、元に戻る。クールダウン中は再発しない', () => {
     const sim = makeSim([
-      ['obstacle', TRASH, 1.3, 30],
-      // スローが終わった後、クールダウン中に通る位置（スロー中の前進は約 6m、クールダウン中は約 40m）
-      ['obstacle', TRASH, -1.3, 50],
+      ['obstacle', TRASH, 0, 30],
+      // 1つ目を右へ避けた先の進路上に置き、スロー終了後のクールダウン中に左へ避ける
+      ['obstacle', TRASH, 1.8, 55],
     ]);
     expect(tuning.feel.slowScale * tuning.feel.slowDuration * 40).toBeLessThan(15);
     expect(tuning.feel.slowCooldown * 40).toBeGreaterThan(25);
     let slowed = false;
     let scaleAtSecond = 1;
     let misses = 0;
-    for (let i = 0; i < 120; i++) {
-      sim.step(NO_INPUT, DT);
+    let dodgedFirst = false;
+    let dodgedSecond = false;
+    for (let i = 0; i < 150; i++) {
+      let flick: -1 | 0 | 1 = 0;
+      if (!dodgedFirst && sim.sled.distance >= 20) {
+        flick = 1;
+        dodgedFirst = true;
+      } else if (dodgedFirst && !dodgedSecond && sim.sled.distance >= 45) {
+        flick = -1;
+        dodgedSecond = true;
+      }
+      sim.step({ steer: 0, flick }, DT);
       for (const e of sim.events) {
         if (e.type !== 'nearMiss') continue;
         misses += 1;
@@ -61,6 +83,7 @@ describe('ニアミス', () => {
       }
       sim.events.length = 0;
     }
+    expect(sim.score.crashes).toBe(0);
     expect(slowed).toBe(true);
     expect(misses).toBe(2);
     expect(scaleAtSecond).toBe(1); // 2回目はクールダウン中
