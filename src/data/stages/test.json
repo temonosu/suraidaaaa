@@ -2,8 +2,8 @@
   "id": "test",
   "name": "テストコース",
   "seed": 7,
-  "length": 400,
-  "parTime": 10,
+  "length": 150,
+  "parTime": 5,
   "rank": {
     "S": 3000,
     "A": 2000,
@@ -12,9 +12,9 @@
   "segments": [
     {
       "from": 0,
-      "to": 400,
+      "to": 150,
       "cruiseSpeed": 60,
-      "rowSpacing": [40, 50],
+      "rowSpacing": [30, 40],
       "obstacleChance": 0.5,
       "maxObstacles": 1,
       "obstacles": {
@@ -29,16 +29,16 @@
   "course": {
     "curves": [
       {
-        "from": 60,
-        "to": 260,
+        "from": 25,
+        "to": 105,
         "turn": -25
       }
     ],
     "slopes": [
       {
-        "from": 120,
-        "to": 320,
-        "rise": -14
+        "from": 45,
+        "to": 135,
+        "rise": -6
       }
     ]
   }

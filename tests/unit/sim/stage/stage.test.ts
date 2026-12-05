@@ -28,7 +28,7 @@ describe('ステージ定義', () => {
     expect(stage1.id).toBe('stage1');
     expect(stage1.length).toBe(7100);
     expect(stage1.segments).toHaveLength(6);
-    expect(parseStageDef(testRaw).length).toBe(400);
+    expect(parseStageDef(testRaw).length).toBe(150);
   });
 
   it('[REQ-STAGE-01] 必須項目の欠落はエラー', () => {

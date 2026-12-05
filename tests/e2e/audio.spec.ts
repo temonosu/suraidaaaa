@@ -5,6 +5,8 @@ test.describe('音', () => {
     page,
   }, testInfo) => {
     test.skip(testInfo.project.name === 'mobile-landscape', '横向きでは案内を表示する');
+    // 読み込みを 2 回するので、ソフトウェア描画の環境では既定の 30 秒ぎりぎりになる
+    test.setTimeout(60_000);
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto('/?stage=test');
