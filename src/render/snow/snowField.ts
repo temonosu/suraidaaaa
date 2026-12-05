@@ -225,8 +225,8 @@ export class SnowField {
     const ps = s + t.stampOffset;
     let maxS = Math.max(s, ps);
     if (extras && extras.length > 0) {
-      // プレイヤーの後方（約 10m）を押し出さない上限まで前方を確保する
-      const maxAhead = Math.max(0, (this.rows - STALE_ROWS) * this.cellS - 10);
+      // プレイヤーの後方（画面下端の外、約 18m）を押し出さない上限まで前方を確保する
+      const maxAhead = Math.max(0, (this.rows - STALE_ROWS) * this.cellS - 18);
       const cap = s + maxAhead;
       for (const ex of extras) {
         if (!ex.grounded) continue;

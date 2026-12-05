@@ -518,9 +518,10 @@ export class GameView {
     // 近くの路面とソリの溝（012）。ソリは自分が押し固めた雪に沈んで見える（REQ-SNOW-03）。
     // 道の分岐では、ソリのいる側の道に合わせてずらす（011 REQ-COURSE-12）
     const nearShift = this.useFork(path, distance, tgt.x);
-    // 近傍にいる敵 NPC のソリも雪に跡を刻む（013 REQ-RIVAL-07）
-    const minTrackS = distance - this.tuning.snow.nearBack - 2;
-    const maxTrackS = distance + this.tuning.snow.nearAhead + 2;
+    // 動的圧雪の有効範囲内（後方 18m 〜 前方約 104m）にいる敵 NPC のソリも雪に跡を刻む（013 REQ-RIVAL-07）
+    const fieldLen = this.tuning.snow.fieldRows * this.tuning.snow.fieldCellS;
+    const minTrackS = distance - 18;
+    const maxTrackS = distance + Math.max(this.tuning.snow.nearAhead, fieldLen - 18);
     let trackCount = 0;
     for (const r of sim.rivals) {
       const rs = lerp(r.prevDistance, r.distance, alpha);

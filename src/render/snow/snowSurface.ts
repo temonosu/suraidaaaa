@@ -46,26 +46,31 @@ float snowLump(vec2 tr) {
   #endif
 }
 
-#ifdef SNOW_NEAR
-uniform sampler2D uSnowField;  // 動的圧雪（REQ-SNOW-03）。R = 沈み込み、G = 盛り上がり。縦は繰り返し
+#ifdef SNOW_ROAD
+uniform sampler2D uSnowField;  // 動的圧雪（REQ-SNOW-03, REQ-RIVAL-07）。R = 沈み込み、G = 盛り上がり。縦は繰り返し
 uniform vec4 uFieldInfo;       // (道幅の半分, 輪の長さ m, 横の1マス m, 縦の1マス m)
 uniform vec2 uFieldWindow;     // 値を描いてよい、道に沿った距離の範囲
-uniform vec2 uSledPos;         // (道に沿った距離, 横位置)
 uniform float uSnowDepth;
 uniform float uRimHeight;
 
 // 動的圧雪の (R, G)。範囲の外は 0、古い端は薄くする
 vec2 snowFieldAt(vec2 tr) {
   if (tr.y < uFieldWindow.x || tr.y >= uFieldWindow.y) return vec2(0.0);
+  float lx = tr.x - nearShift(tr.y);
+  if (abs(lx) > uFieldInfo.x) return vec2(0.0);
   float fade = smoothstep(uFieldWindow.x, uFieldWindow.x + 1.0, tr.y);
   // 動的圧雪は、近くの路面の中心からの横位置で持つ（道の分岐でずれる。011 REQ-COURSE-12）
-  vec2 uv = vec2((tr.x - nearShift(tr.y) + uFieldInfo.x) / (2.0 * uFieldInfo.x), tr.y / uFieldInfo.y);
+  vec2 uv = vec2((lx + uFieldInfo.x) / (2.0 * uFieldInfo.x), tr.y / uFieldInfo.y);
   return texture2D(uSnowField, uv).rg * fade;
 }
 // 動的圧雪の高さ（m）：− R × 雪の深さ ＋ G × 盛り上がりの高さ
 float snowFieldHeight(vec2 rg) {
   return -rg.x * uSnowDepth + rg.y * uRimHeight;
 }
+#endif
+
+#ifdef SNOW_NEAR
+uniform vec2 uSledPos;         // (道に沿った距離, 横位置)
 // ソリの真下で 0（平らにならす）、離れると 1
 float snowFlatten(vec2 tr) {
   vec2 d = vec2((tr.x - uSledPos.y) / 1.0, (tr.y - uSledPos.x) / 1.6);
@@ -178,6 +183,9 @@ export function applySnowSurface(
       uSnowLight: u.uSnowLight,
       uSnowAo: u.uSnowAo,
       uSparkle2: u.uSparkle2,
+      uSnowField: u.uSnowField,
+      uFieldInfo: u.uFieldInfo,
+      uFieldWindow: u.uFieldWindow,
       ...extra,
     });
     const common = `${defines(kind)}
@@ -273,25 +281,30 @@ float snowDist = length(vSnowWorld - cameraPosition);
   // 凹凸の陰影：高さ h の傾きで法線を傾ける。遠くは消す（ちらつき防止）
   float dist = length(vSnowWorld - cameraPosition);
   float lumpK = uLumpHeight * (1.0 - smoothstep(uBumpRange * 0.45, uBumpRange * 1.15, dist));
+  vec2 tr = vSnowTrack;
+  #ifdef SNOW_ROAD
+    vec2 field = snowFieldAt(tr);
+    snowR = field.x;
+    snowG = field.y;
+    bool hasTrack = field.x > 0.001 || field.y > 0.001;
+  #else
+    bool hasTrack = false;
+  #endif
   #ifdef SNOW_NEAR
     bool bumpy = true;
   #else
-    bool bumpy = lumpK > 0.0;
+    bool bumpy = lumpK > 0.0 || hasTrack;
   #endif
   if (bumpy) {
-    vec2 tr = vSnowTrack;
     const float e = 0.03;
-    #ifdef SNOW_NEAR
+    #ifdef SNOW_ROAD
       // 動的圧雪の傾きは、その点・横に1マス・前に1マスの3回読んだ差で（有限差分）、
       // でこぼこの傾きは 3cm の差で求める
       vec2 fc = uFieldInfo.zw;
-      vec2 field = snowFieldAt(tr);
-      snowR = field.x;
-      snowG = field.y;
       float packed = field.x;
       float hF = snowFieldHeight(field);
-      float hxF = (snowFieldHeight(snowFieldAt(tr + vec2(fc.x, 0.0))) - hF) / fc.x;
-      float hsF = (snowFieldHeight(snowFieldAt(tr + vec2(0.0, fc.y))) - hF) / fc.y;
+      float hxF = hasTrack ? (snowFieldHeight(snowFieldAt(tr + vec2(fc.x, 0.0))) - hF) / fc.x : 0.0;
+      float hsF = hasTrack ? (snowFieldHeight(snowFieldAt(tr + vec2(0.0, fc.y))) - hF) / fc.y : 0.0;
     #else
       float packed = 0.0;
       float hxF = 0.0;

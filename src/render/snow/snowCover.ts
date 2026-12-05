@@ -1,4 +1,13 @@
-import { Color, Vector4, type Material, type WebGLProgramParametersWithUniforms } from 'three';
+import {
+  Color,
+  DataTexture,
+  RGBAFormat,
+  UnsignedByteType,
+  Vector2,
+  Vector4,
+  type Material,
+  type WebGLProgramParametersWithUniforms,
+} from 'three';
 import { categoryOf, type AssetId } from '../../config/assets.ts';
 import type { SnowTuning } from '../../config/tuning.ts';
 
@@ -73,6 +82,12 @@ export class SnowUniforms {
   readonly uSparkle2 = { value: new Vector4() };
   /** 足元：(groundAo, groundAoHeight, wallGrime, dampEdge)（REQ-SNOW-01） */
   readonly uGroundAo = { value: new Vector4() };
+  /** 動的圧雪（REQ-SNOW-03, REQ-RIVAL-07）。NearSnow と遠くの道路（road）の両方で共有する */
+  readonly uSnowField: { value: DataTexture } = {
+    value: new DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1, RGBAFormat, UnsignedByteType),
+  };
+  readonly uFieldInfo = { value: new Vector4(3.5, 1, 0.1, 0.1) };
+  readonly uFieldWindow = { value: new Vector2(1, 0) };
   private readonly t: SnowTuning;
 
   constructor(t: SnowTuning) {
