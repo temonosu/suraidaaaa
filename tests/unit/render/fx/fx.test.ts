@@ -90,7 +90,7 @@ describe('ニアミスの3D残像', () => {
       loadGltf: () => Promise.reject(new Error('unused')),
       warn: () => {},
     });
-    const afterimage = new Afterimage(factory);
+    const afterimage = new Afterimage(factory, tuning.vfx);
     const source = new Group();
     const visibleCount = (): number => afterimage.object.children.filter((c) => c.visible).length;
 

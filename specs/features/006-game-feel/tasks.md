@@ -125,3 +125,10 @@ updated: 2026-12-06
   - `src/render/fx/Afterimage.ts` を追加し、起動時に `player.sled` の半透明シアンクローン 8 体をプール。`nearMiss` 発生中に `0.035s` 間隔で軌跡へスタンプし、`0.32s` かけてフェードアウトする 3D 残像を実装（毎フレーム生成ゼロ、`warmUpScene` 対象）
   - 単体テスト（`feel.test.ts`・`fx.test.ts`）を更新・追加し、`npm run check`・`npm run trace`・`flow.spec.ts` 通過を確認
 - 手動検証が必要: 実機で NICE! 時にシアン色のソリ残像がくっきり見え、スローの入り・抜けが滑らかで気持ちいいか
+
+### 2026-12-06 claude@claude/gallant-davinci-larg6o
+- PR #10 の取り込み後、直書きされていた調整値を `tuning.ts` へ移し、design.md の調整値表に追加した（AGENTS.md「調整値は tuning.ts だけに置く」）
+  - スローの入り・抜け：`feel.slowRampIn`（0.22）、`feel.slowRampOutStart`（0.55）。`slowTimeScale(remaining, feel)` に変更
+  - 3D 残像：`vfx.afterimageInterval`（0.035）、`vfx.afterimageLife`（0.32）、`vfx.afterimageOpacity`（0.45）、`vfx.afterimageColor`（0x22c8ff）
+- 残像のプール数を固定の 8 から「寿命のあいだに置く数＋1」（今の値で 11）に変えた。8 だと寿命 0.32 秒のあいだに 9 体置くため、いちばん古い残像が消えきる直前に使い回されていた。見た目の差はほぼない
+- 品質ゲート通過。E2E は 3D 残像が起動時の準備（warmUp）とプレイ中のシェーダー作成に関わるため実行

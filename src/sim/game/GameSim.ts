@@ -1,4 +1,4 @@
-import type { Tuning } from '../../config/tuning.ts';
+import type { FeelTuning, Tuning } from '../../config/tuning.ts';
 import { sweptOverlaps, sweptTouchesCircle } from '../collision/collide.ts';
 import { computePlace, createRivals, stepRival, type RivalState } from '../rival/rival.ts';
 import {
@@ -36,15 +36,19 @@ const smoothstep = (x: number): number => {
 
 /**
  * ニアミススローの滑らかな入り・抜けカーブ（REQ-FEEL-02）。
- * 進行度 u = 1 - remaining / duration（0..1）に対し、
- * 最初の 22% で 1 → slowScale へ滑らかに減速し、中盤で slowScale を保ち、
- * 残り 45% で slowScale → 1 へ滑らかに復帰する。
+ * 進行度 u = 1 - remaining / slowDuration（0..1）に対し、
+ * 最初の slowRampIn で 1 → slowScale へ滑らかに減速し、中盤で slowScale を保ち、
+ * slowRampOutStart から 1 へ滑らかに復帰する。
  */
-export function slowTimeScale(remaining: number, duration: number, slowScale: number): number {
+export function slowTimeScale(
+  remaining: number,
+  feel: Pick<FeelTuning, 'slowDuration' | 'slowScale' | 'slowRampIn' | 'slowRampOutStart'>,
+): number {
+  const duration = feel.slowDuration;
   if (remaining <= 0 || duration <= 0) return 1;
   const u = Math.min(Math.max(1 - remaining / duration, 0), 1);
-  const rampIn = 0.22;
-  const rampOutStart = 0.55;
+  const rampIn = Math.max(feel.slowRampIn, 1e-6);
+  const rampOutStart = Math.min(Math.max(feel.slowRampOutStart, rampIn), 1 - 1e-6);
   let depth: number;
   if (u < rampIn) {
     depth = smoothstep(u / rampIn);
@@ -53,7 +57,7 @@ export function slowTimeScale(remaining: number, duration: number, slowScale: nu
   } else {
     depth = 1;
   }
-  return 1 - (1 - slowScale) * depth;
+  return 1 - (1 - feel.slowScale) * depth;
 }
 
 /**
@@ -178,7 +182,7 @@ export class GameSim {
         this.timeScale = 1;
         this.slowCooldown = feel.slowCooldown;
       } else {
-        this.timeScale = slowTimeScale(this.slowTimer, feel.slowDuration, feel.slowScale);
+        this.timeScale = slowTimeScale(this.slowTimer, feel);
       }
     } else if (this.slowCooldown > 0) {
       this.slowCooldown = Math.max(this.slowCooldown - dt, 0);
@@ -560,7 +564,7 @@ export class GameSim {
     this.addGauge(feel.nearMissGauge);
     if (this.slowTimer <= 0 && this.slowCooldown <= 0) {
       this.slowTimer = feel.slowDuration;
-      this.timeScale = slowTimeScale(this.slowTimer, feel.slowDuration, feel.slowScale);
+      this.timeScale = slowTimeScale(this.slowTimer, feel);
     }
     // 画面効果（データモッシュと光の閃き）が終わったら、ひと伸びする（REQ-FEEL-14）
     const { vfx } = this.t;

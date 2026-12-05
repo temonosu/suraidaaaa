@@ -41,7 +41,7 @@ score: ScoreState;                        // points, combo, comboTimer, maxCombo
 ```
 
 ## 1ステップの処理順（`GameSim.step(input, dt)`）
-1. スロー：`simDt = dt * timeScale`。`slowTimer` と `slowCooldown` は実時間（dt）で減らす。スロー中の `timeScale` は進行度 `u = 1 − slowTimer / slowDuration` に応じ、最初の 22% で `1 → slowScale` へ smoothstep 減速、中盤 33% で `slowScale` を保ち、残り 45% で `slowScale → 1` へ smoothstep 復帰する（`slowTimeScale`）。
+1. スロー：`simDt = dt * timeScale`。`slowTimer` と `slowCooldown` は実時間（dt）で減らす。スロー中の `timeScale` は進行度 `u = 1 − slowTimer / slowDuration` に応じ、最初の `feel.slowRampIn`（22%）で `1 → slowScale` へ smoothstep 減速、`feel.slowRampOutStart`（55%）まで `slowScale` を保ち、残り（45%）で `slowScale → 1` へ smoothstep 復帰する（`slowTimeScale`）。
 2. 空中ならフリックで `spinDir` を変える（フリックは 002 の横ダッシュにも使う）。
 3. 巡航速度 = 区間の `cruiseSpeed` ×（ブースト中なら `boostCruiseMultiplier`）。`stepSled`（002）。
 4. 縦の運動：空中なら `vy -= gravity * simDt; y += vy * simDt; spin += spinDir * spinSpeed * simDt`。`y ≤ 0` で着地 → トリック判定。
@@ -168,7 +168,7 @@ addScore(score, base, kind)：points += round(base * comboMultiplier(combo))。�
   - 火花の材質は半透明（`transparent`）にする。深度を書かない粒を不透明のパスで描くと、手前から順に描くため、あとから描く道に上書きされて見えなくなる（実装時に確認）
 - 衝突の効果は、オーナーの指摘（「衝突時のエフェクトが過剰」）で弱めた（2026-12-04）。長さ 0.55 → 0.3 秒、最大の強さ 1 → 0.5（`crashStrength`）、しばらく保つのをやめてすぐ戻り始める、筋の長さ 0.18 → 0.1、版ずれ 3 → 2px。
 - ニアミス（NICE!）の文字表示は、2.16 秒かけて消える（ほかの文字表示 0.8 秒の 1.5 × 1.8 倍。`styles.css` の `.pop-nice`）。
-- ニアミスの 3D 残像（`render/fx/Afterimage.ts`）：起動時に `player.sled` のクローン 8 体（半透明シアンの `MeshBasicMaterial`、明るい雪の上でも見える通常合成、`depthWrite: false`）をリングバッファとして確保し、毎フレームの生成はしない。ニアミスから `vfx.nearMissDuration`（実時間）の間、`0.035s` ごとにプレイヤーソリのワールド位置・回転をスタンプし、`0.32s` かけて不透明度 `0.45 → 0` にフェードアウトさせる。
+- ニアミスの 3D 残像（`render/fx/Afterimage.ts`）：起動時に `player.sled` のクローンを「寿命のあいだに置く数＋1」体（今の値で 11 体。半透明シアンの `MeshBasicMaterial`、明るい雪の上でも見える通常合成、`depthWrite: false`）をリングバッファとして確保し、毎フレームの生成はしない。ニアミスから `vfx.nearMissDuration`（実時間）の間、`vfx.afterimageInterval` ごとにプレイヤーソリのワールド位置・回転をスタンプし、`vfx.afterimageLife` かけて不透明度 `vfx.afterimageOpacity → 0` にフェードアウトさせる。
 - 開発ビルドでは lil-gui の `vfx` フォルダーで調整値を変え、ボタンで各効果だけを出せる（`App.previewScreenFx`）。
 
 ### イベントの演出の表（追加分）
@@ -199,6 +199,10 @@ addScore(score, base, kind)：points += round(base * comboMultiplier(combo))。�
 | `vfx.sortLength` | 0.1 | 画面幅の割合 | ピクセルソートの筋の長さの最大 |
 | `vfx.sortThreshold` | 0.62 | 明るさ 0..1 | ピクセルソートで流す明るさの下限 |
 | `vfx.sparkCount` | 28 | 粒 | 1回に出す火花の数 |
+| `vfx.afterimageInterval` | 0.035 | s | ニアミスの 3D 残像を置く間隔（実時間） |
+| `vfx.afterimageLife` | 0.32 | s | 残像1体が消えるまでの時間（実時間） |
+| `vfx.afterimageOpacity` | 0.45 | — | 残像の最初の不透明度 |
+| `vfx.afterimageColor` | 0x22c8ff | 色 | 残像の色（明るい雪の上でも見えるシアン） |
 
 ## 調整値（tuning の `feel` セクション）
 | キー | 初期値 | 単位 | 説明 |
@@ -209,6 +213,8 @@ addScore(score, base, kind)：points += round(base * comboMultiplier(combo))。�
 | `feel.slowScale` | 0.45 | 倍 | スロー中の時間の進み |
 | `feel.slowDuration` | 0.324 | s | スローの長さ（実時間） |
 | `feel.slowCooldown` | 1.0 | s | 次のスローまでの間隔 |
+| `feel.slowRampIn` | 0.22 | 割合 | スローの入り（1 → slowScale）にかける割合（スローの長さに対して） |
+| `feel.slowRampOutStart` | 0.55 | 進行度 | スローの抜け（slowScale → 1）を始める進行度 |
 | `feel.boostDuration` | 3.0 | s | ブーストの長さ |
 | `feel.boostCruiseMultiplier` | 1.35 | 倍 | ブースト中の巡航速度の倍率 |
 | `feel.boostKick` | 10 | m/s | ブースト発動時に上乗せする速度 |

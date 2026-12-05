@@ -88,6 +88,10 @@ export interface FeelTuning {
   slowScale: number;
   slowDuration: number;
   slowCooldown: number;
+  /** スローの入り（1 → slowScale）にかける割合（スローの長さに対して） */
+  slowRampIn: number;
+  /** スローの抜け（slowScale → 1）を始める進行度（0..1） */
+  slowRampOutStart: number;
   boostDuration: number;
   boostCruiseMultiplier: number;
   boostKick: number;
@@ -124,6 +128,14 @@ export interface VfxTuning {
   sortLength: number;
   sortThreshold: number;
   sparkCount: number;
+  /** ニアミスの 3D 残像を置く間隔（実時間、s） */
+  afterimageInterval: number;
+  /** 残像1体が消えるまでの時間（実時間、s） */
+  afterimageLife: number;
+  /** 残像の最初の不透明度 */
+  afterimageOpacity: number;
+  /** 残像の色 */
+  afterimageColor: number;
 }
 
 export interface ScoreTuning {
@@ -676,6 +688,8 @@ export const tuning: Tuning = {
     slowScale: 0.45,
     slowDuration: 0.324,
     slowCooldown: 1.0,
+    slowRampIn: 0.22,
+    slowRampOutStart: 0.55,
     boostDuration: 3.0,
     boostCruiseMultiplier: 1.35,
     boostKick: 10,
@@ -707,6 +721,10 @@ export const tuning: Tuning = {
     sortLength: 0.1,
     sortThreshold: 0.62,
     sparkCount: 28,
+    afterimageInterval: 0.035,
+    afterimageLife: 0.32,
+    afterimageOpacity: 0.45,
+    afterimageColor: 0x22c8ff,
   },
   snow: {
     cover: 0.95,

@@ -163,7 +163,7 @@ export class GameView {
     this.scenery = new Scenery(factory, tuning);
     this.scene.add(...this.scenery.objects);
     this.sled = new SledView(factory, tuning);
-    this.afterimage = new Afterimage(factory);
+    this.afterimage = new Afterimage(factory, tuning.vfx);
     this.scene.add(
       ...this.sled.objects,
       this.afterimage.object,

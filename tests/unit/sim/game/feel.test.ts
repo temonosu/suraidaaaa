@@ -53,13 +53,13 @@ describe('ニアミス', () => {
     // slowTimeScale のカーブ自体が開始 1 → 中盤 slowScale → 終了 1 へ滑らかに変化する
     const dur = tuning.feel.slowDuration;
     const minS = tuning.feel.slowScale;
-    expect(slowTimeScale(dur, dur, minS)).toBeCloseTo(1, 5);
-    expect(slowTimeScale(dur * 0.9, dur, minS)).toBeLessThan(1);
-    expect(slowTimeScale(dur * 0.9, dur, minS)).toBeGreaterThan(minS);
-    expect(slowTimeScale(dur * 0.65, dur, minS)).toBeCloseTo(minS, 5);
-    expect(slowTimeScale(dur * 0.2, dur, minS)).toBeLessThan(1);
-    expect(slowTimeScale(dur * 0.2, dur, minS)).toBeGreaterThan(minS);
-    expect(slowTimeScale(0, dur, minS)).toBe(1);
+    expect(slowTimeScale(dur, tuning.feel)).toBeCloseTo(1, 5);
+    expect(slowTimeScale(dur * 0.9, tuning.feel)).toBeLessThan(1);
+    expect(slowTimeScale(dur * 0.9, tuning.feel)).toBeGreaterThan(minS);
+    expect(slowTimeScale(dur * 0.65, tuning.feel)).toBeCloseTo(minS, 5);
+    expect(slowTimeScale(dur * 0.2, tuning.feel)).toBeLessThan(1);
+    expect(slowTimeScale(dur * 0.2, tuning.feel)).toBeGreaterThan(minS);
+    expect(slowTimeScale(0, tuning.feel)).toBe(1);
 
     const sim = makeSim([
       ['obstacle', TRASH, 0, 30],
