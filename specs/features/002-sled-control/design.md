@@ -3,7 +3,7 @@ id: 002-sled-control
 status: approved
 approved_by: delegated   # 人間の委任によりエージェントが承認（要レビュー）
 owner:
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 # 002 ソリ操作 — 設計
@@ -24,11 +24,14 @@ Pointer Events ──▶ SwipeInput（input）──▶ InputFrame ──▶ ste
 | REQ-SLED-01, 02 | `sim/sled/sledPhysics.ts` の `stepForward` |
 | REQ-SLED-03 | `sim/sled/sledPhysics.ts` の `applyCrash` |
 | REQ-SLED-04, 05, 09 | `input/SwipeInput.ts`（正規化）、`stepSled` の `targetX` 更新 |
-| REQ-SLED-06 | `stepLateral`（目標への追従と速度上限） |
+| REQ-SLED-06 | `stepLateral`（加速度・減速度・速度の上限で目標へ近づく。ソリの重み） |
 | REQ-SLED-07 | `clampTarget`、`stepLateral` の最終クランプ |
 | REQ-SLED-08 | 指を離しても `targetX` を変えない |
 | REQ-SLED-10, 12 | `input/flick.ts` の `detectFlick` |
 | REQ-SLED-11, 13 | `stepSled` のダッシュ処理 |
+| REQ-SLED-20 | `SwipeInput`（ドラッグ中の指の速さ → `InputFrame.sharp`）、`applyInput`（急旋回の時間）、`stepLateral`（急旋回の上限）、`GameSim`（`sharpTurn` イベント） |
+| REQ-SLED-21 | `stepSled` の急旋回の減速 |
+| REQ-SLED-22 | `render/game/sledPose.ts` の `driftTarget`・`stepDrift`、`SledView`、`GameView`（雪しぶき） |
 | REQ-SLED-14, 15, 17 | `SwipeInput`（最初のポインタだけ追跡、マウスも同じ、cancel は離したものとして扱う） |
 | REQ-SLED-16 | `SwipeInput.setEnabled(false)` と、プレイ中以外は `stepSled` を呼ばない |
 | REQ-SLED-18 | 固定ステップ（001 の `startLoop`）、`stepSled` は純粋関数 |
@@ -53,8 +56,10 @@ export interface InputFrame {
   readonly steer: number;
   /** 指を離した瞬間のフリック。-1 左 / 0 なし / 1 右 */
   readonly flick: -1 | 0 | 1;
+  /** このステップまでに、指を速く動かした向き（急旋回。REQ-SLED-20）。-1 左 / 0 なし / 1 右 */
+  readonly sharp: -1 | 0 | 1;
 }
-export const NO_INPUT: InputFrame = { steer: 0, flick: 0 };
+export const NO_INPUT: InputFrame = { steer: 0, flick: 0, sharp: 0 };
 
 // sim/sled/sledState.ts
 export interface SledState {
@@ -63,8 +68,8 @@ export interface SledState {
   x: number;          // 横位置（m）
   targetX: number;    // 目標横位置（m）
   vx: number;         // 横速度（m/s）。描画の傾きに使う
-  dashTime: number;   // 横ダッシュの残り時間（s）。0 なら非ダッシュ
-  dashDir: -1 | 0 | 1;
+  dashTime: number;   // 急旋回（横ダッシュを含む）の残り時間（s）。0 なら急旋回でない
+  dashDir: -1 | 0 | 1; // 急旋回の向き
 }
 export function createSledState(tuning: SledTuning): SledState;
 
@@ -78,7 +83,9 @@ export function lateralLimit(t: SledTuning): number;     // roadHalfWidth - sled
 
 // input/flick.ts
 export interface MoveSample { readonly t: number; readonly x: number } // ms, 画面幅を 1 とした割合
+export function fingerVelocity(samples: readonly MoveSample[], now: number, windowMs: number): number; // 画面幅/s
 export function detectFlick(samples: readonly MoveSample[], releaseT: number, t: FlickTuning): -1 | 0 | 1;
+export function detectSharp(samples: readonly MoveSample[], now: number, t: FlickTuning): -1 | 0 | 1;
 
 // input/SwipeInput.ts
 export class SwipeInput {
@@ -112,21 +119,38 @@ targetX = clamp(targetX + input.steer * steerGain, -limit, +limit)   // 端を�
 - 縦の移動は `SwipeInput` が捨てる（REQ-SLED-09）。
 - 道の分岐（011 REQ-COURSE-12。2026-12-04 追加）：`±limit` の代わりに範囲 `LateralBounds {lo, hi}` を使う（`roadBounds`、`forkBounds`）。分離帯があれば、いる側の道の内側だけ。範囲と、道と一緒に動くことは [011 design「道の分岐と合流」](../011-course-shape/design.md) を参照。
 
-### 横移動の追従（REQ-SLED-06）
+### 横移動の追従とソリの重み（REQ-SLED-06）
+目標へは、加速度・減速度・速度の上限の中で、いちばん早く着いてぴたりと止まる速さで近づく（2026-12-05 に、時定数で追う方式から変更）。
 ```
-maxV  = dashTime > 0 ? dashMaxLateralSpeed : maxLateralSpeed
-vDes  = clamp((targetX - x) / followTime, -maxV, +maxV)
-vx   += clamp(vDes - vx, -lateralAccel*dt, +lateralAccel*dt)   // 横の加速度にも上限（急な反転でガクッとしない）
-x     = clamp(x + vx*dt, -limit, +limit)
-端で止まったら vx = 0
+sharp = dashTime > 0                                   // 急旋回中（REQ-SLED-20）
+maxV  = sharp ? dashMaxLateralSpeed : maxLateralSpeed
+acc   = sharp ? sharpAccel : lateralAccel              // 速くするときの上限
+brk   = sharp ? sharpBrake : lateralBrake              // 遅くするときの上限
+e     = targetX - x
+vDes  = sign(e) * min(maxV, sqrt(2 * brk * |e|))       // この速さなら、brk で減速して目標でちょうど止まれる
+dv    = vDes - vx
+lim   = (vx == 0 || sign(dv) == sign(vx) ? acc : brk) * dt   // 速くするか、遅くするか
+vx   += clamp(dv, -lim, +lim)
+x    += vx * dt
+目標を通り過ぎるステップで |vx| ≤ 2 * brk * dt なら x = targetX、vx = 0（着いた）
 目標まで 5mm 未満、かつ横速度 0.5m/s 未満なら x = targetX、vx = 0（数値誤差の尾を残さない。調整値ではなく定数）
+範囲の端で止まったら vx = 0
 ```
+- 指を止めると、ソリはそこから減速して目標で止まる（遅れて付いてくる分、少し滑ってから止まる）。
+- 目標が逆へ動いたときは、減速しきれずに行き過ぎてから戻る（慣性）。目標を飛び越さないための以前のクランプはやめた（着いたときだけ止める）。
+- ふつうのドラッグで、端から端（6.2m）まで約 1.1 秒、1.5m（車 1 台分）よけるのに約 0.5 秒。急旋回なら約 0.27 秒。
 
-### フリックと横ダッシュ（REQ-SLED-10〜13）
-- 判定（`detectFlick`）：指を離した時刻から `flickWindowMs` 以内の移動サンプルで横速度（画面幅/秒）を求め、`flickMinSpeed` 以上ならその向きのフリック。
-- 発動（`stepSled`）：`targetX = clamp(targetX + dir * dashDistance)`、`dashTime = dashDuration`、`dashDir = dir`。
-- ダッシュ中に逆向きのフリック → 上の処理をそのまま行う（目標が逆側へ移り、ダッシュ時間もリセットされる＝打ち切りと再開）。
-- ダッシュ中のドラッグはそのまま `targetX` に加算する。
+### 急旋回（REQ-SLED-20〜22）
+- 入力（`SwipeInput`）：`pointermove` のたびに、直近 `flickWindowMs` の指の横速度（`fingerVelocity`、画面幅/秒）を求め、`sharpMinSpeed` 以上ならその向きを `sharp` に記録する（`drain` で 0 に戻す）。指を離した瞬間のフリックの判定（`detectFlick`）は今までどおり。
+- sim（`applyInput`）：`input.sharp ≠ 0` なら `dashTime = max(dashTime, sharpHold)`、`dashDir = input.sharp`。フリックは今までどおり `dashTime = dashDuration`（横ダッシュも急旋回の上限で動く）。
+- 急旋回の減速（`stepSled`）：急旋回中は `speed -= sharpSpeedLoss * min(|vx| / dashMaxLateralSpeed, 1) * dt`（`min(minSpeed, speed)` は下回らない）。
+- イベント（`GameSim`）：ステップの前に急旋回でなかった、または向きが変わったとき、`{ type: 'sharpTurn', dir }` を出す。
+- 見た目（`render/game/sledPose.ts`）：
+  - `driftTarget(vx, sharp)`：急旋回中は `clamp(vx / dashMaxLateralSpeed × 1.6, −1, 1)`、それ以外は 0。
+  - `stepDrift`：振り出しの量を、減衰の弱いばね（固有角速度 `driftFreq`、減衰比 `driftDamping`）で目標へ追わせる。弱い減衰なので、急旋回が終わると少しゆり戻す。描画のフレーム時間で進める（sim は変えない）。
+  - ソリのヨーに `−drift × driftYaw`、ロールに `−drift × driftRoll` を足す（REQ-SLED-19 の傾きと同じ向き。ヨーは中心まわりなので、前が曲がる向きへ、後ろが外側へ振れる）。
+  - 曲がるときの雪煙（012 `CarveSpray`）の量に `1 + 1.5 × |drift|` を掛ける。
+- 音（008）：`sharpTurn` で雪を削る音、急旋回中は雪しぶきの音を強める。
 
 ### 入力層（REQ-SLED-14〜17、NFR-SLED-01）
 - `pointerdown`：追跡中のポインタがなければ、その `pointerId` を追跡し、`setPointerCapture` する。2本目以降は無視する。
@@ -150,21 +174,27 @@ x     = clamp(x + vx*dt, -limit, +limit)
 | `sled.roadHalfWidth` | 3.5 | m | 2–6 | 道幅の半分（道幅 7m）。002 Q4 の決定 |
 | `sled.halfWidth` | 0.4 | m | — | ソリの半幅（assets.md の当たり判定 0.8m の半分） |
 | `sled.steerGain` | 9 | m/画面幅 | 3–20 | 画面幅いっぱいの移動で動く距離 |
-| `sled.followTime` | 0.08 | s | 0.02–0.3 | 目標位置への追従の速さ |
-| `sled.maxLateralSpeed` | 16 | m/s | 5–40 | 横速度の上限 |
-| `sled.lateralAccel` | 160 | m/s² | 30–400 | 横加速度の上限 |
+| `sled.maxLateralSpeed` | 7.5 | m/s | 3–20 | 横速度の上限（ソリの重み。2026-12-05 に 16 から変更） |
+| `sled.lateralAccel` | 22 | m/s² | 5–100 | 横に速くするときの加速度の上限（2026-12-05 に 160 から変更。意味も「横加速度の上限」から変えた） |
+| `sled.lateralBrake` | 30 | m/s² | 5–100 | 横に遅くするときの減速度の上限（止まるまで少し滑る） |
 | `sled.dashDistance` | 2.6 | m | 1–6 | 横ダッシュの移動距離 |
-| `sled.dashDuration` | 0.18 | s | 0.05–0.5 | 横ダッシュの時間 |
-| `sled.dashMaxLateralSpeed` | 30 | m/s | 10–60 | ダッシュ中の横速度の上限 |
+| `sled.dashDuration` | 0.25 | s | 0.05–0.5 | 横ダッシュ（フリック）の急旋回の時間（2026-12-05 に 0.18 から変更） |
+| `sled.dashMaxLateralSpeed` | 22 | m/s | 10–60 | 急旋回中の横速度の上限（2026-12-05 に 30 から変更） |
+| `sled.sharpAccel` | 80 | m/s² | 20–300 | 急旋回中の横の加速度の上限 |
+| `sled.sharpBrake` | 90 | m/s² | 20–300 | 急旋回中の横の減速度の上限 |
+| `sled.sharpHold` | 0.15 | s | 0.05–0.5 | 指の速さがしきい値を下回ってから、急旋回を続ける時間 |
+| `sled.sharpSpeedLoss` | 10 | m/s² | 0–40 | 急旋回中に、横の速さが上限のときに前進速度を落とす量 |
 | `input.flickWindowMs` | 80 | ms | 30–200 | フリック判定に使う、離す直前の時間 |
 | `input.flickMinSpeed` | 2.2 | 画面幅/s | 0.5–6 | フリックとみなす横速度 |
+| `input.sharpMinSpeed` | 1.8 | 画面幅/s | 0.5–6 | ドラッグ中に急旋回とみなす指の横速度 |
 | `input.swipeMinDistance` | 0.08 | 画面幅 | 0.02–0.3 | 画面遷移用のスワイプとみなす移動量 |
 
 道幅 7m（002 Q4）：住宅街としては広めだが、乗用車（1.7m）を2台並べても、すり抜ける隙間が残る幅にした。縦画面でもカメラの横追従（003）で端まで見える。
 
 ## 描画（REQ-SLED-19）
 - ソリの見た目に、`roll = -vx * rollPerSpeed`（最大 `maxRoll`）、`yaw = -vx * yawPerSpeed` を掛ける。当たり判定には使わない。
-- 調整値は 003 の `camera` セクションと並べて `sledView` セクションに置く（`rollPerSpeed` 0.025 rad/(m/s)、`maxRoll` 0.35 rad、`yawPerSpeed` 0.012 rad/(m/s)）。
+- 調整値は 003 の `camera` セクションと並べて `sledView` セクションに置く（`rollPerSpeed` 0.04 rad/(m/s)、`maxRoll` 0.5 rad、`yawPerSpeed` 0.02 rad/(m/s)。2026-12-05 に、横の速さの上限を下げたので 0.025、0.35、0.012 から上げた）。
+- 急旋回の振り出し（REQ-SLED-22）：`sledView.driftYaw` 0.55 rad、`driftRoll` 0.15 rad、`driftFreq` 13 rad/s、`driftDamping` 0.45（ゆり戻しの大きさ。小さいほど大きく揺れる）。
 
 ## テスト方針
 | REQ | 種類 | テスト内容 |
@@ -172,7 +202,10 @@ x     = clamp(x + vx*dt, -limit, +limit)
 | REQ-SLED-01, 02 | unit | 一定時間で distance が増える／速度が巡航速度に近づき、超えない |
 | REQ-SLED-03 | unit | 衝突で速度が下がり、その後再び加速する。横の状態は変わらない |
 | REQ-SLED-04, 05 | unit | steer に比例して targetX が動く。画面幅が違っても同じ割合なら同じ移動（正規化は SwipeInput 側で、DOM を偽装してテスト） |
-| REQ-SLED-06 | unit | 1ステップで目標に瞬間移動しない／横速度が上限を超えない |
+| REQ-SLED-06 | unit | 1ステップで目標に瞬間移動しない／横速度が上限を超えない／動き出しの加速度と、止まるときの減速度が上限を超えない／目標を行き過ぎずに止まる／指を止めてもすぐには止まらない |
+| REQ-SLED-20 | unit | 速いドラッグで sharp が立ち、遅いドラッグでは立たない（SwipeInput）／急旋回中は上限が上がって速く動く／sharpHold で終わる／sharpTurn イベント |
+| REQ-SLED-21 | unit | 急旋回中に前進速度が少し下がり、最低速度は下回らない |
+| REQ-SLED-22 | unit / manual | `driftTarget` と `stepDrift`（目標へ近づき、終わると行き過ぎてから戻る） |
 | REQ-SLED-07 | unit | 端で止まる／端を超えて押し続けても、逆向きの入力ですぐ戻る |
 | REQ-SLED-08 | unit | 入力がなければ targetX は変わらない |
 | REQ-SLED-09 | unit | 縦の移動は steer に入らない（SwipeInput） |
@@ -190,6 +223,7 @@ SwipeInput のテストは、Vitest の node 環境で `EventTarget` を使っ�
 ## 却下した案
 | 案 | 却下した理由 |
 |---|---|
-| ばね・ダンパー（2次系）で追従 | パラメータが直感的でない。指への追従感は「目標への時定数＋速度上限」で十分出る |
+| ばね・ダンパー（2次系）で追従 | パラメータが直感的でない。行き過ぎて揺れるので狙った位置に止めにくい（2026-12-05、ソリの重みでもオーナーが慣性の案を選んだ） |
+| 目標への時定数＋速度上限で追従（初版） | ほとんど遅れずに付いてきて、ソリの重みが感じられなかった（2026-12-05 のオーナーの指摘）。加速度・減速度の上限の方式に変更 |
 | フリックをドラッグ中にも判定 | 速いドラッグと区別できない（002 Q2） |
 | 横位置を画面上の指の位置に合わせる（絶対指定） | 指で画面が隠れる（002 Q1） |

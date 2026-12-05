@@ -3,7 +3,7 @@ id: 002-sled-control
 status: approved
 approved_by: delegated   # 人間の委任によりエージェントが承認（要レビュー）
 owner:
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 # 002 ソリ操作 — タスク
@@ -15,19 +15,26 @@ updated: 2026-12-04
 - [x] T-SLED-04 フリック判定（`input/flick.ts`）と横ダッシュ (REQ-SLED-10, REQ-SLED-11, REQ-SLED-12, REQ-SLED-13)
 - [x] T-SLED-05 `SwipeInput`（正規化、マルチタッチ、マウス、cancel、有効・無効、スワイプ通知） (REQ-SLED-05, REQ-SLED-09, REQ-SLED-14, REQ-SLED-15, REQ-SLED-16, REQ-SLED-17, NFR-SLED-01)
 - [x] T-SLED-06 ソリの傾きの描画（003 のゲーム画面に組み込む） (REQ-SLED-19)
+- [ ] T-SLED-07 横移動をソリの重み（加速度・減速度・速度の上限）に変え、調整値を更新する (REQ-SLED-06) — 🔒 claude@claude/gallant-davinci-larg6o
+- [ ] T-SLED-08 急旋回：`SwipeInput` の指の速さ、`InputFrame.sharp`、`applyInput`・`stepLateral` の急旋回、減速、`sharpTurn` イベント (REQ-SLED-11, REQ-SLED-12, REQ-SLED-20, REQ-SLED-21) — 🔒 claude@claude/gallant-davinci-larg6o
+- [ ] T-SLED-09 急旋回の見た目（振り出しのばね、ヨーとロール、雪しぶき）と音（008 の雪を削る音、しぶきの音） (REQ-SLED-22) — 🔒 claude@claude/gallant-davinci-larg6o
 
 ## テスト
 - [x] T-SLED-10 `stepSled` の単体テスト (REQ-SLED-01〜04, REQ-SLED-06〜08, REQ-SLED-11, REQ-SLED-13, REQ-SLED-18)
 - [x] T-SLED-11 `detectFlick` と `SwipeInput` の単体テスト (REQ-SLED-05, REQ-SLED-09, REQ-SLED-10, REQ-SLED-12, REQ-SLED-14〜17, NFR-SLED-01)
+- [ ] T-SLED-12 ソリの重み・急旋回・振り出しの単体テスト (REQ-SLED-06, REQ-SLED-20〜22) — 🔒 claude@claude/gallant-davinci-larg6o
 
 ## 手動検証（実機）
 | 項目 | 対応 | 端末 | 結果 | 日付 |
 |---|---|---|---|---|
 | ソリの傾きが自然に見える | REQ-SLED-19 | iPhone / Android | | |
 | 狙った位置に止められる／意図しないダッシュが起きない／端から端まで1回で動ける | NFR-SLED-02 | iPhone / Android | | |
+| ふつうのドラッグの重さがちょうどよい（重すぎてもどかしくない、軽すぎない） | REQ-SLED-06 | iPhone / Android | | |
+| 速く振ると急旋回になり、ゆっくりでは出ない。尻の振り出しとゆり戻しが気持ちよい | REQ-SLED-20, REQ-SLED-22 | iPhone / Android | | |
+| 急旋回の減速が、気になりすぎない | REQ-SLED-21 | iPhone / Android | | |
 
 ## 完了条件
-- [x] すべてのタスクが完了している
+- [ ] すべてのタスクが完了している
 - [x] 品質ゲート（typecheck / lint / test / build）が通る
 - [ ] すべての受け入れ基準を検証済み
 - [ ] requirements / design / tasks の status を implemented にし、specs/README.md の一覧を更新した

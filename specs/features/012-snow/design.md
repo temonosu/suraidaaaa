@@ -321,3 +321,5 @@ updated: 2026-12-05
 | REQ-SNOW-09 | unit / manual | `roadRelief`：大きさの範囲、x に対して直線、決まった値、場所で変わる。`fieldRelief`：0 以上、道の端の近くで 0、最大以下。`buildBankedGround`：道の端の頂点が道路の起伏と同じ高さ。`buildStripGeometry`：起伏が乗る |
 | REQ-SNOW-04 | unit | `carveRate`：空中と遅いときは 0、横の速さに対して単調、最高速度で 1 |
 | NFR-SNOW-01 | e2e / manual | 既存の E2E。デバッグ表示のドローコール、実機の FPS |
+
+- 2026-12-05：急旋回（002 REQ-SLED-22）のときは、曲がるときの雪煙の量に `1 + 1.5 × |振り出し|` を掛ける（002 design「急旋回」）。また、002 で横の速さの上限（`sled.maxLateralSpeed`）を 16 → 7.5 m/s に下げたので、`carveRate` はふつうのドラッグの最高速で 1 になる
