@@ -35,6 +35,7 @@ import {
   triggerCrash,
   triggerNearMiss,
 } from '../fx/screenFxState.ts';
+import { Afterimage } from '../fx/Afterimage.ts';
 import { SnowSpray } from '../fx/SnowSpray.ts';
 import { Sparks } from '../fx/Sparks.ts';
 import { CarveSpray } from '../fx/CarveSpray.ts';
@@ -86,6 +87,7 @@ export class GameView {
   private readonly tuning: Tuning;
   private readonly scenery: Scenery;
   private readonly sled: SledView;
+  private readonly afterimage: Afterimage;
   private readonly spray = new SnowSpray();
   private readonly lines = new SpeedLines();
   private readonly sparks = new Sparks();
@@ -161,8 +163,10 @@ export class GameView {
     this.scenery = new Scenery(factory, tuning);
     this.scene.add(...this.scenery.objects);
     this.sled = new SledView(factory, tuning);
+    this.afterimage = new Afterimage(factory);
     this.scene.add(
       ...this.sled.objects,
+      this.afterimage.object,
       this.spray.object,
       this.sparks.object,
       this.near.object,
@@ -292,6 +296,7 @@ export class GameView {
     this.needsWarmUp = true;
     this.sim = sim;
     resetScreenFx(this.fxState);
+    this.afterimage.clear();
     this.sparks.clear();
     this.near.clear();
     this.sink = 0;
@@ -348,6 +353,7 @@ export class GameView {
     for (const ev of events) {
       this.entities?.handleEvent(ev, sim.sled.x);
       handleScreenFxEvent(this.fxState, ev, sim.entities, sim.sled.x, this.tuning.vfx);
+      if (ev.type === 'nearMiss') this.afterimage.trigger(this.tuning.vfx.nearMissDuration);
       if (ev.type === 'scrape') this.scrape(sim, ev.side);
       this.riderReact(sim, ev);
       // ニアミスの後のひと伸び：視野角を一気に広げる（REQ-FEEL-14）
@@ -399,8 +405,10 @@ export class GameView {
 
   /** 開発ビルドで見た目を確かめるため、画面効果だけを出す */
   previewScreenFx(kind: 'nearMiss' | 'crash' | 'scrape', side: -1 | 1 = 1): void {
-    if (kind === 'nearMiss') triggerNearMiss(this.fxState, side, this.tuning.vfx);
-    else if (kind === 'crash') triggerCrash(this.fxState, this.tuning.vfx);
+    if (kind === 'nearMiss') {
+      triggerNearMiss(this.fxState, side, this.tuning.vfx);
+      this.afterimage.trigger(this.tuning.vfx.nearMissDuration);
+    } else if (kind === 'crash') triggerCrash(this.fxState, this.tuning.vfx);
     else if (this.sim) this.scrape(this.sim, side);
   }
 
@@ -589,6 +597,8 @@ export class GameView {
       tilt,
       drift: this.drift.amount,
     });
+    const sledBody = this.sled.objects[0];
+    if (sledBody) this.afterimage.update(sledBody, frameDt);
     // 乗り手の姿勢（REQ-SLED-24〜27）
     this.sled.rider.update(
       {

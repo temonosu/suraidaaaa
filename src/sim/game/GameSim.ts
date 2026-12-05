@@ -29,6 +29,33 @@ import type { GameEvent } from './events.ts';
 /** minGap の印：重なっている間に一度でも空中にいた（ニアミスの対象外） */
 const AIRBORNE_PASS = -1;
 
+const smoothstep = (x: number): number => {
+  const t = Math.min(Math.max(x, 0), 1);
+  return t * t * (3 - 2 * t);
+};
+
+/**
+ * ニアミススローの滑らかな入り・抜けカーブ（REQ-FEEL-02）。
+ * 進行度 u = 1 - remaining / duration（0..1）に対し、
+ * 最初の 22% で 1 → slowScale へ滑らかに減速し、中盤で slowScale を保ち、
+ * 残り 45% で slowScale → 1 へ滑らかに復帰する。
+ */
+export function slowTimeScale(remaining: number, duration: number, slowScale: number): number {
+  if (remaining <= 0 || duration <= 0) return 1;
+  const u = Math.min(Math.max(1 - remaining / duration, 0), 1);
+  const rampIn = 0.22;
+  const rampOutStart = 0.55;
+  let depth: number;
+  if (u < rampIn) {
+    depth = smoothstep(u / rampIn);
+  } else if (u > rampOutStart) {
+    depth = 1 - smoothstep((u - rampOutStart) / (1 - rampOutStart));
+  } else {
+    depth = 1;
+  }
+  return 1 - (1 - slowScale) * depth;
+}
+
 /**
  * 1プレイ分の状態と、固定ステップの更新（005 / 006 / 007 design）。
  * 純粋なロジックだけで、描画や DOM には依存しない。
@@ -142,7 +169,7 @@ export class GameSim {
     const { feel } = this.t;
     const input = this.finished ? NO_INPUT : rawInput;
 
-    // 1. スロー。タイマーは実時間で減らす
+    // 1. スロー。タイマーは実時間で減らし、入り・抜けを滑らかに補間する（REQ-FEEL-02）
     const simDt = dt * this.timeScale;
     if (this.slowTimer > 0) {
       this.slowTimer -= dt;
@@ -150,6 +177,8 @@ export class GameSim {
         this.slowTimer = 0;
         this.timeScale = 1;
         this.slowCooldown = feel.slowCooldown;
+      } else {
+        this.timeScale = slowTimeScale(this.slowTimer, feel.slowDuration, feel.slowScale);
       }
     } else if (this.slowCooldown > 0) {
       this.slowCooldown = Math.max(this.slowCooldown - dt, 0);
@@ -530,8 +559,8 @@ export class GameSim {
     this.score.nearMisses += 1;
     this.addGauge(feel.nearMissGauge);
     if (this.slowTimer <= 0 && this.slowCooldown <= 0) {
-      this.timeScale = feel.slowScale;
       this.slowTimer = feel.slowDuration;
+      this.timeScale = slowTimeScale(this.slowTimer, feel.slowDuration, feel.slowScale);
     }
     // 画面効果（データモッシュと光の閃き）が終わったら、ひと伸びする（REQ-FEEL-14）
     const { vfx } = this.t;

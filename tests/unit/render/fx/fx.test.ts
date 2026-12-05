@@ -1,4 +1,6 @@
+import { Group } from 'three';
 import { describe, expect, it } from 'vitest';
+import { Afterimage } from '../../../../src/render/fx/Afterimage.ts';
 import { eventFeedback } from '../../../../src/render/fx/eventFeedback.ts';
 import {
   flameLength,
@@ -6,6 +8,7 @@ import {
   speedLineIntensity,
   sprayRate,
 } from '../../../../src/render/fx/intensity.ts';
+import { createModelFactory } from '../../../../src/render/models/ModelFactory.ts';
 import { sledTilt } from '../../../../src/render/game/sledPose.ts';
 import { tuning } from '../../../../src/config/tuning.ts';
 
@@ -77,5 +80,39 @@ describe('ソリの傾き', () => {
       tuning.sledView.maxRoll,
     );
     expect(sledTilt(0, tuning.sledView)).toEqual({ roll: -0, yaw: -0 });
+  });
+});
+
+describe('ニアミスの3D残像', () => {
+  it('[REQ-FEEL-11] trigger でソリの軌跡に3D残像が現れ、実時間でフェードアウトして消える', () => {
+    const factory = createModelFactory({
+      manifest: {},
+      loadGltf: () => Promise.reject(new Error('unused')),
+      warn: () => {},
+    });
+    const afterimage = new Afterimage(factory);
+    const source = new Group();
+    const visibleCount = (): number => afterimage.object.children.filter((c) => c.visible).length;
+
+    expect(visibleCount()).toBe(0);
+    afterimage.trigger(0.2);
+    source.position.set(1, 0, -10);
+    afterimage.update(source, 0.016);
+    expect(visibleCount()).toBe(1);
+
+    source.position.set(1.2, 0, -12);
+    afterimage.update(source, 0.04);
+    expect(visibleCount()).toBe(2);
+
+    // 発生期間＋寿命を過ぎるとすべて消える
+    for (let i = 0; i < 40; i++) afterimage.update(source, 0.02);
+    expect(visibleCount()).toBe(0);
+
+    // clear で即座に消える
+    afterimage.trigger(0.5);
+    afterimage.update(source, 0.02);
+    expect(visibleCount()).toBe(1);
+    afterimage.clear();
+    expect(visibleCount()).toBe(0);
   });
 });
