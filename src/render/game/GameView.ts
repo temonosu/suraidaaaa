@@ -55,6 +55,7 @@ import { SpeedLines } from '../fx/SpeedLines.ts';
 import type { ModelFactory } from '../models/ModelFactory.ts';
 import { CourseGround } from './CourseGround.ts';
 import { EntityView } from './EntityView.ts';
+import { RivalView } from './RivalView.ts';
 import { Scenery } from './Scenery.ts';
 import { SledView } from './SledView.ts';
 
@@ -108,6 +109,7 @@ export class GameView {
   private readonly vanishUv = { x: 0.5, y: 0.6 };
   private sim: GameSim | null = null;
   private entities: EntityView | null = null;
+  private rivals: RivalView | null = null;
   private ground: CourseGround | null = null;
   private stage: StageDef | null = null;
   private path: CoursePath | null = null;
@@ -278,6 +280,12 @@ export class GameView {
     }
     this.entities = new EntityView(this.factory, sim.entities, this.tuning, path, this.relief);
     this.scene.add(...this.entities.objects);
+    if (this.rivals) {
+      for (const o of this.rivals.objects) this.scene.remove(o);
+    }
+    this.rivals =
+      sim.rivals.length > 0 ? new RivalView(this.factory, sim.rivals, this.tuning) : null;
+    if (this.rivals) this.scene.add(...this.rivals.objects);
     this.needsWarmUp = true;
     this.sim = sim;
     resetScreenFx(this.fxState);
@@ -362,7 +370,8 @@ export class GameView {
         break;
       case 'nearMiss': {
         const e = sim.entities[ev.entityId];
-        rider.kick({ kind: 'nearMiss', side: e ? e.x - sim.sled.x : 0 });
+        const side = ev.side ?? (e ? e.x - sim.sled.x : 0);
+        rider.kick({ kind: 'nearMiss', side });
         break;
       }
       default:
@@ -503,6 +512,7 @@ export class GameView {
 
     this.scenery.update(distance);
     this.entities?.update(distance, sim.time);
+    this.rivals?.update(sim.rivals, distance, alpha, frameDt, path, this.relief);
     // 近くの路面とソリの溝（012）。ソリは自分が押し固めた雪に沈んで見える（REQ-SNOW-03）。
     // 道の分岐では、ソリのいる側の道に合わせてずらす（011 REQ-COURSE-12）
     const nearShift = this.useFork(path, distance, tgt.x);

@@ -31,7 +31,9 @@ const steer = (v: number): InputFrame => ({ steer: v, flick: 0 });
 
 function simAt(x: number): GameSim {
   const stage: StageDef = { ...FLAT_STAGE, course: FORKED };
-  const sim = new GameSim(stage, cloneTuning(), []);
+  const t = cloneTuning();
+  t.rival.count = 0;
+  const sim = new GameSim(stage, t, []);
   sim.sled.distance = 150;
   sim.sled.x = x;
   sim.sled.targetX = x;

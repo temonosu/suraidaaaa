@@ -58,7 +58,8 @@ export function handleScreenFxEvent(
 ): void {
   if (ev.type === 'nearMiss') {
     const e = entities[ev.entityId];
-    triggerNearMiss(s, nearMissSide(e ? e.x : sledX, sledX), t);
+    const side = ev.side ?? nearMissSide(e ? e.x : sledX, sledX);
+    triggerNearMiss(s, side, t);
   } else if (ev.type === 'crash') {
     triggerCrash(s, t);
   }

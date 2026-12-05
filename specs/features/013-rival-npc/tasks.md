@@ -1,0 +1,43 @@
+---
+id: 013-rival-npc
+status: approved
+approved_by: delegated   # 人間の委任によりエージェントが承認（要レビュー）
+updated: 2026-12-05
+---
+
+# 013 敵 NPC（ライバルソリ） — タスク
+
+## 実装
+- [x] T-RIVAL-01 `tuning.ts` に `rival` セクションを追加、`events.ts` に `rivalBump` / `rivalSmash`（および `nearMiss.side`）を追加 (REQ-RIVAL-01, REQ-RIVAL-04, REQ-RIVAL-05)
+- [x] T-RIVAL-02 `src/sim/rival/rival.ts`（初期配置・ラバーバンド速度調整・障害物回避・順位計算）と `GameSim` 統合（接触・直前回避ニアミス・最終順位） (REQ-RIVAL-01〜06)
+- [x] T-RIVAL-03 `SledView` のカラーティント対応、`RivalView` 作成、`GameView`・`eventFeedback`・`screenFxState`・`audio/cues` への接続 (REQ-RIVAL-04, REQ-RIVAL-05, REQ-RIVAL-07)
+- [x] T-RIVAL-04 HUD とリザルト画面への順位表示追加（`Hud.ts`, `GameScreens.ts`, `App.ts`, `styles.css`） (REQ-RIVAL-08)
+
+## テスト
+- [x] T-RIVAL-05 `tests/unit/sim/rival/rival.test.ts` で敵 NPC の配置・決定性・ラバーバンド・障害物回避・接触・直前回避ニアミス・順位計算・順位表示を検証 (REQ-RIVAL-01〜06, REQ-RIVAL-08)
+
+## 手動検証（実機）
+| 項目 | 対応 | 端末 | 結果 | 日付 |
+|---|---|---|---|---|
+| 3 台の色違い敵ソリ＋乗り手＋炎＋影がコース上を走り、抜きつ抜かれつの競り合いになる | REQ-RIVAL-01, 02, 07 | iPhone / Android / PC | | |
+| 接触時の軽い減速・横弾き、ブースト時の弾き飛ばし、直前回避の NICE! が気持ちいい | REQ-RIVAL-04, 05 | iPhone / Android / PC | | |
+| 走行中 HUD の順位とリザルトの最終順位が見やすく正確 | REQ-RIVAL-08 | iPhone / Android / PC | | |
+| 敵 NPC 3 台が増えても 60fps が維持される | NFR-RIVAL-01 | ミドルレンジのスマホ | | |
+
+## 完了条件
+- [x] すべてのタスクが完了している
+- [x] 品質ゲートが通る
+- [ ] すべての受け入れ基準を検証済み
+- [ ] status を implemented にし、specs/README.md の一覧を更新した
+
+## 作業ログ
+
+### 2026-12-05 antigravity@antigravity/013-rival-npc
+- 完了: T-RIVAL-01〜05（REQ-RIVAL-01〜08）
+- 実装内容:
+  - 3 台の敵 NPC ソリ（シアン・ライム・マゼンタ）を純粋 sim（`src/sim/rival/rival.ts`）として実装し、`GameSim` へ統合
+  - プレイヤーとの距離差に応じたラバーバンド速度調整、前方障害物の先読み回避、通常接触での軽い減速・横弾き（コンボ維持）、ブースト中の吹き飛ばし（`rivalSmash`）、直前回避での `nearMiss`（NICE!）を実装
+  - `SledView` のカラーティント対応と `RivalView` を作成して `GameView` に接続
+  - 走行中 HUD（`2/4`）とリザルト画面（`1位 / 4`）へ順位表示を追加
+- 検証: `npm run check`（48 files / 338 tests）・`npm run trace`・`flow.spec.ts` 通過
+- 手動検証が必要: 実機での敵 NPC の見た目・競り合い感・順位表示・60fps 維持

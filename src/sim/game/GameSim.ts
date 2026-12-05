@@ -1,5 +1,6 @@
 import type { Tuning } from '../../config/tuning.ts';
 import { sweptOverlaps, sweptTouchesCircle } from '../collision/collide.ts';
+import { computePlace, createRivals, stepRival, type RivalState } from '../rival/rival.ts';
 import {
   addComboScore,
   breakCombo,
@@ -85,6 +86,11 @@ export class GameSim {
   finished = false;
   finishTime = 0;
 
+  // 敵 NPC（013 REQ-RIVAL-01〜06）
+  readonly rivals: RivalState[];
+  /** ゴール確定時の最終順位（1..rivals.length + 1） */
+  finishPlace = 1;
+
   private readonly t: Tuning;
   private readonly footprints: Footprint[];
   private readonly maxHalfD: number;
@@ -100,6 +106,13 @@ export class GameSim {
     this.sled = createSledState(tuning.sled);
     this.prevSled = createSledState(tuning.sled);
     this.bounds = roadBounds(tuning.sled);
+    this.rivals = createRivals(stage, tuning.sled, tuning.rival);
+  }
+
+  /** プレイヤーの現在順位（1..rivals.length + 1。REQ-RIVAL-06） */
+  place(): number {
+    if (this.finished) return this.finishPlace;
+    return computePlace(this.sled.distance, false, 0, this.rivals);
   }
 
   get boosting(): boolean {
@@ -186,6 +199,9 @@ export class GameSim {
 
     // 5, 6. 当たり判定とニアミス
     this.collide();
+
+    // 6b. 敵 NPC の更新・接触・直前回避ニアミス（013）
+    this.stepRivals(simDt, dt);
 
     // 7. ブーストゲージ
     this.stepBoost(simDt);
@@ -474,6 +490,7 @@ export class GameSim {
             e.hitTime = this.time;
             this.finished = true;
             this.finishTime = this.time;
+            this.finishPlace = computePlace(sled.distance, true, this.time, this.rivals);
             this.events.push({ type: 'goal', time: this.time });
           }
           break;
@@ -504,6 +521,10 @@ export class GameSim {
   }
 
   private nearMiss(e: Entity): void {
+    this.triggerNearMiss(e.id);
+  }
+
+  private triggerNearMiss(entityId: number, side?: -1 | 1): void {
     const { feel, score } = this.t;
     const points = addComboScore(this.score, score.nearMiss, score);
     this.score.nearMisses += 1;
@@ -515,6 +536,94 @@ export class GameSim {
     // 画面効果（データモッシュと光の閃き）が終わったら、ひと伸びする（REQ-FEEL-14）
     const { vfx } = this.t;
     this.surgeTimer = Math.max(vfx.nearMissDuration, vfx.flashDuration);
-    this.events.push({ type: 'nearMiss', entityId: e.id, points });
+    this.events.push(
+      side === undefined
+        ? { type: 'nearMiss', entityId, points }
+        : { type: 'nearMiss', entityId, points, side },
+    );
+  }
+
+  /** 敵 NPC を進め、プレイヤーとの接触および直前回避ニアミスを判定する（REQ-RIVAL-02〜05） */
+  private stepRivals(simDt: number, realDt: number): void {
+    if (this.rivals.length === 0) return;
+    const { sled, prevSled } = this;
+    const { sled: st, collision, feel, rival: rt, score } = this.t;
+    const halfW = st.halfWidth;
+    const halfD = collision.sledHalfLength;
+    const dodgeDist = sled.speed * feel.nearMissDodgeTime;
+
+    for (const r of this.rivals) {
+      stepRival(
+        r,
+        sled.distance,
+        this.stage,
+        this.entities,
+        this.footprints,
+        st,
+        rt,
+        feel.gravity,
+        simDt,
+        realDt,
+        this.time,
+      );
+
+      // プレイヤーが再び敵の後方へ下がったら、ニアミス済みフラグを解除
+      if (sled.distance + halfD < r.distance - halfD) {
+        r.nearMissed = false;
+      }
+
+      // 接触判定（REQ-RIVAL-04）
+      const rect = { x: r.x, d: r.distance, halfW, halfD };
+      const touching =
+        Math.abs(this.y - r.y) < 1.0 &&
+        sweptOverlaps(sled.x, halfW, prevSled.distance, sled.distance, halfD, rect);
+
+      if (touching && r.bumpCooldown <= 0) {
+        r.bumpCooldown = rt.bumpCooldown;
+        r.threatened = false;
+        const pushDir: -1 | 1 = sled.x >= r.x ? 1 : -1;
+        if (this.boosting) {
+          r.stunTimer = rt.smashStunTime;
+          r.vy = 7;
+          r.vx = -pushDir * 12;
+          const points = addComboScore(this.score, score.smash, score);
+          this.score.smashes += 1;
+          this.events.push({ type: 'rivalSmash', rivalId: r.id, points });
+        } else {
+          sled.speed = Math.max(sled.speed * rt.bumpSpeedRetention, st.minSpeed);
+          sled.vx += pushDir * rt.bumpPushVx;
+          sled.targetX = Math.min(
+            Math.max(sled.targetX + pushDir * 0.6, this.bounds.lo),
+            this.bounds.hi,
+          );
+          r.vx -= pushDir * rt.bumpPushVx;
+          this.events.push({ type: 'rivalBump', rivalId: r.id, side: -pushDir as -1 | 1 });
+        }
+        continue;
+      }
+
+      // 直前回避ニアミス判定（REQ-RIVAL-05）
+      const frontGap = r.distance - halfD - (sled.distance + halfD);
+      if (
+        !this.airborne &&
+        r.y < 0.5 &&
+        frontGap >= 0 &&
+        frontGap <= dodgeDist &&
+        Math.abs(sled.x - r.x) < halfW * 2
+      ) {
+        r.threatened = true;
+      }
+      if (
+        !r.nearMissed &&
+        r.threatened &&
+        !this.airborne &&
+        sled.distance - halfD > r.distance + halfD
+      ) {
+        r.nearMissed = true;
+        r.threatened = false;
+        const side: -1 | 1 = r.x >= sled.x ? 1 : -1;
+        this.triggerNearMiss(-1, side);
+      }
+    }
   }
 }

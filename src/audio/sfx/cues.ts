@@ -73,7 +73,10 @@ export function cueForEvent(ev: GameEvent, ctx: CueContext, t: AudioTuning): Cue
     case 'crash':
       return cue('crash', clamp(ev.speedBefore / 50, 0.4, 1));
     case 'smash':
+    case 'rivalSmash':
       return cue('smash');
+    case 'rivalBump':
+      return cue('scrape', 0.85, 0.7 * ev.side);
     case 'scrape':
       return cue('scrape', clamp(ev.push / 0.5, 0.3, 1), 0.7 * ev.side);
     case 'jump':
@@ -95,7 +98,7 @@ export function cueForEvent(ev: GameEvent, ctx: CueContext, t: AudioTuning): Cue
       return ev.kind === 'coin' ? cue('coin', 1, 0, coinPitch(ctx.combo, t)) : cue('fuel');
     case 'nearMiss': {
       const x = ctx.entityX(ev.entityId);
-      const side = x === null ? 0 : Math.sign(x - ctx.sledX);
+      const side = ev.side ?? (x === null ? 0 : Math.sign(x - ctx.sledX));
       return cue('nearMiss', 1, 0.8 * side);
     }
     case 'trick':

@@ -40,12 +40,14 @@ export function cloneTuning(): Tuning {
   return structuredClone(tuning);
 }
 
-/** 指定したエンティティだけを置いた GameSim。速度は巡航速度から始める */
-export function makeSim(specs: Spec[], t: Tuning = cloneTuning(), speed = 40): GameSim {
+/** 指定したエンティティだけを置いた GameSim。速度は巡航速度から始める。t を省略すると敵 NPC なし */
+export function makeSim(specs: Spec[], t?: Tuning, speed = 40): GameSim {
+  const cfg = t ?? cloneTuning();
+  if (!t) cfg.rival.count = 0;
   const entities: Entity[] = [...specs]
     .sort((a, b) => a[3] - b[3])
     .map(([kind, asset, x, d, rotY], id) => createEntity(id, kind, asset, x, d, rotY ?? 0));
-  const sim = new GameSim(FLAT_STAGE, t, entities);
+  const sim = new GameSim(FLAT_STAGE, cfg, entities);
   sim.sled.speed = speed;
   sim.prevSled.speed = speed;
   return sim;

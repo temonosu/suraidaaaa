@@ -1,11 +1,13 @@
 import {
   CircleGeometry,
+  Color,
   CustomBlending,
   DataTexture,
   Group,
   Mesh,
   MeshBasicMaterial,
   Vector3,
+  type Material,
   type Object3D,
 } from 'three';
 import type { Tuning } from '../../config/tuning.ts';
@@ -72,9 +74,10 @@ export class SledView {
   private readonly tuning: Tuning;
   private readonly shadowOffset = new Vector3();
 
-  constructor(factory: ModelFactory, tuning: Tuning) {
+  constructor(factory: ModelFactory, tuning: Tuning, tint?: number) {
     this.tuning = tuning;
     const sled = factory.create('player.sled');
+    if (tint !== undefined) applySledTint(sled, tint);
     this.rider = new RiderView(factory, tuning);
     const rider = this.rider.object;
     // ジェットエンジンはソリのモデルに含まれる（左右の後ろ。炎の噴射口は JetFlame の NOZZLES）
@@ -97,6 +100,11 @@ export class SledView {
     );
     this.shadow.renderOrder = SHADOW_ORDER;
     this.objects = [this.body, this.shadow];
+  }
+
+  setVisible(visible: boolean): void {
+    this.body.visible = visible;
+    this.shadow.visible = visible;
   }
 
   update(p: SledPose): void {
@@ -125,4 +133,29 @@ export class SledView {
     this.shadow.position.set(p.ground.x + o.x, p.ground.y + 0.02 + o.y, p.ground.z + o.z);
     (this.shadow.material as MeshBasicMaterial).opacity = SHADOW_OPACITY * k;
   }
+}
+
+/** 敵 NPC 用にソリの色味を変える（元の共有マテリアルは汚さずに複製してティントを掛ける） */
+function applySledTint(root: Object3D, hex: number): void {
+  const tintColor = new Color(hex);
+  const emissiveTint = tintColor.clone().multiplyScalar(0.18);
+  const cloned = new Map<Material, Material>();
+  root.traverse((o) => {
+    if (!(o instanceof Mesh)) return;
+    const tintOne = (mat: Material): Material => {
+      let next = cloned.get(mat);
+      if (!next) {
+        next = mat.clone();
+        if ('color' in next && next.color instanceof Color) {
+          next.color.lerp(tintColor, 0.65);
+        }
+        if ('emissive' in next && next.emissive instanceof Color) {
+          next.emissive.add(emissiveTint);
+        }
+        cloned.set(mat, next);
+      }
+      return next;
+    };
+    o.material = Array.isArray(o.material) ? o.material.map(tintOne) : tintOne(o.material);
+  });
 }
