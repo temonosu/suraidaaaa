@@ -73,6 +73,7 @@ approved_by: delegated   # 人間の委任によりエージェントが承認�
 - 2026-12-04：プロジェクトオーナーが、002〜007 の要件・設計・タスクの承認を Claude に委任した（「仮アセットで進められるところまで進める」ため）。
 - 2026-12-04：プロジェクトオーナーが、011（コースの起伏とカーブ）の承認も Claude に委任した。
 - 2026-12-04：プロジェクトオーナーが、012（雪の表現）の承認も Claude に委任した。
+- 2026-12-05：プロジェクトオーナーが、008（サウンド）の BGM と音のオン・オフの承認も Claude に委任した。
 
 | status | 意味 |
 |---|---|
@@ -134,7 +135,7 @@ IDは一度振ったら **再利用しない**。要件を廃止しても番号�
 | 005 | [obstacles-collision](features/005-obstacles-collision/) | approved※ | approved※ | approved※（実装済み・実機検証待ち） | M2 |
 | 006 | [game-feel](features/006-game-feel/) | approved※ | approved※ | approved※（実装中） | M3 |
 | 007 | [game-flow-ui](features/007-game-flow-ui/) | approved※ | approved※ | approved※（実装済み・実機検証待ち） | M4 |
-| 008 | audio | — | — | — | M5 |
+| 008 | [audio](features/008-audio/) | approved※ | approved※ | approved※（実装中） | M5 |
 | 009 | mobile-performance | — | — | — | M6 |
 | 010 | deploy | — | — | — | M6 |
 | 011 | [course-shape](features/011-course-shape/) | approved※ | approved※ | approved※（実装中） | M3 |
