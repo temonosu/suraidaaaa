@@ -28,6 +28,8 @@ updated: 2026-12-04
 - [x] T-SNOW-26 朝の光の色（太陽、空の光）と、`sunShadow`・`SledView` の長い影 (REQ-SNOW-11)
 - [x] T-SNOW-27 `DiamondDust`（細氷のきらめき） (REQ-SNOW-12, NFR-SNOW-02)
 - [x] T-SNOW-28 `LightLeak`（光のにじみと周辺減光） (REQ-SNOW-13, NFR-SNOW-02)
+- [ ] T-SNOW-30 PR #1（道の雪の質感）の取り込みの整理：車のわだちを消し（REQ-SNOW-02）、風紋・路肩の盛り上がり・氷の光沢・簡易 AO・2 層のきらめきの調整値を tuning の `snow` に移す (REQ-SNOW-02, REQ-SNOW-07) — 🔒 claude@claude/gallant-davinci-larg6o
+- [ ] T-SNOW-31 PR #2（街の写実化と平成デジカメ風の仕上げ）を、後処理のパスを足さずに作り直して取り込む：色の仕上げをトーンマッピングの中で掛け（後処理のフレームとワイプも同じ）、建物の足元の接地 AO と壁のムラの調整値を tuning に置く (REQ-SNOW-01, REQ-SNOW-08, NFR-SNOW-02) — 🔒 claude@claude/gallant-davinci-larg6o
 
 ## テスト
 - [x] T-SNOW-10 snowAmount、hasSnowCover、decorate、TrailPoints、carveRate の単体テスト (REQ-SNOW-01, REQ-SNOW-03, REQ-SNOW-04)
@@ -39,6 +41,7 @@ updated: 2026-12-04
 - [x] T-SNOW-22 roadRelief、fieldRelief、起伏を乗せた地面と道路の単体テスト (REQ-SNOW-09)
 - [x] T-SNOW-24 SnowField のソリの底全体の筆の単体テスト (REQ-SNOW-03)
 - [x] T-SNOW-29 buildMountainRing、sunShadow、wrapInBox、sunFacing の単体テスト (REQ-SNOW-10〜13)
+- [ ] T-SNOW-32 iceSheen、cavityAO、色の仕上げ（lookGrade）、接地 AO の単体テスト (REQ-SNOW-01, REQ-SNOW-07, REQ-SNOW-08) — 🔒 claude@claude/gallant-davinci-larg6o
 
 ## 手動検証（実機）
 | 項目 | 対応 | 端末 | 結果 | 日付 |
