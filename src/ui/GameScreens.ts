@@ -9,6 +9,9 @@ export interface ResultView {
   readonly final: FinalScore;
   readonly score: ScoreState;
   readonly newBest: boolean;
+  /** 最終順位（1..totalRacers。013 REQ-RIVAL-08） */
+  readonly place?: number;
+  readonly totalRacers?: number;
 }
 
 function screen(parent: HTMLElement, name: string, html: string): HTMLElement {
@@ -93,6 +96,9 @@ export class GameScreens {
     q(s, '.result__total').textContent = `SCORE ${formatScore(r.final.total)}`;
     q(s, '.result__time').textContent = `TIME ${formatTime(r.time)}`;
     const rows: [string, string][] = [
+      ...(r.place !== undefined && r.totalRacers !== undefined && r.totalRacers > 1
+        ? ([['順位', `${r.place}位 / ${r.totalRacers}`]] as [string, string][])
+        : []),
       ['コイン', `${r.score.coins}`],
       ['ニアミス', `${r.score.nearMisses}`],
       ['トリック', `${r.score.tricks}`],

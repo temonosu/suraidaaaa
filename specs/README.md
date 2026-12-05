@@ -75,6 +75,7 @@ approved_by: delegated   # 人間の委任によりエージェントが承認�
 - 2026-12-04：プロジェクトオーナーが、012（雪の表現）の承認も Claude に委任した。
 - 2026-12-05：プロジェクトオーナーが、008（サウンド）の BGM と音のオン・オフの承認も Claude に委任した。
 - 2026-12-05：プロジェクトオーナーが、008（サウンド）の効果音（ジェット音、雪の音、走り・得点・画面の音）の追加の承認も Claude に委任した。
+- 2026-12-05：プロジェクトオーナーが、013（敵 NPC・ライバルソリ）の要件・設計・タスクの承認を Antigravity に委任した。
 
 | status | 意味 |
 |---|---|
@@ -111,6 +112,7 @@ approved_by: delegated   # 人間の委任によりエージェントが承認�
 | `DEPLOY` | 010 デプロイ・CI |
 | `COURSE` | 011 コースの起伏とカーブ |
 | `SNOW` | 012 雪の表現 |
+| `RIVAL` | 013 敵 NPC（ライバルソリ） |
 
 IDは一度振ったら **再利用しない**。要件を廃止しても番号は欠番のまま残す。
 
@@ -141,6 +143,7 @@ IDは一度振ったら **再利用しない**。要件を廃止しても番号�
 | 010 | deploy | — | — | — | M6 |
 | 011 | [course-shape](features/011-course-shape/) | approved※ | approved※ | approved※（実装中） | M3 |
 | 012 | [snow](features/012-snow/) | approved※ | approved※ | approved※（実装済み・実機検証待ち） | M3 |
+| 013 | [rival-npc](features/013-rival-npc/) | approved※ | approved※ | approved※（実装済み・実機検証待ち） | M7 |
 
 「—」はファイル未作成。着手するときに `_templates/` から作る。
 ※ は委任承認（`approved_by: delegated`）。人間のレビュー待ち。

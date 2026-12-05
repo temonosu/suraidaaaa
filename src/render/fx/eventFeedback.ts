@@ -22,7 +22,10 @@ export function eventFeedback(ev: GameEvent): Feedback {
     case 'nearMiss':
       return { text: `NICE! +${ev.points}`, className: 'pop-nice', trauma: 0.15, vibrateMs: 0 };
     case 'smash':
+    case 'rivalSmash':
       return { text: `SMASH! +${ev.points}`, className: 'pop-smash', trauma: 0.3, vibrateMs: 0 };
+    case 'rivalBump':
+      return { text: null, className: '', trauma: 0.25, vibrateMs: 25 };
     case 'boost':
       return { text: 'BOOST!!', className: 'pop-boost', trauma: 0.45, vibrateMs: 30 };
     case 'jump':

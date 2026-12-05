@@ -366,6 +366,49 @@ export interface WipeTuning {
   follow: number;
 }
 
+export interface RivalTuning {
+  /** 敵 NPC の台数 */
+  count: number;
+  /** スタート時の敵ごとの前方距離間隔（m） */
+  startDistanceStep: number;
+  /** 敵がプレイヤーより後ろにいるときの加速ゲイン（1/s） */
+  catchUpGain: number;
+  /** 後方からの追い上げ速度の上限（m/s） */
+  catchUpMax: number;
+  /** 敵がプレイヤーより前にいるときの減速ゲイン（1/s） */
+  holdBackGain: number;
+  /** 前方でのペース調整（減速）の上限（m/s） */
+  holdBackMax: number;
+  /** 巡航速度に対する最低速度の倍率 */
+  minSpeedFactor: number;
+  /** 巡航速度に対する最高速度の倍率 */
+  maxSpeedFactor: number;
+  /** 目標速度へ追従する時定数（s） */
+  speedTau: number;
+  /** 3 台の基本ペース差の広がり（倍率） */
+  paceSpread: number;
+  /** 時間による緩やかなペース変動の振幅（倍率） */
+  waveAmp: number;
+  /** ペース変動の角周波数（rad/s） */
+  waveFreq: number;
+  /** 障害物を先読みして回避を始める距離（m） */
+  avoidLookAhead: number;
+  /** 障害物を避けるときの横の余裕（m） */
+  avoidMargin: number;
+  /** 敵 NPC の横移動の最高速（m/s） */
+  lateralSpeed: number;
+  /** 敵 NPC の横移動の加速度（m/s²） */
+  lateralAccel: number;
+  /** 敵との通常接触時に残るプレイヤー速度の割合 */
+  bumpSpeedRetention: number;
+  /** 敵との通常接触時の横弾き初速（m/s） */
+  bumpPushVx: number;
+  /** 同じ敵と連続接触しない間隔（s） */
+  bumpCooldown: number;
+  /** ブーストで弾き飛ばされた敵の減速時間（s） */
+  smashStunTime: number;
+}
+
 export interface Tuning {
   /** 001 design: 描画 */
   render: {
@@ -435,6 +478,8 @@ export interface Tuning {
   flow: FlowTuning;
   /** 007 design: ワイプ（REQ-FLOW-11） */
   wipe: WipeTuning;
+  /** 013 design: 敵 NPC（ライバルソリ） */
+  rival: RivalTuning;
   /** 001 design: デモシーン（ゲーム画面では使わない） */
   demo: {
     scrollSpeed: number;
@@ -757,6 +802,28 @@ export const tuning: Tuning = {
     lookHeight: 0.8,
     faceLift: -0.02,
     follow: 0.06,
+  },
+  rival: {
+    count: 3,
+    startDistanceStep: 8,
+    catchUpGain: 0.28,
+    catchUpMax: 12,
+    holdBackGain: 0.16,
+    holdBackMax: 7,
+    minSpeedFactor: 0.72,
+    maxSpeedFactor: 1.32,
+    speedTau: 0.65,
+    paceSpread: 0.035,
+    waveAmp: 0.025,
+    waveFreq: 0.45,
+    avoidLookAhead: 26,
+    avoidMargin: 0.45,
+    lateralSpeed: 7.5,
+    lateralAccel: 28,
+    bumpSpeedRetention: 0.88,
+    bumpPushVx: 5.5,
+    bumpCooldown: 0.6,
+    smashStunTime: 1.1,
   },
   demo: {
     scrollSpeed: 20,

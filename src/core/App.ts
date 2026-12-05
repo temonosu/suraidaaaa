@@ -160,7 +160,14 @@ export class App {
           rank: final.rank,
           time: sim.finishTime,
         });
-        this.screens.setResult({ time: sim.finishTime, final, score: sim.score, newBest });
+        this.screens.setResult({
+          time: sim.finishTime,
+          final,
+          score: sim.score,
+          newBest,
+          place: sim.place(),
+          totalRacers: sim.rivals.length + 1,
+        });
         this.deps.sound?.result(final.rank);
         break;
       }
@@ -214,6 +221,8 @@ export class App {
       gauge: sim.boostGauge,
       boosting: sim.boosting,
       progress: sim.sled.distance / this.deps.stage.length,
+      place: sim.place(),
+      totalRacers: sim.rivals.length + 1,
     });
   }
 

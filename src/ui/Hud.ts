@@ -13,6 +13,10 @@ export interface HudState {
   readonly boosting: boolean;
   /** 0..1 */
   readonly progress: number;
+  /** 現在順位（1..totalRacers。013 REQ-RIVAL-08） */
+  readonly place?: number;
+  /** 総走者数（プレイヤー＋敵 NPC） */
+  readonly totalRacers?: number;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -31,6 +35,7 @@ export class Hud {
   readonly root: HTMLElement;
   private readonly bar: HTMLElement;
   private readonly time: HTMLElement;
+  private readonly place: HTMLElement;
   private readonly score: HTMLElement;
   private readonly combo: HTMLElement;
   private readonly speed: HTMLElement;
@@ -48,6 +53,8 @@ export class Hud {
     const top = el('div', 'hud__top', this.root);
     this.time = el('div', 'hud__time', top);
     this.time.dataset['testid'] = 'hud-time';
+    this.place = el('div', 'hud__place', top);
+    this.place.dataset['testid'] = 'hud-place';
     this.score = el('div', 'hud__score', top);
     this.score.dataset['testid'] = 'hud-score';
     this.combo = el('div', 'hud__combo', this.root);
@@ -78,6 +85,12 @@ export class Hud {
 
   update(s: HudState): void {
     this.text(this.time, formatTime(s.time));
+    this.text(
+      this.place,
+      s.place !== undefined && s.totalRacers !== undefined && s.totalRacers > 1
+        ? `${s.place}/${s.totalRacers}`
+        : '',
+    );
     this.text(this.score, formatScore(s.points));
     this.text(this.speed, `${toKmh(s.speed)} km/h`);
     this.text(

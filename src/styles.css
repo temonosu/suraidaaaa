@@ -159,6 +159,11 @@ body {
   font-size: 24px;
 }
 
+.hud__place {
+  font-size: 22px;
+  color: #7ee8ff;
+}
+
 .hud__combo {
   position: absolute;
   top: calc(env(safe-area-inset-top) + 54px);
