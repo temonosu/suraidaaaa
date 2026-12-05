@@ -47,6 +47,7 @@ import { RoadReliefSampler } from '../snow/relief.ts';
 import { edgeGroundShift, roadReliefOf } from './CourseGround.ts';
 import { carveRate } from '../fx/intensity.ts';
 import { driftTarget, stepDrift, type DriftState } from './sledPose.ts';
+import { Wipe, type WipeRect } from './Wipe.ts';
 import { NearSnow } from '../snow/NearSnow.ts';
 import { SnowUniforms } from '../snow/snowCover.ts';
 import { applySnowSurface } from '../snow/snowSurface.ts';
@@ -119,6 +120,8 @@ export class GameView {
   private sink = 0;
   /** 急旋回の振り出し（002 REQ-SLED-22。描画だけの状態） */
   private readonly drift: DriftState = { amount: 0, velocity: 0 };
+  /** 乗り手とソリを前から映す小窓（007 REQ-FLOW-11） */
+  readonly wipe: Wipe;
   private bankKey = '';
   private readonly world = { x: 0, y: 0, z: 0 };
   private readonly floor = { x: 0, y: 0, z: 0 };
@@ -159,6 +162,19 @@ export class GameView {
       this.carve.object,
     );
     this.screenFx = new ScreenFx(tuning.vfx, tuning.render.antialias ? 4 : 0);
+    // ワイプには、ソリの周りと空・山・光だけを描く。光源の数を本編と同じにして、同じシェーダーを使う
+    this.wipe = new Wipe(tuning.wipe);
+    Wipe.include(
+      this.hemi,
+      this.sun,
+      this.sky.object,
+      this.mountains.object,
+      ...this.sled.objects,
+      this.spray.object,
+      this.sparks.object,
+      this.near.object,
+      this.carve.object,
+    );
 
     this.follow = new FollowCamera(tuning);
     this.follow.camera.add(this.lines.object);
@@ -270,6 +286,7 @@ export class GameView {
     this.drift.amount = 0;
     this.drift.velocity = 0;
     this.sled.rider.reset();
+    this.wipe.reset();
     this.follow.reset(this.target(sim, 1));
     this.render(sim, 1, 0);
   }
@@ -405,6 +422,13 @@ export class GameView {
       center: this.vanishUv,
       time: this.clock,
     });
+    // ワイプは画面効果を通さず、画面の上に描く（REQ-FLOW-11）
+    this.wipe.draw(renderer, this.scene, this.drawSize.x, this.drawSize.y);
+  }
+
+  /** ワイプを描く範囲（キャンバスの左上からの CSS px）。null なら描かない（REQ-FLOW-11） */
+  setWipe(rect: WipeRect | null): void {
+    this.wipe.setRect(rect);
   }
 
   /** 道に沿った座標でのカメラの追う先（003） */
@@ -521,6 +545,8 @@ export class GameView {
       frameDt,
     );
     this.sled.flame.update(flameThrust(speed), boosting, frameDt);
+    // ワイプのカメラはソリの前に付いて動く（REQ-FLOW-11）
+    this.wipe.update(this.sled.objects[0]?.position ?? this.world, here.heading, frameDt);
     const rear = path.toWorld(
       distance - 0.8,
       tgt.x,

@@ -433,6 +433,26 @@ body {
   }
 }
 
+/* ワイプ（007 REQ-FLOW-11）。乗り手とソリを前から映す小窓。中身はキャンバスに描き、ここは枠だけ。
+   HUD の上段（タイム）とコンボの行の下に置く。タッチは受けない */
+.wipe {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 86px);
+  left: calc(env(safe-area-inset-left) + 12px);
+  width: min(30vw, 24vh, 170px);
+  aspect-ratio: 4 / 5;
+  box-sizing: border-box;
+  border: 3px solid rgb(255 255 255 / 92%);
+  border-radius: 3px;
+  box-shadow: 0 2px 10px rgb(16 20 28 / 45%);
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.wipe--show {
+  visibility: visible;
+}
+
 /* 音のオン・オフ（008 REQ-AUDIO-05）。どの画面でも右上に出す。#ui は触れないので、このボタンだけ触れるようにする */
 .sound-toggle {
   position: absolute;

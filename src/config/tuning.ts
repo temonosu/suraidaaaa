@@ -321,6 +321,19 @@ export interface RiderTuning {
   shake: number;
 }
 
+/** 007 design「ワイプ」: 乗り手とソリを前から映す小窓のカメラ */
+export interface WipeTuning {
+  /** 縦の視野角（度） */
+  fov: number;
+  /** ソリの原点からカメラまでの前方の距離（m）と高さ（m） */
+  distance: number;
+  height: number;
+  /** 見る点の高さ（m。ソリの原点から） */
+  lookHeight: number;
+  /** カメラが位置を追う時定数（s） */
+  follow: number;
+}
+
 export interface Tuning {
   /** 001 design: 描画 */
   render: {
@@ -388,6 +401,8 @@ export interface Tuning {
   audio: AudioTuning;
   /** 007 design: 画面の流れ */
   flow: FlowTuning;
+  /** 007 design: ワイプ（REQ-FLOW-11） */
+  wipe: WipeTuning;
   /** 001 design: デモシーン（ゲーム画面では使わない） */
   demo: {
     scrollSpeed: number;
@@ -679,6 +694,13 @@ export const tuning: Tuning = {
     countdown: 3,
     goalDuration: 1.6,
     goalTimeScale: 0.35,
+  },
+  wipe: {
+    fov: 38,
+    distance: 2.8,
+    height: 1.25,
+    lookHeight: 0.45,
+    follow: 0.06,
   },
   demo: {
     scrollSpeed: 20,

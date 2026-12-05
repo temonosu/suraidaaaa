@@ -18,6 +18,7 @@ import { Hud } from '../ui/Hud.ts';
 import { Popups } from '../ui/Popups.ts';
 import { SoundToggle } from '../ui/SoundToggle.ts';
 import type { BestStore, SettingsStore } from '../ui/storage.ts';
+import { WipeFrame } from '../ui/WipeFrame.ts';
 import { INITIAL_FLOW, nextFlow, type FlowEvent, type FlowState, type Phase } from './flow.ts';
 
 export const GAME_NAME = 'ジェットソリ（仮）';
@@ -48,6 +49,7 @@ export class App {
   private readonly screens: GameScreens;
   private readonly popups: Popups;
   private readonly edgeGlow: EdgeGlow;
+  private readonly wipe: WipeFrame;
   private flow: FlowState = INITIAL_FLOW;
   private sim: GameSim;
   private lastRender: number | null = null;
@@ -58,6 +60,7 @@ export class App {
     this.view = new GameView(factory, tuning, deps.snow);
     this.hud = new Hud(ui, tuning.score);
     this.edgeGlow = new EdgeGlow(ui);
+    this.wipe = new WipeFrame(ui);
     this.popups = new Popups(ui);
     this.screens = new GameScreens(ui, GAME_NAME);
     this.input = new SwipeInput(root, tuning.input);
@@ -82,6 +85,17 @@ export class App {
     }
     this.sim = this.newSim();
     this.enter('title', 'title');
+  }
+
+  /** 画面の大きさが変わったとき */
+  resize(aspect: number): void {
+    this.view.setAspect(aspect);
+    this.layoutWipe();
+  }
+
+  /** ワイプの枠の内側を測り、描画に渡す（REQ-FLOW-11） */
+  private layoutWipe(): void {
+    this.view.setWipe(this.wipe.visible ? this.wipe.rect(this.deps.root) : null);
   }
 
   get phase(): Phase {
@@ -109,9 +123,12 @@ export class App {
     const playing = phase === 'playing';
     this.input.setEnabled(playing);
     if (!playing) this.input.cancel();
-    this.hud.setVisible(
-      phase === 'countdown' || phase === 'playing' || phase === 'goal' || phase === 'paused',
-    );
+    const hud =
+      phase === 'countdown' || phase === 'playing' || phase === 'goal' || phase === 'paused';
+    this.hud.setVisible(hud);
+    // ワイプは HUD と同じ画面で出す（REQ-FLOW-11）
+    this.wipe.setVisible(hud);
+    this.layoutWipe();
 
     switch (phase) {
       case 'title': {

@@ -71,18 +71,18 @@ rank       = total ≥ S ? 'S' : total ≥ A ? 'A' : total ≥ B ? 'B' : 'C'
 - HUD の更新は毎フレームだが、値が変わったときだけ `textContent` を書き換える。
 
 ## ワイプ（REQ-FLOW-11）
-- **枠（DOM）**：`ui/WipeFrame.ts` が `#ui` に `.wipe` を置く。位置は CSS で決める：左 12px、上 `env(safe-area-inset-top) + 52px`（HUD の上段の下。コンボの文字は中央なので重ならない）、幅 `min(30vw, 30vh × 0.8, 170px)`、縦横比 4:5、白い枠 3px、角の丸み 3px、影。`pointer-events: none`。表示・非表示は `visibility` で切り替え（隠している間も位置を測れるように）。
+- **枠（DOM）**：`ui/WipeFrame.ts` が `#ui` に `.wipe` を置く。位置は CSS で決める：左 12px、上 `env(safe-area-inset-top) + 86px`（HUD の上段とコンボの行の下。コンボの文字が長いと、上段の下すぐでは重なるため）、幅 `min(30vw, 30vh × 0.8, 170px)`、縦横比 4:5、白い枠 3px、角の丸み 3px、影。`pointer-events: none`。表示・非表示は `visibility` で切り替え（隠している間も位置を測れるように）。
 - **描画**：同じ `WebGLRenderer` で、画面を描いたあとに枠の内側（`clientLeft/Top` から `clientWidth/Height`）だけへ、`setViewport` と `setScissor` で描く。描き先は画面（null）なので、シェーダーは本編の画面用と同じものを使い、新しく作らない（006 NFR-FEEL-02）。画面効果（後処理）は通さない。
 - **描く物の絞り込み**：three のレイヤー 1 を「ワイプ」にする。ソリ（`SledView` の全体と影）、炎、雪しぶき、近くの路面、空、遠くの山、**すべての光源** をレイヤー 1 にも入れ、ワイプのカメラはレイヤー 1 だけを見る。光源の数が本編と同じなので、シェーダーも同じになる。建物・配置物・細氷・光のにじみ・速度線は描かない。
-- **カメラ**：`wipeCameraPose`（純粋）。ソリの位置から、道の向き（heading）の前方 `wipe.distance`、高さ `wipe.height` に置き、ソリの `wipe.lookHeight` の高さを見る。ソリの傾き・振り出しはカメラに入れない（ソリが傾いて見えるように）。視野角 `wipe.fov`。位置は時定数 `wipe.follow` でなめらかに追う（跳んだときに一緒に上がる）。
+- **カメラ**：`wipeCameraPose`（純粋）。ソリの位置から、道の向き（heading）の前方 `wipe.distance`、高さ `wipe.height` に置き、ソリの `wipe.lookHeight` の高さを見る（少し上から見下ろし、前の板の向こうの乗り手の全身と、後ろへ続く道が入る）。ソリの傾き・振り出しはカメラに入れない（ソリが傾いて見えるように）。視野角 `wipe.fov`。位置は時定数 `wipe.follow` でなめらかに追う（跳んだときに一緒に上がる）。
 - **位置の受け渡し**：`App` は画面の大きさが変わったときと、HUD を出す画面に入ったときに `WipeFrame.rect()`（キャンバスに対する CSS px）を測り、`GameView.setWipe(rect | null)` に渡す。`null` のときは描かない。
 
 | キー | 初期値 | 単位 | 説明 |
 |---|---|---|---|
-| `wipe.fov` | 34 | 度 | ワイプのカメラの縦の視野角 |
-| `wipe.distance` | 2.6 | m | ソリの原点からカメラまでの前方の距離 |
-| `wipe.height` | 0.85 | m | カメラの高さ（ソリの原点から） |
-| `wipe.lookHeight` | 0.5 | m | 見る点の高さ（ソリの原点から） |
+| `wipe.fov` | 38 | 度 | ワイプのカメラの縦の視野角 |
+| `wipe.distance` | 2.8 | m | ソリの原点からカメラまでの前方の距離 |
+| `wipe.height` | 1.25 | m | カメラの高さ（ソリの原点から） |
+| `wipe.lookHeight` | 0.45 | m | 見る点の高さ（ソリの原点から） |
 | `wipe.follow` | 0.06 | s | カメラが位置を追う時定数 |
 
 ## テスト用ステージ

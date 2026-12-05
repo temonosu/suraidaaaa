@@ -124,6 +124,14 @@ export function installDebug(opts: DebugOptions): DebugHooks {
   rd.add(rt, 'flinchRoll', 0, 15, 0.5);
   rd.add(rt, 'shake', 0, 0.1, 0.005);
   rd.close();
+  // ワイプのカメラ（007 REQ-FLOW-11）。毎フレーム読む
+  const wp = gui.addFolder('wipe');
+  wp.add(tuning.wipe, 'fov', 20, 70, 1);
+  wp.add(tuning.wipe, 'distance', 1, 6, 0.05);
+  wp.add(tuning.wipe, 'height', 0, 3, 0.05);
+  wp.add(tuning.wipe, 'lookHeight', 0, 1.5, 0.05);
+  wp.add(tuning.wipe, 'follow', 0.01, 0.5, 0.01);
+  wp.close();
   const sn = gui.addFolder('snow');
   const onSnow = (): void => opts.onSnowTuningChange?.();
   const st = tuning.snow;

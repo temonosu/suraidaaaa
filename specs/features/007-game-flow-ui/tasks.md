@@ -12,12 +12,12 @@ updated: 2026-12-04
 - [x] T-FLOW-01 `flow.ts`（状態遷移）と tuning の `flow` セクション (REQ-FLOW-01, REQ-FLOW-02, REQ-FLOW-04, REQ-FLOW-07, REQ-FLOW-09)
 - [x] T-FLOW-02 `finalScore.ts` と `storage.ts` (REQ-FLOW-05, REQ-FLOW-08)
 - [x] T-FLOW-03 HUD、タイトル、カウントダウン、ゴール、リザルト、一時停止の画面 (REQ-FLOW-01, REQ-FLOW-03, REQ-FLOW-06, NFR-FLOW-01)
-- [ ] T-FLOW-05 ワイプ：`WipeFrame`、`Wipe`（レイヤー、カメラ、描画）、`App` と `GameView` の受け渡し、tuning の `wipe` (REQ-FLOW-11) — 🔒 claude@claude/gallant-davinci-larg6o
+- [x] T-FLOW-05 ワイプ：`WipeFrame`、`Wipe`（レイヤー、カメラ、描画）、`App` と `GameView` の受け渡し、tuning の `wipe` (REQ-FLOW-11)
 - [x] T-FLOW-04 `App` で sim・描画・UI・入力をつなぎ、main.ts をデモシーンからゲームに切り替える。テスト用ステージ (REQ-FLOW-01〜10)
 
 ## テスト
 - [x] T-FLOW-10 flow、finalScore、storage の単体テスト (REQ-FLOW-02, REQ-FLOW-04, REQ-FLOW-05, REQ-FLOW-07, REQ-FLOW-08, REQ-FLOW-09)
-- [ ] T-FLOW-12 ワイプの単体テストと E2E (REQ-FLOW-11) — 🔒 claude@claude/gallant-davinci-larg6o
+- [x] T-FLOW-12 ワイプの単体テストと E2E (REQ-FLOW-11)
 - [x] T-FLOW-11 E2E：タイトル → カウントダウン → プレイ → ゴール → リザルト → リトライ／タイトル (REQ-FLOW-01〜04, REQ-FLOW-06, REQ-FLOW-07, REQ-FLOW-10)
 
 ## 手動検証（実機）
@@ -28,7 +28,7 @@ updated: 2026-12-04
 | ワイプの大きさ・位置・映り方が邪魔にならず、楽しい。フレームレートが落ちない | REQ-FLOW-11 | iPhone / Android | | |
 
 ## 完了条件
-- [ ] すべてのタスクが完了している
+- [x] すべてのタスクが完了している
 - [x] 品質ゲートが通る
 - [ ] すべての受け入れ基準を検証済み
 - [ ] status を implemented にし、specs/README.md の一覧を更新した
@@ -38,3 +38,11 @@ updated: 2026-12-04
 ### 2026-12-04 claude@claude/gallant-davinci-larg6o
 - 完了: T-FLOW-01〜04、T-FLOW-10、T-FLOW-11（単体テストと E2E。E2E は縦画面と PC で、テスト用ステージのタイトル→リザルト→リトライ→タイトルを通す）
 - 次にやること: 実機での手動検証（NFR-FLOW-01、REQ-FLOW-09）
+
+### 2026-12-05 claude@claude/gallant-davinci-larg6o（ワイプ）
+- 完了: T-FLOW-05, T-FLOW-12（REQ-FLOW-11）
+- 左上に、乗り手とソリを前から映すワイプ。同じ renderer で、画面を描いたあとに枠の内側だけへシザーで描く。three のレイヤー 1 に、ソリ周り・空・山・光源だけを入れる（建物・配置物は描かない）
+- 位置は HUD の上段とコンボの行の下（上 86px）。上段のすぐ下では、長いコンボの文字と重なったため
+- カメラの値は画面写真で比べて決めた（fov 38、距離 2.8m、高さ 1.25m、見る高さ 0.45m）。開発ビルドの lil-gui に `wipe` フォルダー
+- 手動検証が必要: 実機でワイプの大きさ・位置・映り方と、フレームレートが落ちないこと
+
