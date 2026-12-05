@@ -12,10 +12,12 @@ updated: 2026-12-04
 - [x] T-FLOW-01 `flow.ts`（状態遷移）と tuning の `flow` セクション (REQ-FLOW-01, REQ-FLOW-02, REQ-FLOW-04, REQ-FLOW-07, REQ-FLOW-09)
 - [x] T-FLOW-02 `finalScore.ts` と `storage.ts` (REQ-FLOW-05, REQ-FLOW-08)
 - [x] T-FLOW-03 HUD、タイトル、カウントダウン、ゴール、リザルト、一時停止の画面 (REQ-FLOW-01, REQ-FLOW-03, REQ-FLOW-06, NFR-FLOW-01)
+- [ ] T-FLOW-05 ワイプ：`WipeFrame`、`Wipe`（レイヤー、カメラ、描画）、`App` と `GameView` の受け渡し、tuning の `wipe` (REQ-FLOW-11) — 🔒 claude@claude/gallant-davinci-larg6o
 - [x] T-FLOW-04 `App` で sim・描画・UI・入力をつなぎ、main.ts をデモシーンからゲームに切り替える。テスト用ステージ (REQ-FLOW-01〜10)
 
 ## テスト
 - [x] T-FLOW-10 flow、finalScore、storage の単体テスト (REQ-FLOW-02, REQ-FLOW-04, REQ-FLOW-05, REQ-FLOW-07, REQ-FLOW-08, REQ-FLOW-09)
+- [ ] T-FLOW-12 ワイプの単体テストと E2E (REQ-FLOW-11) — 🔒 claude@claude/gallant-davinci-larg6o
 - [x] T-FLOW-11 E2E：タイトル → カウントダウン → プレイ → ゴール → リザルト → リトライ／タイトル (REQ-FLOW-01〜04, REQ-FLOW-06, REQ-FLOW-07, REQ-FLOW-10)
 
 ## 手動検証（実機）
@@ -23,9 +25,10 @@ updated: 2026-12-04
 |---|---|---|---|---|
 | 文字が読める | NFR-FLOW-01 | iPhone / Android | | |
 | 一時停止と再開（アプリ切り替え） | REQ-FLOW-09 | iPhone / Android | | |
+| ワイプの大きさ・位置・映り方が邪魔にならず、楽しい。フレームレートが落ちない | REQ-FLOW-11 | iPhone / Android | | |
 
 ## 完了条件
-- [x] すべてのタスクが完了している
+- [ ] すべてのタスクが完了している
 - [x] 品質ゲートが通る
 - [ ] すべての受け入れ基準を検証済み
 - [ ] status を implemented にし、specs/README.md の一覧を更新した

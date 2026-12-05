@@ -22,6 +22,7 @@ UI はすべて `#ui` の中の DOM で作る。`#ui` は `pointer-events: none`
 | REQ-FLOW-06 | `ui/screens.ts` の `ResultScreen` |
 | REQ-FLOW-08 | `ui/storage.ts`（`localStorage` を try/catch で包む） |
 | REQ-FLOW-10 | `SwipeInput.onSwipe` だけで遷移する |
+| REQ-FLOW-11 | `ui/WipeFrame.ts`（枠の DOM と位置）、`render/game/Wipe.ts`（カメラ、描く物の絞り込み、描画）、`GameView.draw`、`App`（表示する画面と、枠の位置を描画に渡す） |
 
 ## 状態遷移
 ```
@@ -69,6 +70,21 @@ rank       = total ≥ S ? 'S' : total ≥ A ? 'A' : total ≥ B ? 'B' : 'C'
 - 文字は 14px 以上、白文字に濃い縁取り（`text-shadow`）。
 - HUD の更新は毎フレームだが、値が変わったときだけ `textContent` を書き換える。
 
+## ワイプ（REQ-FLOW-11）
+- **枠（DOM）**：`ui/WipeFrame.ts` が `#ui` に `.wipe` を置く。位置は CSS で決める：左 12px、上 `env(safe-area-inset-top) + 52px`（HUD の上段の下。コンボの文字は中央なので重ならない）、幅 `min(30vw, 30vh × 0.8, 170px)`、縦横比 4:5、白い枠 3px、角の丸み 3px、影。`pointer-events: none`。表示・非表示は `visibility` で切り替え（隠している間も位置を測れるように）。
+- **描画**：同じ `WebGLRenderer` で、画面を描いたあとに枠の内側（`clientLeft/Top` から `clientWidth/Height`）だけへ、`setViewport` と `setScissor` で描く。描き先は画面（null）なので、シェーダーは本編の画面用と同じものを使い、新しく作らない（006 NFR-FEEL-02）。画面効果（後処理）は通さない。
+- **描く物の絞り込み**：three のレイヤー 1 を「ワイプ」にする。ソリ（`SledView` の全体と影）、炎、雪しぶき、近くの路面、空、遠くの山、**すべての光源** をレイヤー 1 にも入れ、ワイプのカメラはレイヤー 1 だけを見る。光源の数が本編と同じなので、シェーダーも同じになる。建物・配置物・細氷・光のにじみ・速度線は描かない。
+- **カメラ**：`wipeCameraPose`（純粋）。ソリの位置から、道の向き（heading）の前方 `wipe.distance`、高さ `wipe.height` に置き、ソリの `wipe.lookHeight` の高さを見る。ソリの傾き・振り出しはカメラに入れない（ソリが傾いて見えるように）。視野角 `wipe.fov`。位置は時定数 `wipe.follow` でなめらかに追う（跳んだときに一緒に上がる）。
+- **位置の受け渡し**：`App` は画面の大きさが変わったときと、HUD を出す画面に入ったときに `WipeFrame.rect()`（キャンバスに対する CSS px）を測り、`GameView.setWipe(rect | null)` に渡す。`null` のときは描かない。
+
+| キー | 初期値 | 単位 | 説明 |
+|---|---|---|---|
+| `wipe.fov` | 34 | 度 | ワイプのカメラの縦の視野角 |
+| `wipe.distance` | 2.6 | m | ソリの原点からカメラまでの前方の距離 |
+| `wipe.height` | 0.85 | m | カメラの高さ（ソリの原点から） |
+| `wipe.lookHeight` | 0.5 | m | 見る点の高さ（ソリの原点から） |
+| `wipe.follow` | 0.06 | s | カメラが位置を追う時定数 |
+
 ## テスト用ステージ
 URL に `?stage=test` を付けると、長さ 400m の短いステージ（`src/data/stages/test.json`）で遊べるようにする。E2E テストでゴールとリザルトまで確かめるため。通常のプレイには影響しない。
 
@@ -97,6 +113,7 @@ URL に `?stage=test` を付けると、長さ 400m の短いステージ（`src
 | REQ-FLOW-01 | e2e | タイトルが表示され、スワイプでカウントダウンになる |
 | REQ-FLOW-02 | unit, e2e | 3秒で playing に遷移。カウントダウン中は入力無効 |
 | REQ-FLOW-03 | e2e | HUD の各要素が表示され、時間が進む |
+| REQ-FLOW-11 | unit, e2e | `wipeCameraPose`（ソリの前方・道の向き・高さ）、ビューポートの上下の変換／タイトルでは隠れ、プレイ中は左上に出て HUD の上段と重ならない。プレイ中に新しいシェーダーを作らない（既存の flow の E2E） |
 | REQ-FLOW-04 | unit, e2e | ゴールでタイムが確定し、操作が無効になる |
 | REQ-FLOW-05 | unit | スコアの計算とランクの境界 |
 | REQ-FLOW-06 | e2e | テスト用ステージでリザルトまで進み、内訳が表示される |
