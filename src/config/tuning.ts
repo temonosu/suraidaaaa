@@ -698,7 +698,7 @@ export const tuning: Tuning = {
     recover: 0,
     stampOffset: 0.5,
     fieldCols: 512,
-    fieldRows: 512,
+    fieldRows: 1024,
     fieldCellS: 0.04,
     bankHeight: 0.4,
     bankCrest: 0.35,
