@@ -352,7 +352,7 @@ export const tuning: Tuning = {
     lateralTau: 0.18,
     heightFollow: 0.6,
     fov: 62,
-    dollyPull: 0.3,
+    dollyPull: 0.5,
     dollySpeedLow: 20,
     dollySpeedHigh: 65,
     dollyTau: 0.35,
