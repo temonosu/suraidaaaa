@@ -24,6 +24,10 @@ updated: 2026-12-04
 - [x] T-SNOW-19 `look.ts`（ACES、露出、太陽の向き）、tuning の `light`、GameView の光、画面効果の後処理のトーンマッピング (REQ-SNOW-08)
 - [x] T-SNOW-21 `relief.ts`、道路と地面のジオメトリ、近くの路面、ソリ・雪煙・障害物の高さへの起伏の反映、tuning の追加分 (REQ-SNOW-09, REQ-SNOW-05, REQ-SNOW-06)
 - [x] T-SNOW-23 ソリの底全体の筆、ソリの前の端から押す、ソリの沈み込み、雪の深さ 0.18m (REQ-SNOW-03)
+- [ ] T-SNOW-25 `sky.ts`（`SkyDome`、`DistantMountains`、`buildMountainRing`）、背景とフォグの色、tuning の `light` の色 (REQ-SNOW-10, NFR-SNOW-02) — 🔒 claude@claude/gallant-davinci-larg6o
+- [ ] T-SNOW-26 朝の光の色（太陽、空の光）と、`sunShadow`・`SledView` の長い影 (REQ-SNOW-11) — 🔒 claude@claude/gallant-davinci-larg6o
+- [ ] T-SNOW-27 `DiamondDust`（細氷のきらめき） (REQ-SNOW-12, NFR-SNOW-02) — 🔒 claude@claude/gallant-davinci-larg6o
+- [ ] T-SNOW-28 `LightLeak`（光のにじみと周辺減光） (REQ-SNOW-13, NFR-SNOW-02) — 🔒 claude@claude/gallant-davinci-larg6o
 
 ## テスト
 - [x] T-SNOW-10 snowAmount、hasSnowCover、decorate、TrailPoints、carveRate の単体テスト (REQ-SNOW-01, REQ-SNOW-03, REQ-SNOW-04)
@@ -34,6 +38,7 @@ updated: 2026-12-04
 - [x] T-SNOW-20 SnowField（R・G）、snowShading、look の単体テスト。palette のテストの削除 (REQ-SNOW-03, REQ-SNOW-07, REQ-SNOW-08)
 - [x] T-SNOW-22 roadRelief、fieldRelief、起伏を乗せた地面と道路の単体テスト (REQ-SNOW-09)
 - [x] T-SNOW-24 SnowField のソリの底全体の筆の単体テスト (REQ-SNOW-03)
+- [ ] T-SNOW-29 buildMountainRing、sunShadow、wrapInBox、sunFacing の単体テスト (REQ-SNOW-10〜13) — 🔒 claude@claude/gallant-davinci-larg6o
 
 ## 手動検証（実機）
 | 項目 | 対応 | 端末 | 結果 | 日付 |

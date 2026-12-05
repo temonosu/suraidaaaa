@@ -2,7 +2,7 @@
 id: 012-snow
 status: approved
 approved_by: delegated   # 人間の委任によりエージェントが承認（要レビュー）
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 # 012 雪の表現 — 設計
@@ -28,6 +28,11 @@ updated: 2026-12-04
 | REQ-SNOW-09 | `render/snow/relief.ts`（`roadRelief`、`fieldRelief`、純粋）、`CourseGround`、`NearSnow`、`GameView`（ソリと雪煙）、`EntityView` |
 | REQ-SNOW-04 | `render/fx/intensity.ts` の `carveRate`、`render/fx/CarveSpray.ts`、006 の `SnowSpray`（接地位置の雪しぶき） |
 | NFR-SNOW-01 | 上記の作り方。マテリアルは起動時のタイトル画面の描画でコンパイルされる |
+| REQ-SNOW-10 | `render/scene/sky.ts`（`SkyDome`、`DistantMountains`、`buildMountainRing`（純粋））、`GameView` のフォグの色 |
+| REQ-SNOW-11 | `GameView` の光の色（`light` の色）、`render/game/sunShadow.ts`（`sunShadow`、純粋）、`SledView` の影 |
+| REQ-SNOW-12 | `render/fx/DiamondDust.ts`（`wrapInBox`（純粋）と GLSL） |
+| REQ-SNOW-13 | `render/fx/LightLeak.ts`（`sunFacing`（純粋）と画面全体の板） |
+| NFR-SNOW-02 | 空・雪山・細氷・光のにじみはそれぞれメッシュ1つ。頂点は起動時に作り、毎フレームは uniform と位置だけ変える |
 
 ## 上向きの面の雪（REQ-SNOW-01）
 - 対象：アセットの分類が `env`（道路、路面標示、道の外の地面、電線を除く）と `obs`。`player`、`pickup`、`gimmick` は対象外（`hasSnowCover(id)`）。
@@ -82,6 +87,65 @@ updated: 2026-12-04
 - 太陽：`sunDirection(elevation, azimuth)` = (cos e × sin a, sin e, −cos e × cos a)。方位はワールドの −z（コースの始まりの進む向き）から +x の向きへの角度。初期値は高度 `light.sunElevation` = 22°、方位 `light.sunAzimuth` = 60°（右前方からの斜光。溝の壁に光と陰が付き、前方を見るとハーフベクトルが地面に近くきらめきが出る）
 - 太陽の強さ `light.sunIntensity`、空の光（`HemisphereLight`）の強さ `light.hemiIntensity` で明るさを合わせる
 - 雪以外の物（家、ソリなど）にも同じトーンマッピングと太陽が効く
+
+## 晴れた雪山の朝（REQ-SNOW-10〜13。ADR 0008）
+新しいシェーダーは、ほかのマテリアルと同じく `#include <tonemapping_fragment>` と `#include <colorspace_fragment>` を通す（画面と後処理のターゲットで同じに見える）。色は tuning の 16 進（sRGB）を `Color` に入れ、線形の値として渡す。
+
+### 空（`SkyDome`）
+- 半径 140m の球の内側（`BackSide`）。毎フレーム、カメラの位置に置く。`depthWrite: false`、`fog: false`、`renderOrder = -2`、視錐台の省略なし。
+- 視線の向き d（単位ベクトル）、高さ h = d.y、太陽の向き L として：
+  ```
+  up    = smoothstep(0, 0.55, h)
+  col   = mix(skyHorizon, skyZenith, up^0.8)
+  s     = max(dot(d, L), 0)
+  col   = mix(col, sunTint, s^3 · (1 − 0.7·up) · 0.65 · smoothstep(0, 0.08, h))   // 太陽の側の杏色（地平線ちょうどは霞の色のまま）
+  col  += sunTint · s^24 · 0.6 · smoothstep(−0.02, 0.05, h)                       // 太陽のまわりのにじみ
+  col  += sunColor · smoothstep(0.9993, 0.9997, s) · 6                            // 太陽の円
+  col   = mix(skyHorizon, col, smoothstep(−0.03, 0.02, h))                        // 地平線より下は霞の色
+  ```
+- シーンの背景色とフォグの色は `light.skyHorizon` にする（遠くの物が地平線の霞に溶ける）。
+
+### 遠くの雪山（`DistantMountains`、`buildMountainRing`）
+- `buildMountainRing(seed)`（純粋）：2列の稜線（奥の列：半径 135m、高さ 12〜30m、前の列：半径 112m、高さ 6〜18m）。方位 0〜360° を 1 列 96 点に分け、高さは決まった擬似乱数の大きな山と小さな起伏の和（最初と最後の点が同じ高さで閉じる）。
+  - 各点に、稜線（高さ H）、肩（半径 −0.08·R、高さ 0.35·H、位置を少しずらす）、裾（半径 −0.16·R、高さ −8m）の3段の頂点を置き、2段の三角形の帯にする。頂点は共有しない（面ごとの法線で、ローポリの面が太陽の当たり方で塗り分けられる）。
+  - 属性：`position`、`normal`（面の法線）、`aLayer`（0 奥、1 前）、`aHeight`（裾 0〜稜線 1）。奥の列の三角形を先に並べる（前の列が上に描かれる）。
+- 毎フレーム、カメラの位置に置く（無限に遠い物）。`depthWrite: false`、`renderOrder = -1`（空の次、ステージの物より先に描くので、ステージの物は常に手前に描かれる）。
+- 色：
+  ```
+  lit  = max(dot(n, L), 0)
+  c    = mountainSnow · (skyLight·0.55 + sunColor·lit·0.9)
+  c    = mix(c · (0.55, 0.62, 0.75), c, smoothstep(0.15, 0.6, aHeight))   // 麓は林で暗く青い
+  haze = max(aLayer == 奥 ? 0.55 : 0.35, 1 − smoothstep(0, 0.35, aHeight))
+  c    = mix(c, skyHorizon, haze)                                        // 空気遠近。裾は霞の色に溶ける
+  ```
+
+### 朝の光の色（REQ-SNOW-11）
+- 太陽（`DirectionalLight`）の色 `light.sunColor`（朝日の金色）、空の光（`HemisphereLight`）の空の色 `light.skyLight`（青）、地面の色 `light.groundLight`（雪の照り返しの淡い暖色）。
+- ソリの影：`sunShadow(elevation, azimuth, height)`（純粋）は、太陽と逆向きの水平の単位ベクトル（ワールド）と、影の長さ `height / tan(elevation)`（最大 4m）を返す。高さは `light.shadowHeight`（ソリと乗り手の高さの目安）。
+  - `SledView` の影は、中心から外へ薄くなる楕円（起動時に作る 64 × 64 のアルファのテクスチャ）。色は青みの黒（朝の陰）。幅の半径 0.5m、長さの半径 0.55m + 長さ/2、中心を長さ/2 だけ影の向きへずらす。
+  - 向きは、路面の傾き（勾配とバンク）の面の中で、ワールドの影の向きに合わせる（`rotation.set(pitch, −heading, bank)` の後に、面の中で `影の方位 + heading` だけ回す。ずらす量も面の中で回して足す）。高く跳ぶほど薄く小さくするのは今のまま。
+
+### 細氷のきらめき（`DiamondDust`）
+- `Points` 1つ、粒 `light.dustCount` 個。頂点の `position` には 0..1 の種を入れる（起動時に決まった擬似乱数で作る）。
+- 粒の範囲は、カメラの前方 14m を中心にした箱（幅 24m、高さ 10m、奥行き 36m。ワールドの軸に沿う）。粒のワールド位置は `wrapInBox(種 · 箱 + ゆっくりした漂い, 中心, 箱)`：中心からのずれを箱の大きさで折り返す（`mod`）。粒はワールドに止まっているので、ソリが走ると後ろへ流れる。
+- 大きさ：画面の縦の画素数と視野角から、1m が何画素かを求め（`uPxPerUnit`）、`light.dustSize` m の粒を、1.5〜8 画素（端末の画素比を掛ける）に収める。
+- 明るさ：
+  ```
+  twinkle = max(sin(時間·(2〜5) + 種·40), 0)^24          // 粒ごとに時々光る
+  sunward = 0.4 + 0.6 · max(dot(視線, L), 0)^2            // 太陽の側ほど光る
+  a       = (0.18 + 1.6·twinkle·sunward) · 箱の端で薄く · カメラから 2〜5m で薄く
+  ```
+  光ったときは十字のきらめき（丸い点に細い十字を足す）にする。色は暖かい白。加算合成（乗算済みの色、覆う割合 0）。
+
+### 光のにじみと周辺減光（`LightLeak`）
+- 画面全体の板1枚（頂点シェーダーで画面の座標をそのまま出す）。`depthTest: false`、`depthWrite: false`、`renderOrder = 1000`、視錐台の省略なし。乗算済みの色の通常の合成（下の色 × (1 − a) + 色）。
+- 毎フレーム、太陽の向きをカメラで画面の座標（NDC）へ写し、`sunFacing(カメラの前方と太陽の向きの内積)` を掛ける（太陽が真横より後ろなら 0、前ほど 1）。
+  ```
+  d     = (画面の位置 − 太陽の画面の位置) · (縦横比, 1)
+  glow  = 0.6·exp(−0.9·|d|²) + 0.4·exp(−1.6·|d|)
+  色    = sunTint · light.leak · sunFacing · glow
+  a     = light.vignette · smoothstep(0.55, 1.45, |画面の位置 · (1, 0.8)|)
+  ```
 
 ## 雪の厚み（REQ-SNOW-05）
 - 道の外の地面を、平らな帯から「断面を持つ帯」に変える（`buildBankedGround`。メッシュは1つのまま）。道幅の内側には地面を作らない（道路と重ならない）
@@ -223,12 +287,29 @@ updated: 2026-12-04
 | `light.sunAzimuth` | 60 | 度 | 太陽の方位（ワールドの −z から +x の向きへ） |
 | `light.sunIntensity` | 1.9 | 強さ | 太陽（`DirectionalLight`）の強さ |
 | `light.hemiIntensity` | 2.0 | 強さ | 空の光（`HemisphereLight`）の強さ |
+| `light.sunColor` | 0xffd3a8 | 色 | 太陽の色（朝日の金色。REQ-SNOW-11） |
+| `light.skyLight` | 0xa8c3ee | 色 | 空の光の空の色（青） |
+| `light.groundLight` | 0xf3e3d3 | 色 | 空の光の地面の色（雪の照り返し） |
+| `light.skyZenith` | 0x6f9bd8 | 色 | 空の上の色（REQ-SNOW-10） |
+| `light.skyHorizon` | 0xdde3ee | 色 | 地平線の霞の色。背景とフォグの色にも使う |
+| `light.sunTint` | 0xffc79a | 色 | 太陽の側の空の杏色、雪山の朝日、光のにじみの色 |
+| `light.mountainSnow` | 0xf4f6fb | 色 | 遠くの雪山の雪の色 |
+| `light.shadowHeight` | 0.9 | m | ソリの影の長さを決める高さ |
+| `light.dustCount` | 240 | 個 | 細氷の粒の数（REQ-SNOW-12） |
+| `light.dustSize` | 0.035 | m | 細氷の粒の大きさ |
+| `light.leak` | 0.45 | 倍 | 光のにじみの強さ（REQ-SNOW-13） |
+| `light.vignette` | 0.22 | 割合 | 周辺減光の強さ |
 
 ## テスト方針
 | REQ | 種類 | 内容 |
 |---|---|---|
 | REQ-SNOW-01 | unit | `snowAmount` が上向きほど多く、横・下向きは 0。`hasSnowCover` の対象。`ModelFactory` の decorate が対象にだけ効き、ソリのマテリアルは変わらない |
 | REQ-SNOW-07 | unit / e2e / manual | `wrapDiffuse`（裏側まで回り込む、wrap 0 で通常の拡散）、`rimLight`（斜めほど強い、R で弱まる）、`packedAmount`。見た目は実機 |
+| REQ-SNOW-10 | unit / e2e / manual | `buildMountainRing`：決まった形、2列、高さの範囲、ぐるりと閉じる、奥の列が先。見た目は実機 |
+| REQ-SNOW-11 | unit / manual | `sunShadow`：太陽と逆向き、低いほど長い、上限。見た目は実機 |
+| REQ-SNOW-12 | unit / e2e / manual | `wrapInBox`：どんな位置も箱の中に折り返す、箱の中は変わらない。見た目は実機 |
+| REQ-SNOW-13 | unit / e2e / manual | `sunFacing`：後ろで 0、前で 1、単調。見た目は実機 |
+| NFR-SNOW-02 | e2e / manual | 既存の E2E（シェーダーのエラーがない、プレイ中に新しいシェーダーを作らない）。デバッグ表示のドローコール、実機の FPS |
 | REQ-SNOW-08 | unit / e2e / manual | `applyLook` が ACES・露出・sRGB を設定する、`sunDirection` の高度と方位、調整値の露出が 0.85〜0.90。見た目は実機 |
 | REQ-SNOW-02 | e2e / manual | 既存の E2E（シェーダーのエラーが出ない）。見た目は実機 |
 | REQ-SNOW-05 | unit | `bankHeight`：道の端で 0、頂上で最大、遠くで fieldHeight。`bankJitter` が範囲内で決まった値。`buildBankedGround`：道幅の内側に頂点がない、道の端の頂点の高さが道路と同じ |
