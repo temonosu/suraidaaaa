@@ -12,7 +12,7 @@ import {
 import type { AssetId } from '../../config/assets.ts';
 import type { Tuning } from '../../config/tuning.ts';
 import { buildTileLayout, type Placement } from '../game/sceneryLayout.ts';
-import { RIDER_SEAT } from '../game/SledView.ts';
+import { RiderView } from '../game/RiderView.ts';
 import type { InstancedModel, ModelFactory } from '../models/ModelFactory.ts';
 
 interface InstancedGroup {
@@ -85,9 +85,8 @@ export class DemoScene {
 
   private addSled(factory: ModelFactory): void {
     const sled = factory.create('player.sled');
-    const rider = factory.create('player.rider');
-    rider.position.set(...RIDER_SEAT);
-    sled.add(rider);
+    // 乗り手は座った姿勢のまま（002 REQ-SLED-23）
+    sled.add(new RiderView(factory, this.tuning).object);
     // 足元の丸い影
     const shadow = new Mesh(
       new CircleGeometry(0.55, 16).rotateX(-Math.PI / 2),

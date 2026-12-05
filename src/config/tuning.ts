@@ -297,6 +297,30 @@ export interface FlickTuning {
   swipeMinDistance: number;
 }
 
+/** 002 design「乗り手」: 乗り手の姿勢と反動 */
+export interface RiderTuning {
+  /** 姿勢の重みが目標に近づく時定数（s。REQ-SLED-27） */
+  blendTime: number;
+  /** 横の速さが上限のときの上体の傾き（rad） */
+  leanRoll: number;
+  /** 急旋回で足す傾き（rad）と、曲がる向きへのひねり（rad） */
+  sharpRoll: number;
+  sharpTwist: number;
+  /** ブースト中の前かがみ（rad） */
+  tuck: number;
+  /** 横の加速度による上体の揺れ（rad/(m/s²)） */
+  swayPerAccel: number;
+  /** 反動のばねの固有角振動数（rad/s）と減衰比 */
+  springFreq: number;
+  springDamping: number;
+  /** 衝突でつんのめる速さ、着地で沈み込む速さ、ニアミスで身をすくめる速さ（rad/s） */
+  crashPitch: number;
+  landDip: number;
+  flinchRoll: number;
+  /** 最高速での細かい揺れの大きさ（rad） */
+  shake: number;
+}
+
 export interface Tuning {
   /** 001 design: 描画 */
   render: {
@@ -326,6 +350,8 @@ export interface Tuning {
     driftFreq: number;
     driftDamping: number;
   };
+  /** 002 design: 乗り手の姿勢（REQ-SLED-24〜27） */
+  rider: RiderTuning;
   /** 003 design: 追従カメラ */
   camera: CameraTuning;
   /** 004 design: ステージ生成 */
@@ -420,6 +446,20 @@ export const tuning: Tuning = {
     driftRoll: 0.2,
     driftFreq: 13,
     driftDamping: 0.45,
+  },
+  rider: {
+    blendTime: 0.12,
+    leanRoll: 0.35,
+    sharpRoll: 0.3,
+    sharpTwist: 0.45,
+    tuck: 0.55,
+    swayPerAccel: 0.012,
+    springFreq: 11,
+    springDamping: 0.4,
+    crashPitch: 14,
+    landDip: 5,
+    flinchRoll: 5,
+    shake: 0.025,
   },
   camera: {
     offsetY: 3.2,

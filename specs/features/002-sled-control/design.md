@@ -208,10 +208,11 @@ x    += vx * dt
 ### 読み込み（REQ-SLED-23）
 - `ModelFactory.preload` は、glTF に `SkinnedMesh` があれば、元のシーンも残す。`createSkinned(id)` は、それを `SkeletonUtils.clone` で複製して返す（骨格がなければ `null`）。`create(id)` は今までどおり（T ポーズの固い形）。
 - `RiderView` は `createSkinned('player.rider')` があればそれを使い、なければ `create('player.rider')`（仮アセットのカプセル）を置いて、上体の傾きだけを体全体の回転で表す。
-- 骨のない仮アセットのときは、姿勢の計算をしない。
+- 骨のない仮アセットのときは、骨の回転は計算せず、混ぜた姿勢の傾き（roll × 0.6）・曲げ（bend × 0.5）・ひねり（twist × 0.5）を体全体の回転にする。
+- 開発ビルドの lil-gui に `rider` フォルダーを置き、調整値をその場で変えられるようにする。
 - `SkinnedMesh` は、骨を動かすと元の範囲からはみ出すので、視錐台カリングを切る（`frustumCulled = false`）。
 - 座席：ソリの原点から `(0, 0.2, 0.22)` に、乗り手の原点（足元）を置く（ソリの床は高さ 0.19m、背もたれは z = 0.4m）。座った腰の高さは姿勢で決める（`Hips` を下げる）。
-- テクスチャ：届いた glb のテクスチャは 4096 × 4096（JPEG 4.0MB）。画面の乗り手は縦 150px 程度なので、1024 × 1024 に縮めて glb に入れ直す（約 0.3MB）。スマホの GPU メモリ（4096² は mipmap 込みで約 90MB）と、ダウンロード量のため。元の大きさは `blender/tonakai_tento_fixed.blend` に残る。
+- テクスチャ：届いた glb のテクスチャは 4096 × 4096（JPEG 4.0MB）。画面の乗り手は縦 150px 程度なので、1024 × 1024（JPEG 品質 88、0.32MB）に縮めて glb に入れ直した（glb 全体は 4.6MB → 0.93MB）。スマホの GPU メモリ（4096² は mipmap 込みで約 90MB）と、ダウンロード量のため。元の大きさは `blender/tonakai_tento_fixed.blend` に残る。
 
 ### 姿勢の表し方
 姿勢（ポーズ）は、**乗り手の空間**（乗り手の原点から。右 +X、上 +Y、後ろ +Z）での値の組で表す。
@@ -255,7 +256,7 @@ x    += vx * dt
 | `rider.swayPerAccel` | 0.012 | rad/(m/s²) | 0–0.05 | 横の加速度による上体の揺れ（最大 ±0.35 rad） |
 | `rider.springFreq` | 11 | rad/s | 4–30 | 反動のばねの固有角振動数 |
 | `rider.springDamping` | 0.4 | — | 0.1–1 | 反動のばねの減衰比（小さいほど揺れが残る） |
-| `rider.crashPitch` | 9 | rad/s | 0–20 | 衝突で前へつんのめる速さ |
+| `rider.crashPitch` | 14 | rad/s | 0–25 | 衝突で前へつんのめる速さ |
 | `rider.landDip` | 5 | rad/s | 0–15 | 着地の沈み込みの速さ（浮いていた時間 0.9s 以上で最大） |
 | `rider.flinchRoll` | 5 | rad/s | 0–15 | ニアミスで身をすくめる速さ |
 | `rider.shake` | 0.025 | rad | 0–0.1 | 最高速での細かい揺れの大きさ |

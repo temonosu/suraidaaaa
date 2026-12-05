@@ -11,6 +11,7 @@ import {
 import type { Tuning } from '../../config/tuning.ts';
 import { JetFlame } from '../fx/JetFlame.ts';
 import type { ModelFactory } from '../models/ModelFactory.ts';
+import { RiderView } from './RiderView.ts';
 import { driftTilt, sledPitch, sledTilt } from './sledPose.ts';
 import { sunShadow } from './sunShadow.ts';
 
@@ -35,8 +36,6 @@ export interface SledPose {
   readonly drift?: number;
 }
 
-/** 乗り手を置く座席の位置（player.sled.glb の座面。ソリの原点から） */
-export const RIDER_SEAT: readonly [number, number, number] = [0, 0.2, 0.15];
 /** 足元の影の長さの方向の半径（m。太陽の影の長さの半分を足す）と幅の半径。ソリのモデル（幅 0.86m、長さ 1.0m）に合わせる */
 const SHADOW_RADIUS = 0.55;
 const SHADOW_HALF_WIDTH = 0.5;
@@ -66,6 +65,8 @@ function softDisc(size = 64): DataTexture {
 export class SledView {
   readonly objects: Object3D[];
   readonly flame = new JetFlame();
+  /** ソリに座る乗り手（REQ-SLED-23〜27） */
+  readonly rider: RiderView;
   private readonly body = new Group();
   private readonly shadow: Mesh;
   private readonly tuning: Tuning;
@@ -74,8 +75,8 @@ export class SledView {
   constructor(factory: ModelFactory, tuning: Tuning) {
     this.tuning = tuning;
     const sled = factory.create('player.sled');
-    const rider = factory.create('player.rider');
-    rider.position.set(...RIDER_SEAT);
+    this.rider = new RiderView(factory, tuning);
+    const rider = this.rider.object;
     // ジェットエンジンはソリのモデルに含まれる（左右の後ろ。炎の噴射口は JetFlame の NOZZLES）
     this.body.add(sled, rider, this.flame.object);
     // ソリと乗り手は影の後に描く（影がソリに重ならない）

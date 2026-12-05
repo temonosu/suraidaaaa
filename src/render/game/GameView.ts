@@ -269,6 +269,7 @@ export class GameView {
     this.carve.clear();
     this.drift.amount = 0;
     this.drift.velocity = 0;
+    this.sled.rider.reset();
     this.follow.reset(this.target(sim, 1));
     this.render(sim, 1, 0);
   }
@@ -318,10 +319,35 @@ export class GameView {
       this.entities?.handleEvent(ev, sim.sled.x);
       handleScreenFxEvent(this.fxState, ev, sim.entities, sim.sled.x, this.tuning.vfx);
       if (ev.type === 'scrape') this.scrape(sim, ev.side);
+      this.riderReact(sim, ev);
       // ニアミスの後のひと伸び：視野角を一気に広げる（REQ-FEEL-14）
       if (ev.type === 'surge') this.follow.kickFov(this.tuning.feel.surgeFovKick);
       const amount = trauma(ev);
       if (amount > 0) this.follow.shake(amount);
+    }
+  }
+
+  /** 出来事による乗り手の反動（REQ-SLED-25） */
+  private riderReact(sim: GameSim, ev: GameEvent): void {
+    const rider = this.sled.rider;
+    switch (ev.type) {
+      case 'crash':
+        rider.kick({ kind: 'crash' });
+        break;
+      case 'land':
+        rider.kick({ kind: 'land' });
+        break;
+      case 'jump':
+      case 'hop':
+        rider.kick({ kind: 'jump' });
+        break;
+      case 'nearMiss': {
+        const e = sim.entities[ev.entityId];
+        rider.kick({ kind: 'nearMiss', side: e ? e.x - sim.sled.x : 0 });
+        break;
+      }
+      default:
+        break;
     }
   }
 
@@ -481,6 +507,19 @@ export class GameView {
       tilt: this.relief ? this.relief.tilt(distance) : 0,
       drift: this.drift.amount,
     });
+    // 乗り手の姿勢（REQ-SLED-24〜27）
+    this.sled.rider.update(
+      {
+        vx: tgt.vx,
+        maxVx: sledT.maxLateralSpeed,
+        sharp: sharp ? sim.sled.dashDir : 0,
+        boosting,
+        airborne: sim.airborne,
+        finished: sim.finished,
+        speedRatio: speed / Math.max(sledT.cruiseSpeed, 1),
+      },
+      frameDt,
+    );
     this.sled.flame.update(flameThrust(speed), boosting, frameDt);
     const rear = path.toWorld(
       distance - 0.8,

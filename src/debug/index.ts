@@ -108,6 +108,22 @@ export function installDebug(opts: DebugOptions): DebugHooks {
   sl.add(tuning.sledView, 'driftRoll', 0, 0.6, 0.05);
   sl.add(tuning.sledView, 'driftFreq', 2, 30, 0.5);
   sl.add(tuning.sledView, 'driftDamping', 0.1, 1.5, 0.05);
+  // 乗り手の姿勢と反動（002 REQ-SLED-24〜27）。毎フレーム読む
+  const rd = gui.addFolder('rider');
+  const rt = tuning.rider;
+  rd.add(rt, 'blendTime', 0.02, 0.5, 0.01);
+  rd.add(rt, 'leanRoll', 0, 0.8, 0.01);
+  rd.add(rt, 'sharpRoll', 0, 0.8, 0.01);
+  rd.add(rt, 'sharpTwist', 0, 1, 0.01);
+  rd.add(rt, 'tuck', 0, 1, 0.01);
+  rd.add(rt, 'swayPerAccel', 0, 0.05, 0.001);
+  rd.add(rt, 'springFreq', 4, 30, 0.5);
+  rd.add(rt, 'springDamping', 0.1, 1, 0.05);
+  rd.add(rt, 'crashPitch', 0, 25, 0.5);
+  rd.add(rt, 'landDip', 0, 15, 0.5);
+  rd.add(rt, 'flinchRoll', 0, 15, 0.5);
+  rd.add(rt, 'shake', 0, 0.1, 0.005);
+  rd.close();
   const sn = gui.addFolder('snow');
   const onSnow = (): void => opts.onSnowTuningChange?.();
   const st = tuning.snow;

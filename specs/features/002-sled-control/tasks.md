@@ -18,14 +18,14 @@ updated: 2026-12-05
 - [x] T-SLED-07 横移動をソリの重み（加速度・減速度・速度の上限）に変え、調整値を更新する (REQ-SLED-06)
 - [x] T-SLED-08 急旋回：`SwipeInput` の指の速さ、`InputFrame.sharp`、`applyInput`・`stepLateral` の急旋回、減速、`sharpTurn` イベント (REQ-SLED-11, REQ-SLED-12, REQ-SLED-20, REQ-SLED-21)
 - [x] T-SLED-09 急旋回の見た目（振り出しのばね、ヨーとロール、雪しぶき）と音（008 の雪を削る音、しぶきの音） (REQ-SLED-22)
-- [ ] T-SLED-13 `ModelFactory.createSkinned` と `RiderView`（骨格付きの乗り手、なければ仮アセット）、座席、テクスチャの縮小 (REQ-SLED-23) — 🔒 claude@claude/gallant-davinci-larg6o
-- [ ] T-SLED-14 `riderPose`（姿勢、重み、反動のばね、骨の回転）と `GameView` からの状態・イベントの受け渡し、`rider` の調整値 (REQ-SLED-24, REQ-SLED-25, REQ-SLED-26, REQ-SLED-27) — 🔒 claude@claude/gallant-davinci-larg6o
+- [x] T-SLED-13 `ModelFactory.createSkinned` と `RiderView`（骨格付きの乗り手、なければ仮アセット）、座席、テクスチャの縮小 (REQ-SLED-23)
+- [x] T-SLED-14 `riderPose`（姿勢、重み、反動のばね、骨の回転）と `GameView` からの状態・イベントの受け渡し、`rider` の調整値 (REQ-SLED-24, REQ-SLED-25, REQ-SLED-26, REQ-SLED-27)
 
 ## テスト
 - [x] T-SLED-10 `stepSled` の単体テスト (REQ-SLED-01〜04, REQ-SLED-06〜08, REQ-SLED-11, REQ-SLED-13, REQ-SLED-18)
 - [x] T-SLED-11 `detectFlick` と `SwipeInput` の単体テスト (REQ-SLED-05, REQ-SLED-09, REQ-SLED-10, REQ-SLED-12, REQ-SLED-14〜17, NFR-SLED-01)
 - [x] T-SLED-12 ソリの重み・急旋回・振り出しの単体テスト (REQ-SLED-06, REQ-SLED-20〜22)
-- [ ] T-SLED-15 乗り手の単体テスト (REQ-SLED-23〜27) — 🔒 claude@claude/gallant-davinci-larg6o
+- [x] T-SLED-15 乗り手の単体テスト (REQ-SLED-23〜27)
 
 ## 手動検証（実機）
 | 項目 | 対応 | 端末 | 結果 | 日付 |
@@ -39,7 +39,7 @@ updated: 2026-12-05
 | 曲がる・急旋回・ブースト・空中・着地・衝突・ニアミス・ゴールの姿勢と反動が自然で、操作の手ごたえになる | REQ-SLED-24〜27 | iPhone / Android | | |
 
 ## 完了条件
-- [ ] すべてのタスクが完了している
+- [x] すべてのタスクが完了している
 - [x] 品質ゲート（typecheck / lint / test / build）が通る
 - [ ] すべての受け入れ基準を検証済み
 - [ ] requirements / design / tasks の status を implemented にし、specs/README.md の一覧を更新した
@@ -64,3 +64,12 @@ updated: 2026-12-05
 - 見た目: スクリーンショットで振り出しとゆり戻しを確認し、driftYaw を 0.55 → 0.75、driftRoll を 0.15 → 0.2 にした
 - 開発ビルドの lil-gui に `sled` フォルダー（重み、急旋回、振り出し）を追加した
 - 手動検証が必要: 実機で、ふつうのドラッグの重さ（もどかしくないか）、急旋回のしきい値（速く振ったときだけ出るか）、振り出しの大きさ、急旋回の減速、障害物のよけやすさ
+
+### 2026-12-05 claude@claude/gallant-davinci-larg6o（乗り手）
+- 完了: T-SLED-13〜15（REQ-SLED-23〜27）
+- 届いた `player.rider.glb`（トナカイの着ぐるみの子ども、骨格 19 本）にはアニメーションが含まれていなかった（`blender/tonakai_tento_fixed.blend` と `.usdz` にもアクションはない）。座った姿勢はコードで骨を回して作り、状態で混ぜる（requirements Q6）
+- 姿勢：基本（腰掛けに座り、ソリの縁をつかむ）、曲がる、急旋回、ブースト（前かがみ）、空中（両腕を広げる）、ゴール（両腕を上げる）。反動：横の加速度での揺れ、衝突、着地、ジャンプ、ニアミス、速さによる細かい揺れ
+- glb のテクスチャを 4096² から 1024² に縮めた（glb 4.6MB → 0.93MB）。元の大きさは .blend に残る
+- `ModelFactory.createSkinned` を追加（骨格付きの glTF を SkeletonUtils.clone で複製）。デモシーンの乗り手も RiderView にした
+- 手動検証が必要: 実機で、座り位置（めり込み・手の位置）、各姿勢と反動の大きさ（lil-gui の `rider` フォルダーで調整できる）
+

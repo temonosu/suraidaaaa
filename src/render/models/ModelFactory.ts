@@ -11,6 +11,7 @@ import {
   type Material,
   type Vector3Like,
 } from 'three';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { ASSETS, isAssetId, type AssetId } from '../../config/assets.ts';
 import { buildPlaceholderParts } from './buildPlaceholder.ts';
 import { MaterialCache } from './materials.ts';
@@ -48,6 +49,11 @@ export interface ModelFactory {
   /** 1つ分のモデル。ジオメトリとマテリアルは共有する */
   create(id: string, opts?: CreateOptions): Object3D;
   createInstanced(id: string, count: number): InstancedModel;
+  /**
+   * 骨格付きの glTF（SkinnedMesh を含む）の複製（002 REQ-SLED-23）。骨を動かせる。
+   * glTF がない、骨格がない、読み込みに失敗したときは null
+   */
+  createSkinned(id: AssetId): Object3D | null;
   /** その ID が glTF で表示されるか（テストとデバッグ用） */
   isGltf(id: AssetId): boolean;
   /**
@@ -128,6 +134,8 @@ export function createModelFactory(deps: ModelFactoryDeps): ModelFactory {
   const placeholderCache = new Map<string, RenderPart[]>();
   const gltfCache = new Map<AssetId, RenderPart[]>();
   const modules = new Map<AssetId, number>();
+  /** 骨格付きの glTF の元のシーン（createSkinned で複製する） */
+  const skinned = new Map<AssetId, Object3D>();
 
   function placeholderParts(id: string): RenderPart[] {
     let parts = placeholderCache.get(id);
@@ -182,6 +190,11 @@ export function createModelFactory(deps: ModelFactoryDeps): ModelFactory {
               modules.set(id, normalizeLengthParts(parts.map((p) => p.geometry)));
             }
             gltfCache.set(id, parts);
+            let hasSkin = false;
+            root.traverse((o) => {
+              if ((o as { isSkinnedMesh?: boolean }).isSkinnedMesh) hasSkin = true;
+            });
+            if (hasSkin) skinned.set(id, root);
           } catch (e) {
             deps.warn(
               `[ModelFactory] ${id} の glTF を読み込めないため、仮アセットを使います: ${String(e)}`,
@@ -251,6 +264,11 @@ export function createModelFactory(deps: ModelFactoryDeps): ModelFactory {
           }
         },
       };
+    },
+
+    createSkinned(id) {
+      const root = skinned.get(id);
+      return root ? cloneSkinned(root) : null;
     },
 
     isGltf(id) {
