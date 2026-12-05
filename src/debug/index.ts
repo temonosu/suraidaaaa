@@ -68,7 +68,8 @@ export function installDebug(opts: DebugOptions): DebugHooks {
   v.add(tuning.vfx, 'sortLength', 0, 0.5, 0.01);
   v.add(tuning.vfx, 'sortThreshold', 0, 1, 0.01);
   v.add(tuning.vfx, 'sparkCount', 0, 96, 1);
-  // ニアミスのスローと、その後のひと伸び（REQ-FEEL-02, REQ-FEEL-14）
+  // ニアミスの回避判定時間・スローと、その後のひと伸び（REQ-FEEL-01, REQ-FEEL-02, REQ-FEEL-14）
+  v.add(tuning.feel, 'nearMissDodgeTime', 0.05, 1.0, 0.05);
   v.add(tuning.feel, 'slowDuration', 0, 0.6, 0.01);
   v.add(tuning.feel, 'surgeSpeed', 0, 30, 0.5);
   v.add(tuning.feel, 'surgeHold', 0, 2, 0.05);

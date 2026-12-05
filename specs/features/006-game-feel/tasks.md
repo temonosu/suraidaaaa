@@ -2,7 +2,7 @@
 id: 006-game-feel
 status: approved
 approved_by: delegated   # 人間の委任によりエージェントが承認（要レビュー）
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 # 006 爽快演出 — タスク
@@ -19,6 +19,7 @@ updated: 2026-12-04
 - [x] T-FEEL-09 ニアミスの演出の長さを 1.5 倍（調整値、NICE! の文字表示）、ニアミスの後のひと伸び（`surgeTimer`、`surgeSpeed`） (REQ-FEEL-02, REQ-FEEL-10, REQ-FEEL-11, REQ-FEEL-14)
 - [x] T-FEEL-15 ニアミスの演出をさらに 1.8 倍、ひと伸びを一気に（保つ時間、surge イベント、視野角の一気の広がり、集中線、揺れ） (REQ-FEEL-14, REQ-CAM-03)
 - [x] T-FEEL-17 ソリを本番モデル（player.sled.glb）に差し替え、ジェット炎を多層のシェーダー（芯と衝撃波の菱形、乱流の噴煙、にじみ、火花の筋）で作り直す (REQ-FEEL-09)
+- [x] T-FEEL-18 ニアミス判定を「直前（0.35 秒以内）の衝突進路からの横回避」へ変更（`feel.nearMissDodgeTime`、`Entity.threatened`、`GameSim.collide`） (REQ-FEEL-01)
 
 ## テスト
 - [x] T-FEEL-10 scoring と GameSim の演出まわりの単体テスト (REQ-FEEL-01〜08)
@@ -27,6 +28,7 @@ updated: 2026-12-04
 - [x] T-FEEL-13 `warmUpScene` の単体テストと、プレイ中に新しいシェーダーを作らない E2E (NFR-FEEL-02)
 - [x] T-FEEL-14 ニアミスの後のひと伸びの単体テスト (REQ-FEEL-14)
 - [x] T-FEEL-16 一気のひと伸び（保つ、surge イベント、kickFov、集中線）の単体テスト (REQ-FEEL-14, REQ-CAM-03)
+- [x] T-FEEL-19 直前回避ニアミスと関連テスト（スロー・ひと伸び）の更新・追加 (REQ-FEEL-01, REQ-FEEL-02, REQ-FEEL-14)
 
 ## 手動検証（実機）
 | 項目 | 対応 | 端末 | 結果 | 日付 |
@@ -40,6 +42,7 @@ updated: 2026-12-04
 | 道の端へ押し込むと火花と縁の光が出る（出すぎない） | REQ-FEEL-13 | iPhone / Android | | |
 | 画面効果の間も FPS が落ちすぎない。最初の効果で止まらない | NFR-FEEL-02 | ミドルレンジのスマホ | | |
 | ニアミスの演出の長さがちょうどよく、終わった後のひと伸びが気持ちいい（速すぎない） | REQ-FEEL-14 | iPhone / Android | | |
+| 障害物にぶつかる進路から直前（0.35 秒以内）で横に避けると NICE! が出て、最初から横を走るだけでは出ない | REQ-FEEL-01 | iPhone / Android | | |
 
 ## 完了条件
 - [x] すべてのタスクが完了している
@@ -102,3 +105,13 @@ updated: 2026-12-04
 - テスト: tests/unit/render/fx/fx.test.ts（REQ-FEEL-09）
 - 手動検証が必要: 炎の見た目と明るさ（`COVER`、色）、乗り手（仮のカプセル）の座る位置 `RIDER_SEAT`、足元の影の大きさ、雪の跡の位置
 - 気づいた仕様の問題: 当たり判定は箱 0.8×0.6×1.8 のまま（assets.md が正）。見た目の長さは 1.0m なので、前後に 0.4m ずつ見た目より大きい。変えるならオーナーの確認が要る
+
+### 2026-12-05 antigravity@antigravity/006-near-miss-dodge（ニアミス条件を直前回避へ変更）
+- オーナーの指示「ぶつかる位置からギリギリで横にズレて避けた時niceになるように」による（REQ-FEEL-01 を変更）
+- 完了: T-FEEL-18、T-FEEL-19（REQ-FEEL-01、REQ-FEEL-02、REQ-FEEL-14）
+- 変更内容:
+  - `feel.nearMissGap`（0.6 m）を `feel.nearMissDodgeTime`（0.35 s）へ置き換え（`tuning.ts`・`design.md`・`debug/index.ts`）
+  - `Entity.threatened` を追加し、`GameSim.collide` の先読み距離を `max(collision.lookAhead, speed * nearMissDodgeTime)` に拡大
+  - 地上で障害物前端まで `nearMissDodgeTime` 以内に衝突する横幅にいた障害物について、衝突せず地上のまま通過したら `nearMiss` を発火（避けた後の横隙間の上限なし）
+  - 単体テスト（`feel.test.ts`・`surge.test.ts`）を新仕様へ更新し、`npm run check`・`npm run trace` の通過を確認
+- 手動検証が必要: 実機で、ぶつかる進路から直前（0.35 秒以内）で横へ避けたときに NICE! が出て気持ちいいか、最初から横を走るだけでは出ないか（`vfx` パネルの `nearMissDodgeTime` で調整可）
