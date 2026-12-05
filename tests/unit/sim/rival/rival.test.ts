@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { tuning } from '../../../../src/config/tuning.ts';
 import { eventFeedback } from '../../../../src/render/fx/eventFeedback.ts';
-import { computePlace, rivalTargetSpeed } from '../../../../src/sim/rival/rival.ts';
+import {
+  chooseSafeTargetX,
+  computePlace,
+  rivalTargetSpeed,
+} from '../../../../src/sim/rival/rival.ts';
+import { roadBounds } from '../../../../src/sim/sled/sledPhysics.ts';
+import { createEntity } from '../../../../src/sim/stage/entity.ts';
+import { footprint } from '../../../../src/sim/stage/footprint.ts';
 import { NO_INPUT } from '../../../../src/sim/types.ts';
 import { cloneTuning, DT, eventTypes, makeSim, run } from '../game/helpers.ts';
 
@@ -157,5 +164,85 @@ describe('敵 NPC（ライバルソリ）', () => {
     expect(sim.place()).toBe(4); // スタート時は3台が前方にいるため 4/4
     sim.sled.distance = 100;
     expect(sim.place()).toBe(1); // 全員を抜くと 1/4
+  });
+
+  it('[REQ-RIVAL-09] 3台に異なるAI個性があり、回避タイミング・後半ペース・ギミック活用・ブロック行動が異なる', () => {
+    const sim = makeSim([], cloneTuning());
+    expect(sim.rivals.map((r) => r.personality)).toEqual(['daredevil', 'cruiser', 'blocker']);
+
+    // 1. 回避タイミングの違い：30m 先の障害物に対し、cruiser はすでに避け始めるが daredevil はまだ直進
+    const obs = createEntity(0, 'obstacle', 'obs.car', 0, 30);
+    const fps = [footprint(obs.asset, obs.rotY)];
+    const bounds = roadBounds(tuning.sled);
+    const txDaredevil = chooseSafeTargetX(
+      { x: 0, distance: 0, personality: 'daredevil' },
+      bounds,
+      [obs],
+      fps,
+      tuning.sled.halfWidth,
+      tuning.rival,
+    );
+    const txCruiser = chooseSafeTargetX(
+      { x: 0, distance: 0, personality: 'cruiser' },
+      bounds,
+      [obs],
+      fps,
+      tuning.sled.halfWidth,
+      tuning.rival,
+    );
+    expect(Math.abs(txDaredevil)).toBeLessThan(0.1);
+    expect(Math.abs(txCruiser)).toBeGreaterThan(1.0);
+
+    // 2. 後半伸び型（cruiser）：ステージ後半の方が目標速度が高い
+    const early = rivalTargetSpeed(
+      { distance: 100, paceOffset: 0, wavePhase: 0, stunTimer: 0, personality: 'cruiser' },
+      100,
+      40,
+      0,
+      tuning.rival,
+      0.1,
+    );
+    const late = rivalTargetSpeed(
+      { distance: 100, paceOffset: 0, wavePhase: 0, stunTimer: 0, personality: 'cruiser' },
+      100,
+      40,
+      0,
+      tuning.rival,
+      0.95,
+    );
+    expect(late).toBeGreaterThan(early + 1.0);
+
+    // 3. キワ攻め型（daredevil）：ジャンプ台で実際に跳び、加速パネルでブーストする
+    const tGimmick = cloneTuning();
+    tGimmick.rival.count = 1;
+    const simRamp = makeSim([['ramp', 'gimmick.ramp', -1.5, 25]], tGimmick);
+    let maxY = 0;
+    for (let i = 0; i < 120; i++) {
+      simRamp.step(NO_INPUT, DT);
+      maxY = Math.max(maxY, simRamp.rivals[0]!.y);
+    }
+    expect(maxY).toBeGreaterThan(1.0);
+
+    const simPad = makeSim([['boostPad', 'gimmick.boost-pad', -1.5, 25]], tGimmick);
+    let boosted = false;
+    for (let i = 0; i < 120; i++) {
+      simPad.step(NO_INPUT, DT);
+      if (simPad.rivals[0]!.boostTimer > 0) boosted = true;
+    }
+    expect(boosted).toBe(true);
+
+    // 4. ブロック型（blocker）：背後から迫るプレイヤー側へ寄せ、近づくと追い抜き抵抗ブーストを発動
+    const simBlock = makeSim([], cloneTuning());
+    const blocker = simBlock.rivals[2]!;
+    expect(blocker.personality).toBe('blocker');
+    blocker.x = -1.2;
+    blocker.distance = 8;
+    simBlock.sled.x = 0.8;
+    simBlock.sled.targetX = 0.8;
+    simBlock.sled.distance = 0;
+    const startX = blocker.x;
+    run(simBlock, 0.35);
+    expect(blocker.x).toBeGreaterThan(startX + 0.3); // プレイヤー側（+X）へ寄せる
+    expect(blocker.boostTimer).toBeGreaterThan(0); // 追い抜き抵抗ブーストが発動
   });
 });

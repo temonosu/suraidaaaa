@@ -22,6 +22,7 @@ updated: 2026-12-06
 | REQ-RIVAL-06 | `sim/rival/rival.ts` の `computePlace`、`GameSim.place()`、`GameSim.finishPlace` |
 | REQ-RIVAL-07 | `render/game/SledView.ts`（`tint` オプション）、`render/game/RivalView.ts`、`GameView.ts` |
 | REQ-RIVAL-08 | `ui/Hud.ts`、`ui/GameScreens.ts`、`core/App.ts`、`styles.css` |
+| REQ-RIVAL-09 | `sim/rival/rival.ts`（`RivalPersonality`・`PERSONALITY_PROFILES`・`chooseTargetX`・ギミック連動・追い抜き抵抗ブースト）、`RivalView.ts`（`boosting`・`sharpDir` 反映） |
 
 ## データ構造（`src/sim/rival/rival.ts`）
 ```ts
@@ -142,3 +143,4 @@ export interface RivalState {
 | REQ-RIVAL-06 | unit | 距離差・ゴール時刻に応じた順位計算と、ゴール時の最終順位確定 |
 | REQ-RIVAL-07 | unit / manual | 複数ソリの動的圧雪書き込みと、前方ライバルの跡を残しつつプレイヤーの跡も維持すること。3 台の色違いソリ・乗り手・炎・影・雪の跡が滑らかに描かれること |
 | REQ-RIVAL-08 | unit / manual | HUD の順位表示とリザルトの最終順位表示 |
+| REQ-RIVAL-09 | unit / manual | 3 種の AI 個性（シアン＝直前急回避・ギミック狙い、ライム＝早期安全回避・後半ペースアップ、マゼンタ＝背後プレイヤーへのブロック寄せ・追い抜き抵抗ブースト）と、ジャンプ台・加速パネル連動 |
