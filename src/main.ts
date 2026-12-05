@@ -13,7 +13,8 @@ import { createRenderer } from './render/scene/createRenderer.ts';
 import { snowCoverDecorator, SnowUniforms } from './render/snow/snowCover.ts';
 import { parseStageDef } from './sim/stage/stageDef.ts';
 import { markReady, showUnsupported } from './ui/screens.ts';
-import { BestStore, browserStore } from './ui/storage.ts';
+import { BestStore, browserStore, SettingsStore } from './ui/storage.ts';
+import { Bgm } from './audio/Bgm.ts';
 
 /** glTF は必要なときだけ読み込む（manifest が空なら GLTFLoader をダウンロードしない） */
 async function loadGltf(url: string): Promise<Object3D> {
@@ -42,6 +43,13 @@ async function boot(): Promise<void> {
   });
   await factory.preload(ASSET_IDS);
 
+  // ステージの BGM（008）。ゲームの開始を待たせず、後から読み込んで流す（NFR-AUDIO-01）
+  const settings = new SettingsStore(browserStore());
+  const bgm = new Bgm(
+    `${import.meta.env.BASE_URL}assets/audio/bgm-stage.mp3`,
+    tuning.audio,
+    settings.loadMuted(),
+  );
   const app = new App({
     root,
     ui,
@@ -50,6 +58,8 @@ async function boot(): Promise<void> {
     stage: parseStageDef(selectStage(location.search)),
     best: new BestStore(browserStore()),
     snow,
+    bgm,
+    settings,
   });
   const view = createRenderer(root, tuning.render);
   view.onResize((size) => app.view.setAspect(size.aspect));

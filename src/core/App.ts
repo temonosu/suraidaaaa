@@ -1,3 +1,5 @@
+import { bgmPlan } from '../audio/bgmPlan.ts';
+import type { Bgm } from '../audio/Bgm.ts';
 import type { Tuning } from '../config/tuning.ts';
 import { SwipeInput } from '../input/SwipeInput.ts';
 import { eventFeedback } from '../render/fx/eventFeedback.ts';
@@ -15,7 +17,8 @@ import { GameScreens } from '../ui/GameScreens.ts';
 import { vibrate } from '../ui/haptics.ts';
 import { Hud } from '../ui/Hud.ts';
 import { Popups } from '../ui/Popups.ts';
-import type { BestStore } from '../ui/storage.ts';
+import { SoundToggle } from '../ui/SoundToggle.ts';
+import type { BestStore, SettingsStore } from '../ui/storage.ts';
 import { INITIAL_FLOW, nextFlow, type FlowEvent, type FlowState, type Phase } from './flow.ts';
 
 export const GAME_NAME = 'ジェットソリ（仮）';
@@ -29,6 +32,9 @@ export interface AppDeps {
   readonly best: BestStore;
   /** 雪の表現の uniform（012）。省略時は GameView が作る */
   readonly snow?: SnowUniforms;
+  /** ステージの BGM と音の設定（008）。省略時は音を出さない */
+  readonly bgm?: Bgm;
+  readonly settings?: SettingsStore;
 }
 
 /**
@@ -58,8 +64,23 @@ export class App {
     this.input = new SwipeInput(root, tuning.input);
     this.input.onSwipe((dir) => this.dispatch({ type: 'swipe', dir }));
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') this.dispatch({ type: 'hidden' });
+      const hidden = document.visibilityState === 'hidden';
+      deps.bgm?.setHidden(hidden);
+      if (hidden) this.dispatch({ type: 'hidden' });
     });
+    // 音（008）：最初のユーザー操作で音を出せる状態にし（REQ-AUDIO-01）、オン・オフのボタンを置く（REQ-AUDIO-05）
+    const { bgm, settings } = deps;
+    if (bgm) {
+      const unlock = (): void => bgm.unlock();
+      for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown']) {
+        document.addEventListener(type, unlock, { capture: true });
+      }
+      new SoundToggle(ui, settings?.loadMuted() ?? false, (muted) => {
+        settings?.saveMuted(muted);
+        bgm.setMuted(muted);
+        bgm.unlock();
+      });
+    }
     this.sim = this.newSim();
     this.enter('title', 'title');
   }
@@ -83,6 +104,8 @@ export class App {
   /** フェーズに入ったときの副作用 */
   private enter(phase: Phase, prev: Phase): void {
     document.body.dataset['phase'] = phase;
+    // BGM の流し方（008 REQ-AUDIO-02, REQ-AUDIO-03）
+    this.deps.bgm?.apply(bgmPlan(phase, prev, this.deps.tuning.audio));
     this.screens.show(phase);
     const playing = phase === 'playing';
     this.input.setEnabled(playing);

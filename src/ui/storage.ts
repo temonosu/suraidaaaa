@@ -70,3 +70,34 @@ export function browserStore(): KeyValueStore | null {
     return null;
   }
 }
+
+const MUTED_KEY = 'jet-sled:muted';
+
+/** 音のオン・オフの設定（008 REQ-AUDIO-05）。保存できない環境でも例外を投げない */
+export class SettingsStore {
+  private readonly store: KeyValueStore | null;
+  private muted: boolean | null = null;
+
+  constructor(store: KeyValueStore | null) {
+    this.store = store;
+  }
+
+  loadMuted(): boolean {
+    if (this.muted !== null) return this.muted;
+    try {
+      this.muted = this.store?.getItem(MUTED_KEY) === '1';
+    } catch {
+      this.muted = false;
+    }
+    return this.muted;
+  }
+
+  saveMuted(muted: boolean): void {
+    this.muted = muted;
+    try {
+      this.store?.setItem(MUTED_KEY, muted ? '1' : '0');
+    } catch {
+      // プライベートブラウズや容量超過。メモリの値だけで続ける
+    }
+  }
+}

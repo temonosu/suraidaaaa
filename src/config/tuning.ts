@@ -243,6 +243,16 @@ export interface LightTuning {
   vignette: number;
 }
 
+/** 008 design: サウンド */
+export interface AudioTuning {
+  bgmVolume: number;
+  resultRatio: number;
+  fadeIn: number;
+  fadeOut: number;
+  duckTime: number;
+  pauseFade: number;
+}
+
 export interface FlickTuning {
   flickWindowMs: number;
   flickMinSpeed: number;
@@ -304,6 +314,8 @@ export interface Tuning {
   light: LightTuning;
   /** 006 / 007 design: 得点 */
   score: ScoreTuning;
+  /** 008 design: サウンド */
+  audio: AudioTuning;
   /** 007 design: 画面の流れ */
   flow: FlowTuning;
   /** 001 design: デモシーン（ゲーム画面では使わない） */
@@ -535,6 +547,15 @@ export const tuning: Tuning = {
     dustSize: 0.035,
     leak: 0.45,
     vignette: 0.22,
+  },
+
+  audio: {
+    bgmVolume: 0.6,
+    resultRatio: 0.45,
+    fadeIn: 0.3,
+    fadeOut: 1.0,
+    duckTime: 0.8,
+    pauseFade: 0.2,
   },
 
   score: {
