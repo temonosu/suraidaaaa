@@ -1,4 +1,4 @@
-import { Group, type Object3D } from 'three';
+import { Group, type Object3D, type Vector3 } from 'three';
 import type { Tuning } from '../../config/tuning.ts';
 import type { ModelFactory } from '../models/ModelFactory.ts';
 import {
@@ -72,6 +72,12 @@ export class RiderView {
       // 仮アセット：上体の傾きと曲げだけを体全体で表す
       this.model.rotation.set(-p.bend * 0.5, -p.twist * 0.5, -p.roll * 0.6, 'YXZ');
     }
+  }
+
+  /** 頭の骨の位置（ワールド）。骨格がなければ null（007 REQ-FLOW-11 のワイプが顔を追う） */
+  headPosition(out: Vector3): Vector3 | null {
+    if (!this.rig) return null;
+    return this.rig.bones.Head.bone.getWorldPosition(out);
   }
 
   /** 出来事による反動（REQ-SLED-25） */

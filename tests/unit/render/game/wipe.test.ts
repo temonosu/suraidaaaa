@@ -11,20 +11,56 @@ import {
 const t = tuning.wipe;
 
 describe('ワイプ（REQ-FLOW-11）', () => {
+  const flat = { heading: 0, pitch: 0, bank: 0 };
+
   it('[REQ-FLOW-11] カメラはソリの前方（道の向き）の上に置き、ソリを見る', () => {
     const pos = new Vector3();
     const look = new Vector3();
+    const up = new Vector3();
     const sled = { x: 1, y: 2, z: -50 };
     // 道の向き 0：正面は −Z
-    wipeCameraPose(sled, 0, t, pos, look);
+    wipeCameraPose(sled, flat, null, t, pos, look, up);
     expect(pos.x).toBeCloseTo(1);
     expect(pos.y).toBeCloseTo(2 + t.height);
     expect(pos.z).toBeCloseTo(-50 - t.distance);
-    expect(look.toArray()).toEqual([1, 2 + t.lookHeight, -50]);
+    expect(look.x).toBeCloseTo(1);
+    expect(look.y).toBeCloseTo(2 + t.lookHeight);
+    expect(look.z).toBeCloseTo(-50);
+    expect(up.y).toBeCloseTo(1);
     // 道が右へ曲がった向き（heading = π/2）では、正面は +X（SledView のヨー −heading と同じ）
-    wipeCameraPose(sled, Math.PI / 2, t, pos, look);
+    wipeCameraPose(sled, { ...flat, heading: Math.PI / 2 }, null, t, pos, look, up);
     expect(pos.x).toBeCloseTo(1 + t.distance);
     expect(pos.z).toBeCloseTo(-50);
+  });
+
+  it('[REQ-FLOW-11] 上り坂ではカメラも坂に沿って上がって傾き、雪にめり込まない。下り坂では下がる', () => {
+    const pos = new Vector3();
+    const look = new Vector3();
+    const up = new Vector3();
+    const sled = { x: 0, y: 0, z: 0 };
+    const grade = 0.35;
+    wipeCameraPose(sled, { ...flat, pitch: Math.atan(grade) }, null, t, pos, look, up);
+    // 前方の地面（坂の高さ）より十分上にある
+    const groundAhead = grade * -pos.z;
+    expect(pos.y - groundAhead).toBeGreaterThan(t.height * 0.8);
+    // カメラの上の向きも坂に合わせて後ろへ傾く
+    expect(up.z).toBeGreaterThan(0.2);
+    wipeCameraPose(sled, { ...flat, pitch: Math.atan(-grade) }, null, t, pos, look, up);
+    expect(pos.y).toBeLessThan(t.height);
+    // バンクでは横に傾く
+    wipeCameraPose(sled, { ...flat, bank: 0.2 }, null, t, pos, look, up);
+    expect(Math.abs(up.x)).toBeGreaterThan(0.1);
+  });
+
+  it('[REQ-FLOW-11] 乗り手の頭が分かれば、顔の中心を見る', () => {
+    const pos = new Vector3();
+    const look = new Vector3();
+    const up = new Vector3();
+    const head = { x: 0.2, y: 0.9, z: 0.1 };
+    wipeCameraPose({ x: 0, y: 0, z: 0 }, flat, head, t, pos, look, up);
+    expect(look.x).toBeCloseTo(0.2);
+    expect(look.y).toBeCloseTo(0.9 + t.faceLift);
+    expect(look.z).toBeCloseTo(0.1);
   });
 
   it('[REQ-FLOW-11] 枠の範囲（左上から）を、three のビューポート（左下から）に変える', () => {
@@ -49,19 +85,39 @@ describe('ワイプ（REQ-FLOW-11）', () => {
     expect(child.layers.isEnabled(WIPE_LAYER)).toBe(true);
   });
 
-  it('[REQ-FLOW-11] 範囲がないときは描かず、カメラは位置をなめらかに追う', () => {
+  it('[REQ-FLOW-11] 範囲がないときは描かない', () => {
     const w = new Wipe(t);
     w.setRect({ x: 0, y: 0, width: 0, height: 10 });
     expect(w.visible).toBe(false);
     w.setRect({ x: 0, y: 0, width: 100, height: 125 });
     expect(w.visible).toBe(true);
-    w.update({ x: 0, y: 0, z: 0 }, 0, 1 / 60);
+  });
+
+  it('[REQ-FLOW-11] 速く滑ってもカメラは置いていかれず、ソリの前の同じ位置にいる', () => {
+    const w = new Wipe(t);
+    const dt = 1 / 60;
+    let z = 0;
+    for (let i = 0; i < 120; i++) {
+      z -= 40 * dt; // 40 m/s で前（−Z）へ
+      w.update({ x: 0, y: 0, z }, flat, null, dt);
+    }
+    expect(w.camera.position.z).toBeCloseTo(z - t.distance, 5);
+    expect(w.camera.position.y).toBeCloseTo(t.height, 5);
+  });
+
+  it('[REQ-FLOW-11] 坂の向きが変わると、カメラは少し遅れてなめらかに回り込む', () => {
+    const w = new Wipe(t);
+    const sled = { x: 0, y: 0, z: 0 };
+    w.update(sled, flat, null, 1 / 60);
     const y0 = w.camera.position.y;
-    // 跳ぶと少し遅れて上がる
-    w.update({ x: 0, y: 1, z: 0 }, 0, 1 / 60);
-    expect(w.camera.position.y).toBeGreaterThan(y0);
-    expect(w.camera.position.y).toBeLessThan(y0 + 1);
-    for (let i = 0; i < 60; i++) w.update({ x: 0, y: 1, z: 0 }, 0, 1 / 60);
-    expect(w.camera.position.y).toBeCloseTo(1 + t.height, 3);
+    const up = { ...flat, pitch: 0.4 };
+    w.update(sled, up, null, 1 / 60);
+    const y1 = w.camera.position.y;
+    expect(y1).toBeGreaterThan(y0);
+    for (let i = 0; i < 60; i++) w.update(sled, up, null, 1 / 60);
+    expect(w.camera.position.y).toBeGreaterThan(y1);
+    const pos = new Vector3();
+    wipeCameraPose(sled, up, null, t, pos, new Vector3(), new Vector3());
+    expect(w.camera.position.y).toBeCloseTo(pos.y, 3);
   });
 });

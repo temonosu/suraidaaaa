@@ -46,7 +46,7 @@ import { LightLeak } from '../fx/LightLeak.ts';
 import { RoadReliefSampler } from '../snow/relief.ts';
 import { edgeGroundShift, roadReliefOf } from './CourseGround.ts';
 import { carveRate } from '../fx/intensity.ts';
-import { driftTarget, stepDrift, type DriftState } from './sledPose.ts';
+import { driftTarget, sledPitch, stepDrift, type DriftState } from './sledPose.ts';
 import { Wipe, type WipeRect } from './Wipe.ts';
 import { NearSnow } from '../snow/NearSnow.ts';
 import { SnowUniforms } from '../snow/snowCover.ts';
@@ -126,6 +126,8 @@ export class GameView {
   private readonly world = { x: 0, y: 0, z: 0 };
   private readonly floor = { x: 0, y: 0, z: 0 };
   private readonly rear = { x: 0, y: 0, z: 0 };
+  /** 乗り手の頭の位置（ワイプが顔を追う） */
+  private readonly headAt = new Vector3();
 
   constructor(factory: ModelFactory, tuning: Tuning, snow?: SnowUniforms) {
     this.factory = factory;
@@ -517,18 +519,20 @@ export class GameView {
       frameDt,
       this.tuning.sledView,
     );
+    // 道路の雪のうねりの傾きも足す（ソリの先が雪に刺さらないように）
+    const grade =
+      here.grade + (this.reliefAt(distance + 0.5, tgt.x) - this.reliefAt(distance - 0.5, tgt.x));
+    const tilt = this.relief ? this.relief.tilt(distance) : 0;
     this.sled.update({
       // 道路の雪の起伏に合わせて描く（REQ-SNOW-09。sim の高さは変えない）
       world: path.toWorld(distance, tgt.x, tgt.y + hereRelief, this.world),
       ground: path.toWorld(distance, tgt.x, hereRelief, this.floor),
       heading: here.heading,
-      // 道路の雪のうねりの傾きも足す（ソリの先が雪に刺さらないように）
-      grade:
-        here.grade + (this.reliefAt(distance + 0.5, tgt.x) - this.reliefAt(distance - 0.5, tgt.x)),
+      grade,
       y: tgt.y,
       vx: tgt.vx,
       spin,
-      tilt: this.relief ? this.relief.tilt(distance) : 0,
+      tilt,
       drift: this.drift.amount,
     });
     // 乗り手の姿勢（REQ-SLED-24〜27）
@@ -545,8 +549,13 @@ export class GameView {
       frameDt,
     );
     this.sled.flame.update(flameThrust(speed), boosting, frameDt);
-    // ワイプのカメラはソリの前に付いて動く（REQ-FLOW-11）
-    this.wipe.update(this.sled.objects[0]?.position ?? this.world, here.heading, frameDt);
+    // ワイプのカメラはソリの前に付いて、坂・起伏・バンクに合わせて傾き、乗り手の顔を追う（REQ-FLOW-11）
+    this.wipe.update(
+      this.sled.objects[0]?.position ?? this.world,
+      { heading: here.heading, pitch: sledPitch(grade), bank: Math.atan(tilt) },
+      this.sled.rider.headPosition(this.headAt),
+      frameDt,
+    );
     const rear = path.toWorld(
       distance - 0.8,
       tgt.x,

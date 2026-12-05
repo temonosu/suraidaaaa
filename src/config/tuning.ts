@@ -328,8 +328,10 @@ export interface WipeTuning {
   /** ソリの原点からカメラまでの前方の距離（m）と高さ（m） */
   distance: number;
   height: number;
-  /** 見る点の高さ（m。ソリの原点から） */
+  /** 骨格がないときの見る点の高さ（m。ソリの原点から） */
   lookHeight: number;
+  /** 頭の骨から顔の中心までの高さ（m） */
+  faceLift: number;
   /** カメラが位置を追う時定数（s） */
   follow: number;
 }
@@ -696,10 +698,11 @@ export const tuning: Tuning = {
     goalTimeScale: 0.35,
   },
   wipe: {
-    fov: 38,
-    distance: 2.8,
-    height: 1.25,
-    lookHeight: 0.45,
+    fov: 14,
+    distance: 2.0,
+    height: 1.0,
+    lookHeight: 0.8,
+    faceLift: -0.02,
     follow: 0.06,
   },
   demo: {

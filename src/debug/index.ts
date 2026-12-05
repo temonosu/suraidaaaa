@@ -130,6 +130,7 @@ export function installDebug(opts: DebugOptions): DebugHooks {
   wp.add(tuning.wipe, 'distance', 1, 6, 0.05);
   wp.add(tuning.wipe, 'height', 0, 3, 0.05);
   wp.add(tuning.wipe, 'lookHeight', 0, 1.5, 0.05);
+  wp.add(tuning.wipe, 'faceLift', -0.2, 0.3, 0.01);
   wp.add(tuning.wipe, 'follow', 0.01, 0.5, 0.01);
   wp.close();
   const sn = gui.addFolder('snow');

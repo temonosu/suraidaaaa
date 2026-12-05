@@ -1,4 +1,12 @@
-import { PerspectiveCamera, Vector3, type Object3D, type Scene, type WebGLRenderer } from 'three';
+import {
+  Euler,
+  PerspectiveCamera,
+  Quaternion,
+  Vector3,
+  type Object3D,
+  type Scene,
+  type WebGLRenderer,
+} from 'three';
 import type { WipeTuning } from '../../config/tuning.ts';
 
 /** ワイプに描く物を入れる three のレイヤー（007 REQ-FLOW-11） */
@@ -31,22 +39,49 @@ interface Point {
   readonly z: number;
 }
 
+/** ソリの「坂の向き」（操作による傾き・振り出し・トリックの回転は含まない） */
+export interface WipeSlope {
+  /** 道の向き（rad。011） */
+  readonly heading: number;
+  /** 前後の傾き（rad。SledView と同じ atan(勾配)。下り坂で負） */
+  readonly pitch: number;
+  /** 横の傾き（rad。SledView と同じ atan(バンク)） */
+  readonly bank: number;
+}
+
+const euler = new Euler();
+
+/** 坂の向きの回転（SledView の回転から、操作の傾きを除いたもの） */
+export function slopeQuaternion(s: WipeSlope, out: Quaternion): Quaternion {
+  return out.setFromEuler(euler.set(s.pitch, -s.heading, s.bank, 'YXZ'));
+}
+
+const q = new Quaternion();
+const off = new Vector3();
+
 /**
- * ワイプのカメラの位置と見る点（純粋）。ソリの原点から、道の向き（heading）の前方 distance、
- * 高さ height に置き、ソリの lookHeight の高さを見る。ソリの傾きはカメラに入れない
+ * ワイプのカメラの位置・見る点・上の向き（純粋）。坂の向きの空間で、ソリの原点の前方 distance、
+ * 高さ height に置き、乗り手の頭（顔の中心）を見る。頭が分からなければ lookHeight の高さを見る
  */
 export function wipeCameraPose(
   sled: Point,
-  heading: number,
+  slope: WipeSlope,
+  head: Point | null,
   t: WipeTuning,
   pos: Vector3,
   look: Vector3,
+  up: Vector3,
 ): void {
-  // ソリの正面（−Z）を道の向きで回した向き（SledView のヨー −heading と同じ）
-  const fx = Math.sin(heading);
-  const fz = -Math.cos(heading);
-  pos.set(sled.x + fx * t.distance, sled.y + t.height, sled.z + fz * t.distance);
-  look.set(sled.x, sled.y + t.lookHeight, sled.z);
+  slopeQuaternion(slope, q);
+  // ソリの正面は −Z
+  off.set(0, t.height, -t.distance).applyQuaternion(q);
+  pos.set(sled.x + off.x, sled.y + off.y, sled.z + off.z);
+  up.set(0, 1, 0).applyQuaternion(q);
+  if (head) {
+    look.set(head.x, head.y, head.z).addScaledVector(up, t.faceLift);
+  } else {
+    look.set(sled.x, sled.y, sled.z).addScaledVector(up, t.lookHeight);
+  }
 }
 
 /**
@@ -57,10 +92,13 @@ export class Wipe {
   readonly camera: PerspectiveCamera;
   private readonly t: WipeTuning;
   private rect: WipeRect | null = null;
+  /** ソリの原点からの位置・見る点（ソリに対して滑らかにする。ワールドで追うと速いときに置いていかれる） */
   private readonly pos = new Vector3();
   private readonly look = new Vector3();
+  private readonly up = new Vector3(0, 1, 0);
   private readonly toPos = new Vector3();
   private readonly toLook = new Vector3();
+  private readonly toUp = new Vector3();
   private placed = false;
 
   constructor(t: WipeTuning) {
@@ -88,22 +126,30 @@ export class Wipe {
     this.placed = false;
   }
 
-  /** 描画フレームごとに呼ぶ。sled はソリの原点（ワールド）、dt は実時間（s） */
-  update(sled: Point, heading: number, dt: number): void {
-    wipeCameraPose(sled, heading, this.t, this.toPos, this.toLook);
+  /**
+   * 描画フレームごとに呼ぶ。sled はソリの原点（ワールド）、slope は坂の向き、
+   * head は乗り手の頭の骨の位置（ワールド。分からなければ null）、dt は実時間（s）
+   */
+  update(sled: Point, slope: WipeSlope, head: Point | null, dt: number): void {
+    wipeCameraPose(sled, slope, head, this.t, this.toPos, this.toLook, this.toUp);
+    this.toPos.set(this.toPos.x - sled.x, this.toPos.y - sled.y, this.toPos.z - sled.z);
+    this.toLook.set(this.toLook.x - sled.x, this.toLook.y - sled.y, this.toLook.z - sled.z);
     if (!this.placed || !(dt > 0)) {
       this.pos.copy(this.toPos);
       this.look.copy(this.toLook);
+      this.up.copy(this.toUp);
       this.placed = true;
     } else {
       const k = 1 - Math.exp(-dt / Math.max(this.t.follow, 1e-3));
       this.pos.lerp(this.toPos, k);
       this.look.lerp(this.toLook, k);
+      this.up.lerp(this.toUp, k).normalize();
     }
     const cam = this.camera;
-    cam.position.copy(this.pos);
-    cam.up.set(0, 1, 0);
-    cam.lookAt(this.look);
+    cam.position.set(sled.x + this.pos.x, sled.y + this.pos.y, sled.z + this.pos.z);
+    cam.up.copy(this.up);
+    this.toLook.set(sled.x + this.look.x, sled.y + this.look.y, sled.z + this.look.z);
+    cam.lookAt(this.toLook);
     if (cam.fov !== this.t.fov) {
       cam.fov = this.t.fov;
       cam.updateProjectionMatrix();
