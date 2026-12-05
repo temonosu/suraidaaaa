@@ -129,7 +129,7 @@ export interface RivalState {
 - テーマカラー：`[0x2ec4f1, 0x6be044, 0xe8489c]`（シアン、ライム、マゼンタ — 赤いプレイヤーソリと明確に区別）
 - `SledView` に `tint?: number` を追加。指定時はソリメッシュのマテリアルを複製してベースカラーにティント＋わずかな emissive を乗せる。
 - `RivalView` は 3 台分の `SledView` を保持し、`GameView.render` で `lerp(prev, cur, alpha)` による補間位置をコースに投影して更新する。プレイヤーとの距離が `-25m .. +260m` の範囲外なら `visible = false`。
-- 雪の跡：`SnowField` を複数トレイル（プレイヤー＋敵 NPC）対応に拡張し、`snow.fieldRows` を `1024`（輪の長さ約 41m）にして、プレイヤー後方 `8m` 〜 前方 `26m` の `NearSnow` 全域でプレイヤーと敵 NPC の跡が同時に残るようにする。`GameView.render` は同じ道上かつ `NearSnow` 範囲内にいる敵 NPC を `NearSnow.update` に渡し、各敵の描画高さも `NearSnow.depthUnder` で沈み込みを反映する。
+- 雪の跡：`SnowField` を複数トレイル（プレイヤー＋敵 NPC）対応に拡張し、`snow.fieldRows` を `2048`、`snow.fieldCellS` を `0.06`（輪の長さ約 123m）にする。また `uSnowField`・`uFieldInfo`・`uFieldWindow` を `SnowUniforms` で共有して遠くの道路（`road` シェーダー）でも圧雪の跡と陰影を描くことで、プレイヤー後方 18m（画面下端の外）から前方約 104m 先のライバルまで途切れずに跡が残るようにする。`GameView.render` は有効範囲内にいる敵 NPC を `NearSnow.update` に渡し、近傍の敵の描画高さも `NearSnow.depthUnder` で沈み込みを反映する。
 
 ## テスト方針
 | REQ | 種類 | 内容 |
