@@ -20,7 +20,7 @@ import type { CoursePath, PathSample } from '../../sim/stage/course.ts';
 import type { SnowUniforms } from './snowCover.ts';
 import { applySnowSurface } from './snowSurface.ts';
 import type { RoadReliefSampler } from './relief.ts';
-import { SnowField } from './snowField.ts';
+import { SnowField, type SnowTrackInput } from './snowField.ts';
 
 /**
  * 近くの路面（REQ-SNOW-06）とソリの跡（REQ-SNOW-03）。012 design「近くの路面の形」「ソリの跡：動的なハイトマップ」。
@@ -195,6 +195,7 @@ export class NearSnow {
     dt: number,
     relief: RoadReliefSampler | null = null,
     shift = 0,
+    extras?: readonly SnowTrackInput[],
   ): void {
     // 行は道に沿った距離 k × rowStep に揃える（頂点が雪の模様の上を滑らないように）
     const start = Math.floor((s - this.t.nearBack) / this.rowStep);
@@ -221,8 +222,8 @@ export class NearSnow {
       this.snow.uNearTo.value = (start + rows - 1) * this.rowStep;
     }
 
-    // ソリの跡：動的圧雪に描き込んで送る
-    this.field.update(dt, s, x - shift, grounded);
+    // ソリの跡：動的圧雪に描き込んで送る（プレイヤー＋近傍の敵 NPC）
+    this.field.update(dt, s, x - shift, grounded, extras);
     this.uploadField();
     const win = this.field.window();
     (this.uniforms.uFieldWindow as IUniform<Vector2>).value.set(

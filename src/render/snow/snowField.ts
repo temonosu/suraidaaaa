@@ -44,6 +44,23 @@ const smoothstep = (a: number, b: number, x: number): number => {
 
 const clamp01 = (x: number): number => Math.min(Math.max(x, 0), 1);
 
+/** 追加で雪の跡を刻むソリ（敵 NPC など。013 REQ-RIVAL-07） */
+export interface SnowTrackInput {
+  readonly id: number;
+  readonly s: number;
+  readonly x: number;
+  readonly grounded: boolean;
+}
+
+interface TrailState {
+  lastS: number;
+  lastX: number;
+  hasLast: boolean;
+  wasGrounded: boolean;
+}
+
+const makeTrail = (): TrailState => ({ lastS: 0, lastX: 0, hasLast: false, wasGrounded: true });
+
 export class SnowField {
   readonly cols: number;
   readonly rows: number;
@@ -58,10 +75,8 @@ export class SnowField {
   allDirty = true;
   private readonly t: SnowFieldTuning;
   private head: number | null = null;
-  private lastS = 0;
-  private lastX = 0;
-  private hasLast = false;
-  private wasGrounded = true;
+  private readonly playerTrail: TrailState = makeTrail();
+  private readonly extraTrails = new Map<number, TrailState>();
   /** このフレームで書き換えた輪の行 */
   private readonly dirtyFlag: Uint8Array;
   private readonly dirtyList: number[] = [];
@@ -148,8 +163,9 @@ export class SnowField {
     this.g.fill(0);
     this.rowTime.fill(this.clock);
     this.head = null;
-    this.hasLast = false;
-    this.wasGrounded = true;
+    this.playerTrail.hasLast = false;
+    this.playerTrail.wasGrounded = true;
+    this.extraTrails.clear();
     this.allDirty = true;
   }
 
@@ -193,40 +209,80 @@ export class SnowField {
   }
 
   /**
-   * 毎フレーム呼ぶ。s と x はソリの中心の道に沿った距離と横位置。
+   * 毎フレーム呼ぶ。s と x はプレイヤーソリの中心の道に沿った距離と横位置。
+   * extras を渡すと、同じ道上を走る敵 NPC などのソリの跡も同じ動的圧雪へ刻む（013 REQ-RIVAL-07）。
    * 地面にいれば、ソリの前の端が前のフレームから通った行にソリの底の筆を置く。着地したら凹みを付ける。回復を進める。
    */
-  update(dt: number, s: number, x: number, grounded: boolean): void {
+  update(
+    dt: number,
+    s: number,
+    x: number,
+    grounded: boolean,
+    extras?: readonly SnowTrackInput[],
+  ): void {
     const t = this.t;
     this.clock += Math.max(dt, 0);
     const ps = s + t.stampOffset;
-    this.ensure(Math.max(s, ps));
+    let maxS = Math.max(s, ps);
+    if (extras && extras.length > 0) {
+      // プレイヤーの後方（約 10m）を押し出さない上限まで前方を確保する
+      const maxAhead = Math.max(0, (this.rows - STALE_ROWS) * this.cellS - 10);
+      const cap = s + maxAhead;
+      for (const ex of extras) {
+        if (!ex.grounded) continue;
+        const eps = ex.s + t.stampOffset;
+        if (eps <= cap && eps > maxS) maxS = eps;
+      }
+    }
+    this.ensure(maxS);
+    this.stampTrail(this.playerTrail, s, x, grounded);
+    if (extras && extras.length > 0) {
+      const xLimit = this.halfWidth + Math.max(t.hullWidth, 0) + 0.3;
+      for (const ex of extras) {
+        let trail = this.extraTrails.get(ex.id);
+        if (!trail) {
+          trail = makeTrail();
+          this.extraTrails.set(ex.id, trail);
+        }
+        if (Math.abs(ex.x) > xLimit) {
+          trail.hasLast = false;
+          trail.wasGrounded = ex.grounded;
+          continue;
+        }
+        this.stampTrail(trail, ex.s, ex.x, ex.grounded);
+      }
+    }
+    this.recoverSlice();
+  }
+
+  private stampTrail(trail: TrailState, s: number, x: number, grounded: boolean): void {
+    const t = this.t;
+    const ps = s + t.stampOffset;
     const row = Math.floor(ps / this.cellS);
     if (grounded) {
-      if (!this.wasGrounded) this.land(s, x);
-      if (this.hasLast && ps >= this.lastS && ps - this.lastS <= MAX_JUMP) {
-        const ds = ps - this.lastS;
-        const dx = x - this.lastX;
+      if (!trail.wasGrounded) this.land(s, x);
+      if (trail.hasLast && ps >= trail.lastS && ps - trail.lastS <= MAX_JUMP) {
+        const ds = ps - trail.lastS;
+        const dx = x - trail.lastX;
         const slip = ds > 1e-6 ? Math.abs(dx / ds) : 0;
         // 曲がる外側 = 横に動く向きの反対側（CarveSpray と同じ）
         const out = dx > 0 ? -1 : 1;
-        const from = Math.floor(this.lastS / this.cellS) + 1;
+        const from = Math.floor(trail.lastS / this.cellS) + 1;
         for (let r = from; r <= row; r++) {
           const rs = (r + 0.5) * this.cellS;
-          const k = ds > 0 ? Math.min(Math.max((rs - this.lastS) / ds, 0), 1) : 1;
-          this.stampRunners(r, this.lastX + dx * k, slip, out);
+          const k = ds > 0 ? Math.min(Math.max((rs - trail.lastS) / ds, 0), 1) : 1;
+          this.stampRunners(r, trail.lastX + dx * k, slip, out);
         }
       } else {
         this.stampRunners(row, x, 0, 1);
       }
-      this.lastS = ps;
-      this.lastX = x;
-      this.hasLast = true;
+      trail.lastS = ps;
+      trail.lastX = x;
+      trail.hasLast = true;
     } else {
-      this.hasLast = false;
+      trail.hasLast = false;
     }
-    this.wasGrounded = grounded;
-    this.recoverSlice();
+    trail.wasGrounded = grounded;
   }
 
   /** 書き込める行か（輪の中で、古くない） */

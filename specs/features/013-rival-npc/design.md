@@ -2,7 +2,7 @@
 id: 013-rival-npc
 status: approved
 approved_by: delegated   # 人間の委任によりエージェントが承認（要レビュー）
-updated: 2026-12-05
+updated: 2026-12-06
 ---
 
 # 013 敵 NPC（ライバルソリ） — 設計
@@ -129,6 +129,7 @@ export interface RivalState {
 - テーマカラー：`[0x2ec4f1, 0x6be044, 0xe8489c]`（シアン、ライム、マゼンタ — 赤いプレイヤーソリと明確に区別）
 - `SledView` に `tint?: number` を追加。指定時はソリメッシュのマテリアルを複製してベースカラーにティント＋わずかな emissive を乗せる。
 - `RivalView` は 3 台分の `SledView` を保持し、`GameView.render` で `lerp(prev, cur, alpha)` による補間位置をコースに投影して更新する。プレイヤーとの距離が `-25m .. +260m` の範囲外なら `visible = false`。
+- 雪の跡：`SnowField` を複数トレイル（プレイヤー＋敵 NPC）対応に拡張し、`snow.fieldRows` を `1024`（輪の長さ約 41m）にして、プレイヤー後方 `8m` 〜 前方 `26m` の `NearSnow` 全域でプレイヤーと敵 NPC の跡が同時に残るようにする。`GameView.render` は同じ道上かつ `NearSnow` 範囲内にいる敵 NPC を `NearSnow.update` に渡し、各敵の描画高さも `NearSnow.depthUnder` で沈み込みを反映する。
 
 ## テスト方針
 | REQ | 種類 | 内容 |
@@ -139,5 +140,5 @@ export interface RivalState {
 | REQ-RIVAL-04 | unit | 通常接触で軽い減速・横弾き・コンボ維持・`rivalBump`。ブースト接触で減速なし・敵吹き飛び・`rivalSmash`・クールダウン |
 | REQ-RIVAL-05 | unit | 敵の直前から横へ避けて追い抜くと `nearMiss` イベントと得点・ゲージが入る |
 | REQ-RIVAL-06 | unit | 距離差・ゴール時刻に応じた順位計算と、ゴール時の最終順位確定 |
-| REQ-RIVAL-07 | manual | 3 台の色違いソリ・乗り手・炎・影がコースに沿って滑らかに走る |
+| REQ-RIVAL-07 | unit / manual | 複数ソリの動的圧雪書き込みと、前方ライバルの跡を残しつつプレイヤーの跡も維持すること。3 台の色違いソリ・乗り手・炎・影・雪の跡が滑らかに描かれること |
 | REQ-RIVAL-08 | unit / manual | HUD の順位表示とリザルトの最終順位表示 |

@@ -49,6 +49,7 @@ import { carveRate } from '../fx/intensity.ts';
 import { driftTarget, sledPitch, stepDrift, type DriftState } from './sledPose.ts';
 import { Wipe, type WipeRect } from './Wipe.ts';
 import { NearSnow } from '../snow/NearSnow.ts';
+import type { SnowTrackInput } from '../snow/snowField.ts';
 import { SnowUniforms } from '../snow/snowCover.ts';
 import { applySnowSurface } from '../snow/snowSurface.ts';
 import { SpeedLines } from '../fx/SpeedLines.ts';
@@ -130,6 +131,8 @@ export class GameView {
   private readonly rear = { x: 0, y: 0, z: 0 };
   /** 乗り手の頭の位置（ワイプが顔を追う） */
   private readonly headAt = new Vector3();
+  /** 敵 NPC の雪の跡を NearSnow へ渡すための再利用配列（毎フレーム生成を避ける） */
+  private readonly rivalTracks: { id: number; s: number; x: number; grounded: boolean }[] = [];
 
   constructor(factory: ModelFactory, tuning: Tuning, snow?: SnowUniforms) {
     this.factory = factory;
@@ -512,11 +515,51 @@ export class GameView {
 
     this.scenery.update(distance);
     this.entities?.update(distance, sim.time);
-    this.rivals?.update(sim.rivals, distance, alpha, frameDt, path, this.relief);
     // 近くの路面とソリの溝（012）。ソリは自分が押し固めた雪に沈んで見える（REQ-SNOW-03）。
     // 道の分岐では、ソリのいる側の道に合わせてずらす（011 REQ-COURSE-12）
     const nearShift = this.useFork(path, distance, tgt.x);
-    this.near.update(path, distance, tgt.x, !sim.airborne, frameDt, this.relief, nearShift);
+    // 近傍にいる敵 NPC のソリも雪に跡を刻む（013 REQ-RIVAL-07）
+    const minTrackS = distance - this.tuning.snow.nearBack - 2;
+    const maxTrackS = distance + this.tuning.snow.nearAhead + 2;
+    let trackCount = 0;
+    for (const r of sim.rivals) {
+      const rs = lerp(r.prevDistance, r.distance, alpha);
+      if (rs < minTrackS || rs > maxTrackS) continue;
+      const rx = lerp(r.prevX, r.x, alpha) - nearShift;
+      const ry = lerp(r.prevY, r.y, alpha);
+      let slot = this.rivalTracks[trackCount];
+      if (!slot) {
+        slot = { id: r.id, s: rs, x: rx, grounded: ry <= 0.05 };
+        this.rivalTracks.push(slot);
+      } else {
+        slot.id = r.id;
+        slot.s = rs;
+        slot.x = rx;
+        slot.grounded = ry <= 0.05;
+      }
+      trackCount += 1;
+    }
+    this.rivalTracks.length = trackCount;
+    this.near.update(
+      path,
+      distance,
+      tgt.x,
+      !sim.airborne,
+      frameDt,
+      this.relief,
+      nearShift,
+      this.rivalTracks as readonly SnowTrackInput[],
+    );
+    this.rivals?.update(
+      sim.rivals,
+      distance,
+      alpha,
+      frameDt,
+      path,
+      this.relief,
+      this.near,
+      nearShift,
+    );
     const sinkTo = this.near.depthUnder(distance, tgt.x, nearShift);
     this.sink += (sinkTo - this.sink) * Math.min(1, SINK_RATE * frameDt);
     const hereRelief = this.reliefAt(distance, tgt.x) - this.sink;

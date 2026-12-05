@@ -4,6 +4,7 @@ import type { RivalState } from '../../sim/rival/rival.ts';
 import { bankAt, type CoursePath } from '../../sim/stage/course.ts';
 import { flameThrust } from '../fx/intensity.ts';
 import type { ModelFactory } from '../models/ModelFactory.ts';
+import type { NearSnow } from '../snow/NearSnow.ts';
 import type { RoadReliefSampler } from '../snow/relief.ts';
 import { SledView } from './SledView.ts';
 
@@ -41,6 +42,8 @@ export class RivalView {
     frameDt: number,
     path: CoursePath,
     relief: RoadReliefSampler | null,
+    near: NearSnow | null = null,
+    nearShift = 0,
   ): void {
     for (let i = 0; i < this.views.length; i++) {
       const view = this.views[i] as SledView;
@@ -62,10 +65,11 @@ export class RivalView {
       const spin = lerp(r.prevSpin, r.spin, alpha);
       const here = path.sample(d);
       const rRelief = relief ? relief.at(d, x) : 0;
+      const sink = near && y <= 0.05 ? near.depthUnder(d, x, nearShift) : 0;
       const tilt = bankAt(path.course, d, this.tuning.course);
 
-      path.toWorld(d, x, y + rRelief, this.world);
-      path.toWorld(d, x, rRelief, this.ground);
+      path.toWorld(d, x, y + rRelief - sink, this.world);
+      path.toWorld(d, x, rRelief - sink, this.ground);
 
       view.update({
         world: this.world,
