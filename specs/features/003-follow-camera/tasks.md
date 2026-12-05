@@ -12,6 +12,7 @@ updated: 2026-12-04
 - [x] T-CAM-01 tuning に `camera` セクションを追加し、`cameraRig.ts`（追従、視野角、ロール、揺れ）を作る (REQ-CAM-01〜06)
 - [x] T-CAM-02 `FollowCamera` で PerspectiveCamera に反映し、ゲーム画面に組み込む (REQ-CAM-01)
 - [x] T-CAM-03 速度に応じたドリーズーム（カメラが引き、引いた分だけ視野角を狭めてソリの大きさを保つ）。`kickFov` は上乗せの角度にする (REQ-CAM-03)
+- [ ] T-CAM-04 ドリーズームの引く量を大きくする（`camera.dollyPull`） (REQ-CAM-03) — 🔒 claude@claude/gallant-davinci-larg6o
 
 ## テスト
 - [x] T-CAM-10 `stepCameraRig` の単体テスト (REQ-CAM-01〜06)
