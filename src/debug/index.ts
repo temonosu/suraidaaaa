@@ -169,6 +169,18 @@ export function installDebug(opts: DebugOptions): DebugHooks {
   li.add(tuning.light, 'dustSize', 0.005, 0.15, 0.005).onChange(onSnow);
   li.add(tuning.light, 'leak', 0, 2, 0.05).onChange(onSnow);
   li.add(tuning.light, 'vignette', 0, 1, 0.02).onChange(onSnow);
+  // 音（008 REQ-AUDIO-04, REQ-AUDIO-12）。毎フレーム読むので、変えるとすぐ効く（BGM の音量は次の画面から）
+  const au = gui.addFolder('audio');
+  au.add(tuning.audio, 'bgmVolume', 0, 1, 0.05);
+  au.add(tuning.audio, 'sfxVolume', 0, 1.5, 0.05);
+  au.add(tuning.audio, 'snowVolume', 0, 1.5, 0.05);
+  au.add(tuning.audio, 'jetVolume', 0, 1.5, 0.05);
+  au.add(tuning.audio, 'windVolume', 0, 1.5, 0.05);
+  au.add(tuning.audio, 'cueVolume', 0, 1.5, 0.05);
+  au.add(tuning.audio, 'sfxSpeedLow', 0, 60, 1);
+  au.add(tuning.audio, 'sfxSpeedHigh', 10, 100, 1);
+  au.add(tuning.audio, 'landAirMax', 0.1, 3, 0.05);
+  au.add(tuning.audio, 'landDecay', 0.05, 2, 0.05);
   const d = gui.addFolder('demo');
   d.add(tuning.demo, 'scrollSpeed', 0, 80, 1);
   d.add(tuning.demo, 'fogNear', 0, 150, 1).onChange(opts.onSceneTuningChange);

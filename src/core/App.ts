@@ -1,5 +1,4 @@
-import { bgmPlan } from '../audio/bgmPlan.ts';
-import type { Bgm } from '../audio/Bgm.ts';
+import type { Sound } from '../audio/Sound.ts';
 import type { Tuning } from '../config/tuning.ts';
 import { SwipeInput } from '../input/SwipeInput.ts';
 import { eventFeedback } from '../render/fx/eventFeedback.ts';
@@ -32,8 +31,8 @@ export interface AppDeps {
   readonly best: BestStore;
   /** 雪の表現の uniform（012）。省略時は GameView が作る */
   readonly snow?: SnowUniforms;
-  /** ステージの BGM と音の設定（008）。省略時は音を出さない */
-  readonly bgm?: Bgm;
+  /** BGM と効果音（008）。省略時は音を出さない */
+  readonly sound?: Sound;
   readonly settings?: SettingsStore;
 }
 
@@ -65,20 +64,20 @@ export class App {
     this.input.onSwipe((dir) => this.dispatch({ type: 'swipe', dir }));
     document.addEventListener('visibilitychange', () => {
       const hidden = document.visibilityState === 'hidden';
-      deps.bgm?.setHidden(hidden);
+      deps.sound?.setHidden(hidden);
       if (hidden) this.dispatch({ type: 'hidden' });
     });
     // 音（008）：最初のユーザー操作で音を出せる状態にし（REQ-AUDIO-01）、オン・オフのボタンを置く（REQ-AUDIO-05）
-    const { bgm, settings } = deps;
-    if (bgm) {
-      const unlock = (): void => bgm.unlock();
+    const { sound, settings } = deps;
+    if (sound) {
+      const unlock = (): void => sound.unlock();
       for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown']) {
         document.addEventListener(type, unlock, { capture: true });
       }
       new SoundToggle(ui, settings?.loadMuted() ?? false, (muted) => {
         settings?.saveMuted(muted);
-        bgm.setMuted(muted);
-        bgm.unlock();
+        sound.setMuted(muted);
+        sound.unlock();
       });
     }
     this.sim = this.newSim();
@@ -104,8 +103,8 @@ export class App {
   /** フェーズに入ったときの副作用 */
   private enter(phase: Phase, prev: Phase): void {
     document.body.dataset['phase'] = phase;
-    // BGM の流し方（008 REQ-AUDIO-02, REQ-AUDIO-03）
-    this.deps.bgm?.apply(bgmPlan(phase, prev, this.deps.tuning.audio));
+    // BGM の流し方と画面の音（008 REQ-AUDIO-02, REQ-AUDIO-03, REQ-AUDIO-11）
+    this.deps.sound?.enter(phase, prev);
     this.screens.show(phase);
     const playing = phase === 'playing';
     this.input.setEnabled(playing);
@@ -129,7 +128,9 @@ export class App {
           this.popups.clear();
           this.edgeGlow.clear();
         }
-        this.screens.setCountdown(countdownLabel(0, this.deps.tuning.flow.countdown));
+        const label = countdownLabel(this.flow.timer, this.deps.tuning.flow.countdown);
+        this.screens.setCountdown(label);
+        this.deps.sound?.countdown(label);
         this.updateHud();
         break;
       }
@@ -143,6 +144,7 @@ export class App {
           time: sim.finishTime,
         });
         this.screens.setResult({ time: sim.finishTime, final, score: sim.score, newBest });
+        this.deps.sound?.result(final.rank);
         break;
       }
       default:
@@ -165,7 +167,9 @@ export class App {
     }
     this.dispatch({ type: 'tick', dt });
     if (this.flow.phase === 'countdown') {
-      this.screens.setCountdown(countdownLabel(this.flow.timer, tuning.flow.countdown));
+      const label = countdownLabel(this.flow.timer, tuning.flow.countdown);
+      this.screens.setCountdown(label);
+      this.deps.sound?.countdown(label);
     }
   }
 
@@ -174,6 +178,7 @@ export class App {
     if (sim.events.length === 0) return;
     const events: GameEvent[] = sim.events.splice(0);
     this.view.handleEvents(sim, events, (ev) => eventFeedback(ev).trauma);
+    this.deps.sound?.events(events, sim);
     for (const ev of events) {
       const fb = eventFeedback(ev);
       if (fb.text) this.popups.show(fb.text, fb.className);
@@ -203,6 +208,7 @@ export class App {
     // 止まっているフェーズでは補間しない（最後のステップの状態を描く）
     const moving = this.flow.phase === 'playing' || this.flow.phase === 'goal';
     this.view.render(this.sim, moving ? alpha : 1, frameDt);
+    this.deps.sound?.frame(this.sim, this.flow.phase, frameDt);
     this.updateHud();
   }
 

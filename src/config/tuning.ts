@@ -251,6 +251,30 @@ export interface AudioTuning {
   fadeOut: number;
   duckTime: number;
   pauseFade: number;
+  /** 効果音全体の音量（コンプレッサーの後。REQ-AUDIO-12） */
+  sfxVolume: number;
+  /** 雪を押し固めて進む音（REQ-AUDIO-06） */
+  snowVolume: number;
+  /** ジェット音（REQ-AUDIO-08） */
+  jetVolume: number;
+  /** 風の音 */
+  windVolume: number;
+  /** 一度だけ鳴る音 */
+  cueVolume: number;
+  /** 速さの割合 v が 0 になる速さ（m/s） */
+  sfxSpeedLow: number;
+  /** 速さの割合 v が 1 になる速さ（m/s） */
+  sfxSpeedHigh: number;
+  /** 浮いたときに雪の音を消す時定数（s） */
+  airFade: number;
+  /** この時間浮いていたら、着地の強さが最大（s） */
+  landAirMax: number;
+  /** 着地の沈み込みが消える時定数（s） */
+  landDecay: number;
+  /** コンボでコインの音を上げる上限（半音） */
+  coinStepMax: number;
+  /** 同時に鳴る一度だけの音の数 */
+  voiceLimit: number;
 }
 
 export interface FlickTuning {
@@ -556,6 +580,18 @@ export const tuning: Tuning = {
     fadeOut: 1.0,
     duckTime: 0.8,
     pauseFade: 0.2,
+    sfxVolume: 0.9,
+    snowVolume: 0.35,
+    jetVolume: 0.17,
+    windVolume: 0.25,
+    cueVolume: 0.8,
+    sfxSpeedLow: 10,
+    sfxSpeedHigh: 65,
+    airFade: 0.03,
+    landAirMax: 0.9,
+    landDecay: 0.35,
+    coinStepMax: 7,
+    voiceLimit: 12,
   },
 
   score: {

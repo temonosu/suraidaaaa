@@ -1,30 +1,18 @@
 import type { AudioTuning } from '../config/tuning.ts';
+import type { AudioOut } from './AudioOut.ts';
 import { bgmLevel, type BgmStep } from './bgmPlan.ts';
-
-/** オン・オフの切り替えの時間（s） */
-const MUTE_FADE = 0.05;
-
-type AudioContextCtor = new () => AudioContext;
-
-function audioContextCtor(): AudioContextCtor | null {
-  const g = globalThis as unknown as {
-    AudioContext?: AudioContextCtor;
-    webkitAudioContext?: AudioContextCtor;
-  };
-  return g.AudioContext ?? g.webkitAudioContext ?? null;
-}
 
 /**
  * ステージの BGM（008 design）。HTMLAudioElement でストリーミング再生し、
- * Web Audio の Gain で音量・フェード・オン・オフを変える（iOS は audio.volume を無視するため）。
+ * Web Audio の Gain で音量とフェードを変える（iOS は audio.volume を無視するため）。
+ * オン・オフとページの非表示の AudioContext の扱いは AudioOut が行う。
  * 音を出せない環境や再生の失敗では、エラーを出さずに何もしない（REQ-AUDIO-01）。
  */
 export class Bgm {
   private readonly audio: HTMLAudioElement;
   private readonly tuning: AudioTuning;
-  private ctx: AudioContext | null = null;
+  private readonly out: AudioOut;
   private level: GainNode | null = null;
-  private mute: GainNode | null = null;
   private muted: boolean;
   private hidden = false;
   private unlocked = false;
@@ -32,8 +20,10 @@ export class Bgm {
   private step: BgmStep = { play: false, restart: false, level: 'off', fade: 0 };
   private stopTimer: ReturnType<typeof setTimeout> | null = null;
 
-  constructor(url: string, tuning: AudioTuning, muted: boolean) {
+  constructor(url: string, tuning: AudioTuning, out: AudioOut) {
     this.tuning = tuning;
+    this.out = out;
+    const muted = out.isMuted;
     this.muted = muted;
     const audio = new Audio();
     audio.loop = true;
@@ -46,30 +36,22 @@ export class Bgm {
     this.audio = audio;
   }
 
-  /** 最初のユーザー操作で呼ぶ（REQ-AUDIO-01）。何度呼んでもよい */
+  /** 最初のユーザー操作で、AudioOut.unlock のあとに呼ぶ（REQ-AUDIO-01）。何度呼んでもよい */
   unlock(): void {
-    if (!this.ctx) {
-      const Ctor = audioContextCtor();
-      if (Ctor) {
-        try {
-          const ctx = new Ctor();
-          const source = ctx.createMediaElementSource(this.audio);
-          this.level = ctx.createGain();
-          this.mute = ctx.createGain();
-          this.level.gain.value = 0;
-          this.mute.gain.value = this.muted ? 0 : 1;
-          source.connect(this.level).connect(this.mute).connect(ctx.destination);
-          this.ctx = ctx;
-          // Gain が音量を決めるので、要素の音量は 1 にする
-          this.audio.volume = 1;
-          this.audio.muted = false;
-        } catch {
-          this.ctx = null;
-        }
+    const { ctx, bgmBus } = this.out;
+    if (ctx && bgmBus && !this.level) {
+      try {
+        const source = ctx.createMediaElementSource(this.audio);
+        const level = ctx.createGain();
+        level.gain.value = 0;
+        source.connect(level).connect(bgmBus);
+        this.level = level;
+        // Gain が音量を決め、オン・オフは AudioOut が行うので、要素の音量は 1 にする
+        this.audio.volume = 1;
+        this.audio.muted = false;
+      } catch {
+        this.level = null;
       }
-    }
-    if (this.ctx && this.ctx.state !== 'running' && !this.hidden) {
-      this.ctx.resume().catch(() => undefined);
     }
     if (!this.unlocked) {
       this.unlocked = true;
@@ -114,14 +96,10 @@ export class Bgm {
     }, step.fade * 1000);
   }
 
-  /** 音のオン・オフ（REQ-AUDIO-05） */
+  /** 音のオン・オフ（REQ-AUDIO-05）。Web Audio につないだあとは AudioOut が消すので、要素は消さない */
   setMuted(muted: boolean): void {
     this.muted = muted;
-    if (this.ctx && this.mute) {
-      this.ramp(this.mute.gain, muted ? 0 : 1, MUTE_FADE);
-    } else {
-      this.audio.muted = muted;
-    }
+    if (!this.level) this.audio.muted = muted;
   }
 
   /** ページの表示・非表示（REQ-AUDIO-03） */
@@ -129,30 +107,18 @@ export class Bgm {
     this.hidden = hidden;
     if (hidden) {
       this.audio.pause();
-      this.ctx?.suspend().catch(() => undefined);
       return;
     }
-    this.ctx?.resume().catch(() => undefined);
     if (this.step.play) this.playSafe();
   }
 
   private setLevel(value: number, fade: number): void {
-    if (this.ctx && this.level) {
-      this.ramp(this.level.gain, value, fade);
+    if (this.level) {
+      this.out.ramp(this.level.gain, value, fade);
     } else {
       // AudioContext がない環境ではフェードせずに変える
       this.audio.volume = Math.min(Math.max(value, 0), 1);
     }
-  }
-
-  private ramp(param: AudioParam, value: number, fade: number): void {
-    const ctx = this.ctx;
-    if (!ctx) return;
-    const now = ctx.currentTime;
-    param.cancelScheduledValues(now);
-    param.setValueAtTime(param.value, now);
-    if (fade <= 0) param.setValueAtTime(value, now);
-    else param.setTargetAtTime(value, now, fade / 3);
   }
 
   /** 再生する。自動再生の制限などで失敗しても、エラーにしない */
