@@ -5,6 +5,9 @@ import { sampleImprint, type Imprint } from './imprint.ts';
  * 動的圧雪の地図（REQ-SNOW-03。012 design「ソリの跡：動的圧雪」）。three・DOM に依存しない。
  * R は雪の沈み込み（0 が未踏、1 が最大の押し固め）、G は押し出された雪の盛り上がり（0..1）。
  * 横は道幅いっぱい、縦は道に沿った距離を輪のように使う（行 = floor(s / cellS) mod rows）。
+ * 道の分岐では、近くの路面を行ごとの「横のずらし量」だけずらして置き、跡はそこからの横位置で持つ
+ * （011 REQ-COURSE-12。011 design「道の分岐と合流」）。ずらし量は、プレイヤーが通った行では通ったときの値に固定し、
+ * まだ通っていない行では、そのときの値（live）を使う。横位置の引数・戻り値は、道の中心からの横位置（ずらす前）。
  */
 export type SnowFieldTuning = Pick<
   SnowTuning,
@@ -37,6 +40,23 @@ const LAND_RX = 0.6;
 const LAND_RS = 1.0;
 /** 回復を1フレームに掛ける行の数 */
 const RECOVER_SLICE = 16;
+/** 行のずらし量を 16bit にするときの範囲（±m） */
+export const SHIFT_RANGE = 16;
+/** 初めて通るとき、後ろにさかのぼってずらし量を固定する長さ（m） */
+const FIX_BACK = 20;
+
+/** 行のずらし量（m）を 16bit（上位、下位の 8bit）にする */
+export function encodeShift(shift: number): [number, number] {
+  const u =
+    (Math.min(Math.max(shift, -SHIFT_RANGE), SHIFT_RANGE) + SHIFT_RANGE) / (2 * SHIFT_RANGE);
+  const v = Math.round(u * 65535);
+  return [v >> 8, v & 255];
+}
+
+/** encodeShift の逆 */
+export function decodeShift(hi: number, lo: number): number {
+  return ((hi * 256 + lo) / 65535) * 2 * SHIFT_RANGE - SHIFT_RANGE;
+}
 
 const smoothstep = (a: number, b: number, x: number): number => {
   const u = Math.min(Math.max((x - a) / (b - a), 0), 1);
@@ -76,6 +96,12 @@ export class SnowField {
   allDirty = true;
   /** 全部を消すたびに増える（描き込んだ跡を描き直すかの判定に使う） */
   generation = 0;
+  /** 行ごとの横のずらし量（m。プレイヤーが通った行だけ有効） */
+  readonly rowShift: Float32Array;
+  /** プレイヤーが通った一番前の行（ここまでの行のずらし量は固定）。まだなければ null */
+  private front: number | null = null;
+  /** まだ通っていない所の横のずらし量（道に沿った距離 → m） */
+  private live: (s: number) => number = () => 0;
   private readonly t: SnowFieldTuning;
   private head: number | null = null;
   private readonly playerTrail: TrailState = makeTrail();
@@ -98,6 +124,7 @@ export class SnowField {
     this.r = new Float32Array(this.cols * this.rows);
     this.g = new Float32Array(this.cols * this.rows);
     this.dirtyFlag = new Uint8Array(this.rows);
+    this.rowShift = new Float32Array(this.rows);
     this.rowTime = new Float64Array(this.rows);
   }
 
@@ -122,12 +149,25 @@ export class SnowField {
     };
   }
 
+  /** ずらし量を固定した所の前の端（道に沿った距離 m）。これより後ろは行の値を使う */
+  fixedTo(): number {
+    return this.front === null ? -Infinity : (this.front + 1) * this.cellS;
+  }
+
+  /** 行 abs の横のずらし量（m） */
+  shiftOf(abs: number): number {
+    if (this.front !== null && abs <= this.front && this.isLive(abs)) {
+      return this.rowShift[this.ringRow(abs)] as number;
+    }
+    return this.live((abs + 0.5) * this.cellS);
+  }
+
   private index(x: number, s: number): number {
     const abs = Math.floor(s / this.cellS);
     if (this.head === null || abs > this.head || abs <= this.head - this.rows + STALE_ROWS) {
       return -1;
     }
-    const c = Math.floor((x + this.halfWidth) / this.cellX);
+    const c = Math.floor((x - this.shiftOf(abs) + this.halfWidth) / this.cellX);
     if (c < 0 || c >= this.cols) return -1;
     return this.ringRow(abs) * this.cols + c;
   }
@@ -166,22 +206,26 @@ export class SnowField {
     this.r.fill(0);
     this.g.fill(0);
     this.rowTime.fill(this.clock);
+    this.rowShift.fill(0);
     this.head = null;
+    this.front = null;
     this.playerTrail.hasLast = false;
     this.playerTrail.wasGrounded = true;
     this.extraTrails.clear();
     this.allDirty = true;
   }
 
-  /** 輪の行 ring を 8bit の RGBA（R = 沈み込み、G = 盛り上がり）にして out の行の位置に書く */
+  /** 輪の行 ring を 8bit の RGBA（R = 沈み込み、G = 盛り上がり、B・A = 行の横のずらし量）にして out の行の位置に書く */
   writeRowBytes(ring: number, out: Uint8Array): void {
     const o = ring * this.cols;
+    // B・A は行の横のずらし量（16bit）。行のどの列も同じ値
+    const [hi, lo] = encodeShift(this.rowShift[ring] as number);
     for (let c = 0; c < this.cols; c++) {
       const p = (o + c) * 4;
       out[p] = Math.round(clamp01(this.r[o + c] as number) * 255);
       out[p + 1] = Math.round(clamp01(this.g[o + c] as number) * 255);
-      out[p + 2] = 0;
-      out[p + 3] = 255;
+      out[p + 2] = hi;
+      out[p + 3] = lo;
     }
   }
 
@@ -189,6 +233,7 @@ export class SnowField {
     const ring = this.ringRow(abs);
     this.r.fill(0, ring * this.cols, (ring + 1) * this.cols);
     this.g.fill(0, ring * this.cols, (ring + 1) * this.cols);
+    this.rowShift[ring] = 0;
     this.rowTime[ring] = this.clock;
     this.markDirty(ring);
   }
@@ -205,6 +250,8 @@ export class SnowField {
       this.generation += 1;
       this.r.fill(0);
       this.g.fill(0);
+      this.rowShift.fill(0);
+      this.front = null;
       this.rowTime.fill(this.clock);
       this.allDirty = true;
     } else {
@@ -216,6 +263,7 @@ export class SnowField {
   /**
    * 毎フレーム呼ぶ。s と x はプレイヤーソリの中心の道に沿った距離と横位置。
    * extras を渡すと、同じ道上を走る敵 NPC などのソリの跡も同じ動的圧雪へ刻む（013 REQ-RIVAL-07）。
+   * live は、まだ通っていない所の横のずらし量（道の分岐。011 REQ-COURSE-12）。省略時は 0。
    * 地面にいれば、ソリの前の端が前のフレームから通った行にソリの底の筆を置く。着地したら凹みを付ける。回復を進める。
    */
   update(
@@ -224,8 +272,10 @@ export class SnowField {
     x: number,
     grounded: boolean,
     extras?: readonly SnowTrackInput[],
+    live?: (s: number) => number,
   ): void {
     const t = this.t;
+    this.live = live ?? (() => 0);
     this.clock += Math.max(dt, 0);
     const ps = s + t.stampOffset;
     let maxS = Math.max(s, ps);
@@ -240,6 +290,7 @@ export class SnowField {
       }
     }
     this.ensure(maxS);
+    this.advanceFront(Math.floor(ps / this.cellS));
     this.stampTrail(this.playerTrail, s, x, grounded);
     if (extras && extras.length > 0) {
       const xLimit = this.halfWidth + Math.max(t.hullWidth, 0) + 0.3;
@@ -249,7 +300,9 @@ export class SnowField {
           trail = makeTrail();
           this.extraTrails.set(ex.id, trail);
         }
-        if (Math.abs(ex.x) > xLimit) {
+        // その NPC の所の行のずらし量からの横位置で見る（反対側の道なら描かない）
+        const exRow = Math.floor((ex.s + t.stampOffset) / this.cellS);
+        if (Math.abs(ex.x - this.shiftOf(exRow)) > xLimit) {
           trail.hasLast = false;
           trail.wasGrounded = ex.grounded;
           continue;
@@ -284,17 +337,18 @@ export class SnowField {
     const sample = { depth: 0, rim: 0 };
     const r0 = Math.floor((s - imp.reach) / this.cellS);
     const r1 = Math.floor((s + imp.reach) / this.cellS);
-    const c0 = Math.max(0, Math.floor((x - imp.reach + this.halfWidth) / this.cellX));
-    const c1 = Math.min(this.cols - 1, Math.ceil((x + imp.reach + this.halfWidth) / this.cellX));
     for (let abs = r0; abs <= r1; abs++) {
-      if (!this.live(abs)) continue;
+      if (!this.isLive(abs)) continue;
+      const xs = x - this.shiftOf(abs);
+      const c0 = Math.max(0, Math.floor((xs - imp.reach + this.halfWidth) / this.cellX));
+      const c1 = Math.min(this.cols - 1, Math.ceil((xs + imp.reach + this.halfWidth) / this.cellX));
       const ring = this.ringRow(abs);
       this.recoverRow(ring);
       const o = ring * this.cols;
       const ds = (abs + 0.5) * this.cellS - s;
       let touched = false;
       for (let c = c0; c <= c1; c++) {
-        const dx = this.colX(c) - x;
+        const dx = this.colX(c) - xs;
         // 道の空間（x 右、前が −z）から物の空間へ戻す（y まわりに −yaw）
         sampleImprint(imp, dx * cos + ds * sin, dx * sin - ds * cos, sample);
         if (sample.depth <= 0 && sample.rim <= 0) continue;
@@ -303,6 +357,23 @@ export class SnowField {
       }
       if (touched) this.markDirty(ring);
     }
+  }
+
+  /**
+   * プレイヤーが通った行のずらし量を、今の値（live）で固定する。
+   * 初めてのときは FIX_BACK だけ後ろから固定する。後ろへ戻ったときは何もしない
+   */
+  private advanceFront(row: number): void {
+    const from = this.front === null ? row - Math.ceil(FIX_BACK / this.cellS) : this.front + 1;
+    if (this.front !== null && row <= this.front) return;
+    // 輪の長さを超えて飛んだときは、輪に収まる分だけ
+    const start = Math.max(from, row - this.rows + STALE_ROWS + 1);
+    for (let abs = start; abs <= row; abs++) {
+      const ring = this.ringRow(abs);
+      this.rowShift[ring] = this.live((abs + 0.5) * this.cellS);
+      this.markDirty(ring);
+    }
+    this.front = row;
   }
 
   private stampTrail(trail: TrailState, s: number, x: number, grounded: boolean): void {
@@ -336,14 +407,15 @@ export class SnowField {
   }
 
   /** 書き込める行か（輪の中で、古くない） */
-  private live(abs: number): boolean {
+  private isLive(abs: number): boolean {
     return this.head !== null && abs <= this.head && abs > this.head - this.rows + STALE_ROWS;
   }
 
-  /** ソリの底の筆（底全体と2本の滑走部が R、ソリの幅の外側の輪が G）を行 abs に置く */
-  private stampRunners(abs: number, xs: number, slip: number, out: number): void {
-    if (!this.live(abs)) return;
+  /** ソリの底の筆（底全体と2本の滑走部が R、ソリの幅の外側の輪が G）を行 abs に置く。x は道の中心からの横位置 */
+  private stampRunners(abs: number, x: number, slip: number, out: number): void {
+    if (!this.isLive(abs)) return;
     const t = this.t;
+    const xs = x - this.shiftOf(abs);
     const ring = this.ringRow(abs);
     this.recoverRow(ring);
     const o = ring * this.cols;
@@ -387,13 +459,14 @@ export class SnowField {
     const r0 = Math.floor((s - LAND_RS * 1.4) / this.cellS);
     const r1 = Math.floor((s + LAND_RS * 1.4) / this.cellS);
     for (let abs = r0; abs <= r1; abs++) {
-      if (!this.live(abs)) continue;
+      if (!this.isLive(abs)) continue;
       const ring = this.ringRow(abs);
       this.recoverRow(ring);
       const o = ring * this.cols;
       const ds = ((abs + 0.5) * this.cellS - s) / LAND_RS;
+      const xs = x - this.shiftOf(abs);
       for (let c = 0; c < this.cols; c++) {
-        const dx = (this.colX(c) - x) / LAND_RX;
+        const dx = (this.colX(c) - xs) / LAND_RX;
         const e = Math.sqrt(dx * dx + ds * ds);
         if (e > 1.6) continue;
         const b = t.landPress * (1 - smoothstep(0.6, 1, e));

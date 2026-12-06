@@ -43,7 +43,6 @@ export class RivalView {
     path: CoursePath,
     relief: RoadReliefSampler | null,
     near: NearSnow | null = null,
-    nearShift = 0,
   ): void {
     for (let i = 0; i < this.views.length; i++) {
       const view = this.views[i] as SledView;
@@ -65,7 +64,7 @@ export class RivalView {
       const spin = lerp(r.prevSpin, r.spin, alpha);
       const here = path.sample(d);
       const rRelief = relief ? relief.at(d, x) : 0;
-      const sink = near && y <= 0.05 ? near.depthUnder(d, x, nearShift) : 0;
+      const sink = near && y <= 0.05 ? near.depthUnder(d, x) : 0;
       const tilt = bankAt(path.course, d, this.tuning.course);
 
       path.toWorld(d, x, y + rRelief - sink, this.world);

@@ -88,6 +88,8 @@ export class SnowUniforms {
   };
   readonly uFieldInfo = { value: new Vector4(3.5, 1, 0.1, 0.1) };
   readonly uFieldWindow = { value: new Vector2(1, 0) };
+  /** ずらし量を固定した所の前の端（道に沿った距離 m）。これより後ろは動的圧雪の行の値（B・A）を使う（011 REQ-COURSE-12） */
+  readonly uFieldFixedTo = { value: -1e9 };
   private readonly t: SnowTuning;
 
   constructor(t: SnowTuning) {

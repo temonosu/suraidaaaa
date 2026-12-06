@@ -190,8 +190,9 @@ export class NearSnow {
   }
 
   /**
-   * 毎フレーム呼ぶ。s と x はソリの道に沿った距離と横位置。dt は実時間（回復の速さ）。
-   * shift は、道の分岐で近くの路面をずらす量（ソリの所の値。uFork・uNearSide と同じもの。011 REQ-COURSE-12）
+   * 毎フレーム呼ぶ。s と x はソリの道に沿った距離と横位置（道の中心から）。dt は実時間（回復の速さ）。
+   * 道の分岐では、まだ通っていない所の近くの路面を uFork・uNearSide の広がりだけずらす（liveShift）。
+   * 通った所は、通ったときのずらし量に固定する（SnowField の行ごとの値。011 REQ-COURSE-12）
    */
   update(
     path: CoursePath,
@@ -200,7 +201,6 @@ export class NearSnow {
     grounded: boolean,
     dt: number,
     relief: RoadReliefSampler | null = null,
-    shift = 0,
     extras?: readonly SnowTrackInput[],
   ): void {
     // 行は道に沿った距離 k × rowStep に揃える（頂点が雪の模様の上を滑らないように）
@@ -229,11 +229,11 @@ export class NearSnow {
     }
 
     // ソリの跡：動的圧雪に描き込んで送る（プレイヤー＋近傍の敵 NPC）
-    this.field.update(dt, s, x - shift, grounded, extras);
+    this.field.update(dt, s, x, grounded, extras, this.liveShift);
     const f = this.field;
     if (this.imprints && (this.stampedField !== f || this.stampedGeneration !== f.generation)) {
       for (const p of this.imprints) {
-        f.pressImprint(p.imprint, p.s, p.x - shift, p.yaw, this.t.snowDepth, this.t.rimStrength);
+        f.pressImprint(p.imprint, p.s, p.x, p.yaw, this.t.snowDepth, this.t.rimStrength);
       }
       this.stampedField = f;
       this.stampedGeneration = f.generation;
@@ -241,13 +241,33 @@ export class NearSnow {
     this.uploadField();
     const win = this.field.window();
     this.snow.uFieldWindow.value.set(win ? win.from : 1, win ? win.to : 0);
+    const fixedTo = f.fixedTo();
+    this.snow.uFieldFixedTo.value = Number.isFinite(fixedTo) ? fixedTo : -1e9;
     (this.uniforms.uSledPos as IUniform<Vector2>).value.set(s, x);
   }
 
-  /** ソリの下の沈み込みの深さ（m）。ソリを押し固めた雪に沈めて描くのに使う（REQ-SNOW-03） */
-  depthUnder(s: number, x: number, shift = 0): number {
-    return this.field.depthAt(x - shift, s) * this.t.snowDepth;
+  /** ソリの下の沈み込みの深さ（m。x は道の中心からの横位置）。ソリを押し固めた雪に沈めて描くのに使う（REQ-SNOW-03） */
+  depthUnder(s: number, x: number): number {
+    return this.field.depthAt(x, s) * this.t.snowDepth;
   }
+
+  /**
+   * まだ通っていない所の、近くの路面の横のずらし量（m）。シェーダーの nearShift と同じ式
+   * （uFork の分岐で、uNearSide の側の道の中心。011 REQ-COURSE-12）
+   */
+  readonly liveShift = (s: number): number => {
+    const [from, to, approach, max] = this.snow.uFork.value.toArray();
+    if (max <= 0) return 0;
+    const sm = (u: number): number => {
+      const v = Math.min(Math.max(u, 0), 1);
+      return v * v * (3 - 2 * v);
+    };
+    return (
+      this.snow.uNearSide.value *
+      max *
+      (sm((s - from) / approach) - sm((s - (to - approach)) / approach))
+    );
+  };
 
   dispose(): void {
     this.object.geometry.dispose();

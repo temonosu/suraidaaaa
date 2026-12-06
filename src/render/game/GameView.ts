@@ -548,8 +548,8 @@ export class GameView {
     this.scenery.update(distance);
     this.entities?.update(distance, sim.time);
     // 近くの路面とソリの溝（012）。ソリは自分が押し固めた雪に沈んで見える（REQ-SNOW-03）。
-    // 道の分岐では、ソリのいる側の道に合わせてずらす（011 REQ-COURSE-12）
-    const nearShift = this.useFork(path, distance, tgt.x);
+    // 道の分岐では、ソリのいる側の道に合わせてずらす（011 REQ-COURSE-12。ずらし量は NearSnow が行ごとに持つ）
+    this.useFork(path, distance, tgt.x);
     // 動的圧雪の有効範囲内（後方 18m 〜 前方約 104m）にいる敵 NPC のソリも雪に跡を刻む（013 REQ-RIVAL-07）
     const fieldLen = this.tuning.snow.fieldRows * this.tuning.snow.fieldCellS;
     const minTrackS = distance - 18;
@@ -558,7 +558,7 @@ export class GameView {
     for (const r of sim.rivals) {
       const rs = lerp(r.prevDistance, r.distance, alpha);
       if (rs < minTrackS || rs > maxTrackS) continue;
-      const rx = lerp(r.prevX, r.x, alpha) - nearShift;
+      const rx = lerp(r.prevX, r.x, alpha);
       const ry = lerp(r.prevY, r.y, alpha);
       let slot = this.rivalTracks[trackCount];
       if (!slot) {
@@ -582,24 +582,14 @@ export class GameView {
       !sim.airborne,
       frameDt,
       this.relief,
-      nearShift,
       this.rivalTracks as readonly SnowTrackInput[],
     );
-    this.rivals?.update(
-      sim.rivals,
-      distance,
-      alpha,
-      frameDt,
-      path,
-      this.relief,
-      this.near,
-      nearShift,
-    );
+    this.rivals?.update(sim.rivals, distance, alpha, frameDt, path, this.relief, this.near);
     if (this.titleMode) {
       for (const o of this.rivals?.objects ?? []) o.visible = false;
       this.titleRiders.update(path, distance, (s, x) => this.reliefAt(s, x), frameDt);
     }
-    const sinkTo = this.near.depthUnder(distance, tgt.x, nearShift);
+    const sinkTo = this.near.depthUnder(distance, tgt.x);
     this.sink += (sinkTo - this.sink) * Math.min(1, SINK_RATE * frameDt);
     const hereRelief = this.reliefAt(distance, tgt.x) - this.sink;
     // 急旋回で後ろを振り出し、終わると少しゆり戻す（002 REQ-SLED-22）

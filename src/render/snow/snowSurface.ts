@@ -19,6 +19,46 @@ float nearShift(float s) {
   return uNearSide * uFork.w
     * (forkSmooth((s - uFork.x) / uFork.z) - forkSmooth((s - (uFork.y - uFork.z)) / uFork.z));
 }
+#ifdef SNOW_ROAD
+uniform sampler2D uSnowField;  // 動的圧雪（REQ-SNOW-03, REQ-RIVAL-07）。R = 沈み込み、G = 盛り上がり、B・A = 行の横のずらし量。縦は繰り返し
+uniform vec4 uFieldInfo;       // (道幅の半分, 輪の長さ m, 横の1マス m, 縦の1マス m)
+uniform vec2 uFieldWindow;     // 値を描いてよい、道に沿った距離の範囲
+uniform float uFieldFixedTo;   // ずらし量を固定した所の前の端（これより後ろは行の値）
+// 動的圧雪の行 r（道に沿った距離 ÷ 縦の1マス の整数部）の横のずらし量（m。16bit、±16m）
+float fieldRowShift(float r) {
+  float rows = floor(uFieldInfo.y / uFieldInfo.w + 0.5);
+  // 行の中心で読む（隣の行と混ぜない）。横はどの列も同じ値
+  vec2 ba = texture2D(uSnowField, vec2(0.5, (r + 0.5) / rows)).ba;
+  return (floor(ba.x * 255.0 + 0.5) * 256.0 + floor(ba.y * 255.0 + 0.5)) / 65535.0 * 32.0 - 16.0;
+}
+float rowOrLiveShift(float r) {
+  float rs = (r + 0.5) * uFieldInfo.w;
+  return (rs >= uFieldWindow.x && rs < uFieldFixedTo) ? fieldRowShift(r) : nearShift(rs);
+}
+#endif
+// 近くの路面の横のずらし量（m。011 REQ-COURSE-12）。ソリが通った所は通ったときの値、前方は今の値。
+// 分岐が近くになければ 0（テクスチャを読まない）。同じ距離で何度も呼ばれるので、最後の値を覚えておく
+float gLaneS = -1.0e9;
+float gLane = 0.0;
+float laneShift(float s) {
+  if (uFork.w <= 0.0) return 0.0;
+  if (s == gLaneS) return gLane;
+  float v;
+  #ifdef SNOW_ROAD
+    if (s < uFieldWindow.x - uFieldInfo.w || s >= uFieldFixedTo + uFieldInfo.w) {
+      v = nearShift(s);
+    } else {
+      float f = s / uFieldInfo.w - 0.5;
+      float r0 = floor(f);
+      v = mix(rowOrLiveShift(r0), rowOrLiveShift(r0 + 1.0), f - r0);
+    }
+  #else
+    v = nearShift(s);
+  #endif
+  gLaneS = s;
+  gLane = v;
+  return v;
+}
 `;
 
 /** 頂点とフラグメントの両方で使う、雪の高さ（m）。tr は道に沿った座標（横位置 m、距離 m） */
@@ -35,7 +75,7 @@ float snowLump(vec2 tr) {
     vec2 w3 = mat2(0.6, -0.8, 0.8, 0.6) * tr * vec2(4.8, 3.6);
     float sastrugi = 0.55 * snowNoise(w1) + 0.32 * snowNoise(w2 + 13.7) + 0.18 * snowNoise(w3 + 5.1) - 0.52;
     // 道の両端（路肩・土手の根元）に向かって除雪の雪がわずかに盛り上がる。車のわだちは描かない（REQ-SNOW-02）
-    float lx = tr.x - nearShift(tr.y);
+    float lx = tr.x - laneShift(tr.y);
     float edgeLift = smoothstep(uNearHalf - uRoadEdge.y, uNearHalf, abs(lx)) * uRoadEdge.x;
     return sastrugi + edgeLift;
   #else
@@ -47,16 +87,13 @@ float snowLump(vec2 tr) {
 }
 
 #ifdef SNOW_ROAD
-uniform sampler2D uSnowField;  // 動的圧雪（REQ-SNOW-03, REQ-RIVAL-07）。R = 沈み込み、G = 盛り上がり。縦は繰り返し
-uniform vec4 uFieldInfo;       // (道幅の半分, 輪の長さ m, 横の1マス m, 縦の1マス m)
-uniform vec2 uFieldWindow;     // 値を描いてよい、道に沿った距離の範囲
 uniform float uSnowDepth;
 uniform float uRimHeight;
 
 // 動的圧雪の (R, G)。範囲の外は 0、古い端は薄くする
 vec2 snowFieldAt(vec2 tr) {
   if (tr.y < uFieldWindow.x || tr.y >= uFieldWindow.y) return vec2(0.0);
-  float lx = tr.x - nearShift(tr.y);
+  float lx = tr.x - laneShift(tr.y);
   if (abs(lx) > uFieldInfo.x) return vec2(0.0);
   float fade = smoothstep(uFieldWindow.x, uFieldWindow.x + 1.0, tr.y);
   // 動的圧雪は、近くの路面の中心からの横位置で持つ（道の分岐でずれる。011 REQ-COURSE-12）
@@ -125,7 +162,7 @@ vec3 objectNormal = normalize(cross(vNearRight, vNearFwd));
 const NEAR_POSITION = /* glsl */ `
 float nearS0 = uNearFrom + nearCell.y * uNearStep;
 // 道の分岐では、ソリのいる側の道に合わせて横にずらす（011 REQ-COURSE-12）
-vec2 nearTr = vec2(nearCell.x + nearShift(nearS0), nearS0);
+vec2 nearTr = vec2(nearCell.x + laneShift(nearS0), nearS0);
 vec3 transformed = vec3(nearRow.x + nearTr.x * nearC, nearRow.y + nearTr.x * nearTilt, nearRow.z + nearTr.x * nearS);
 // 範囲の端（後ろ、前、道の端）では平らに戻し、遠くの道路と土手につなぐ
 float nearK = (1.0 - smoothstep(uRoadHalf - 0.45, uRoadHalf, abs(nearCell.x)))
@@ -186,6 +223,7 @@ export function applySnowSurface(
       uSnowField: u.uSnowField,
       uFieldInfo: u.uFieldInfo,
       uFieldWindow: u.uFieldWindow,
+      uFieldFixedTo: u.uFieldFixedTo,
       ...extra,
     });
     const common = `${defines(kind)}
@@ -246,7 +284,7 @@ ${
   kind === 'road'
     ? `// 近くの路面（NearSnow）が覆う範囲は描かない（凹みが平らな道路に隠れないように）
 if (vSnowTrack.y > uNearFrom + 0.05 && vSnowTrack.y < uNearTo - 0.05
-  && abs(vSnowTrack.x - nearShift(vSnowTrack.y)) < uNearHalf) discard;`
+  && abs(vSnowTrack.x - laneShift(vSnowTrack.y)) < uNearHalf) discard;`
     : ''
 }`,
       )
@@ -260,7 +298,7 @@ float snowEdgeShadow = 0.0;
   vec2 tr = vSnowTrack;
   float n = snowNoise(tr * vec2(0.55, 0.11)) + 0.5 * snowNoise(tr * vec2(2.1, 0.75)) - 0.75;
   #ifdef SNOW_ROAD
-    float lx = tr.x - nearShift(tr.y);
+    float lx = tr.x - laneShift(tr.y);
     // 路肩（土手の根元）に近いほどわずかに影が落ち、新雪の白さが縁を彩る
     float edgeT = smoothstep(uNearHalf - uRoadEdge.w, uNearHalf, abs(lx));
     snowEdgeShadow = edgeT * (0.75 + 0.25 * snowNoise(tr * vec2(1.4, 0.35)));

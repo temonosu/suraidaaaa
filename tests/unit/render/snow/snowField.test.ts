@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { tuning } from '../../../../src/config/tuning.ts';
-import { SnowField } from '../../../../src/render/snow/snowField.ts';
+import { decodeShift, encodeShift, SnowField } from '../../../../src/render/snow/snowField.ts';
 
 const t = { ...tuning.snow };
 const HALF = 3.5;
@@ -150,7 +150,7 @@ describe('動的圧雪 SnowField', () => {
     expect(f.allDirty).toBe(true);
   });
 
-  it('[REQ-SNOW-03] 書き換えた行だけを記録し、8bit の RGBA（R、G、0、255）に変換する', () => {
+  it('[REQ-SNOW-03] 書き換えた行だけを記録し、8bit の RGBA（R、G、行の横のずらし量の 16bit）に変換する', () => {
     const f = new SnowField(HALF, t);
     run(f, 0, 1, 0);
     f.markClean();
@@ -165,7 +165,8 @@ describe('動的圧雪 SnowField', () => {
     const p = (ring * f.cols + c) * 4;
     expect(out[p]).toBe(Math.round((f.r[ring * f.cols + c] as number) * 255));
     expect(out[p]).toBeGreaterThan(200);
-    expect(out[p + 3]).toBe(255);
+    // 分岐の外なので、ずらし量は 0（16bit の真ん中）
+    expect(decodeShift(out[p + 2] as number, out[p + 3] as number)).toBeCloseTo(0, 3);
   });
 
   it('[REQ-RIVAL-07] 遠く前方を走る敵 NPC のソリの跡も刻まれ、プレイヤー後方の跡も画面外まで消えずに両立する', () => {
@@ -186,5 +187,69 @@ describe('動的圧雪 SnowField', () => {
     expect(f.rimAt(-1.6 + HW + t.rimRadius, ps + 64)).toBeGreaterThan(0.5);
     // 空中にいる敵 1 は跡を残さない
     expect(f.depthAt(1.6 + OFF, ps + 24)).toBe(0);
+  });
+
+  describe('道の分岐と合流（011 REQ-COURSE-12）', () => {
+    it('[REQ-COURSE-12] 行の横のずらし量は 16bit に入れて戻せる（±16m、1mm 未満の誤差）', () => {
+      for (const v of [-9.5, -2.05, 0, 0.0004, 3.5, 9.5]) {
+        const [hi, lo] = encodeShift(v);
+        expect(hi).toBeGreaterThanOrEqual(0);
+        expect(hi).toBeLessThanOrEqual(255);
+        expect(Math.abs(decodeShift(hi, lo) - v)).toBeLessThan(0.001);
+      }
+    });
+
+    it('[REQ-COURSE-12] 合流で道の中央をまたいでソリのいる側が変わっても、通った所の跡は動かない', () => {
+      const f = new SnowField(HALF, t);
+      // 右の道（ずらし量 +2）を x = 2 で走る
+      let live = (_s: number): number => 2;
+      let s = 0;
+      while (s < 10) {
+        f.update(DT, s, 2, true, undefined, (q) => live(q));
+        s += 0.3;
+      }
+      const before = f.depthAt(2 + OFF, 5);
+      expect(before).toBeGreaterThan(0.5);
+      // 中央をまたいで左の道（ずらし量 −2）へ。後ろの行のずらし量は通ったときの +2 のまま
+      live = () => -2;
+      while (s < 14) {
+        f.update(DT, s, -1, true, undefined, (q) => live(q));
+        s += 0.3;
+      }
+      expect(f.depthAt(2 + OFF, 5)).toBeCloseTo(before, 6);
+      expect(f.depthAt(-2 + OFF, 5)).toBe(0);
+      expect(f.shiftOf(Math.floor(5 / f.cellS))).toBeCloseTo(2, 6);
+      expect(f.fixedTo()).toBeGreaterThan(13);
+      // 新しい跡は新しい位置に、まだ通っていない前方は今のずらし量
+      expect(f.depthAt(-1 + OFF, 12.5)).toBeGreaterThan(0.5);
+      expect(f.shiftOf(Math.floor(30 / f.cellS))).toBe(-2);
+    });
+
+    it('[REQ-COURSE-12] 敵 NPC の跡は NPC の所のずらし量で描き、反対側の道の NPC は描かない', () => {
+      const f = new SnowField(HALF, t);
+      // 道が前へ行くほど右へずれる（広がりが変わる所）
+      const live = (q: number): number => 0.05 * q;
+      let ps = 0;
+      for (let i = 0; i < 40; i++) {
+        f.update(
+          DT,
+          ps,
+          0,
+          true,
+          [
+            { id: 0, s: ps + 40, x: live(ps + 40) + 0.5, grounded: true },
+            { id: 1, s: ps + 30, x: live(ps + 30) - 6, grounded: true },
+          ],
+          live,
+        );
+        ps += 0.3;
+      }
+      const sr = 40 + 6;
+      expect(f.depthAt(live(sr) + 0.5 + OFF, sr)).toBeGreaterThan(0.5);
+      // プレイヤーの所のずらし量（0 付近）で描くと、ここに跡が出てしまう
+      expect(f.depthAt(0.5 + OFF, sr)).toBe(0);
+      // 反対側の道（ずらし量から −6m）の NPC は描かない（その NPC だけが通った距離 36m の行は空）
+      for (let x = -HALF - 7; x <= HALF + 3; x += 0.05) expect(f.depthAt(x, 36)).toBe(0);
+    });
   });
 });
