@@ -161,6 +161,34 @@ export interface FlowTuning {
   goalTimeScale: number;
 }
 
+/** 007 design: 難易度（REQ-FLOW-12）。むずかしいで区間の値に掛ける倍率 */
+export interface DifficultyTuning {
+  hard: {
+    obstacleChanceScale: number;
+    maxObstaclesAdd: number;
+    rowSpacingScale: number;
+    cruiseSpeedScale: number;
+  };
+}
+
+/** 007 design: タイトルの四つん這いの乗り手 4 人（REQ-FLOW-01） */
+export interface TitleTuning {
+  /** ソリの原点から前方への距離（m。奥・左から順に 4 人分） */
+  ahead: number[];
+  /** 横の位置（m。道の中心から、右が正） */
+  x: number[];
+  /** 向き（rad。道の前方からの回転。π でカメラの方を向く） */
+  yaw: number;
+  /** 体の上下の揺れ（m、Hz） */
+  bobAmp: number;
+  bobFreq: number;
+  /** タイトルのカメラ：ソリの原点からの前方の距離と高さ（m）、見る点の前方の距離と高さ（m） */
+  cameraAhead: number;
+  cameraHeight: number;
+  lookAhead: number;
+  lookHeight: number;
+}
+
 export interface CourseTuning {
   slopeAccel: number;
   slopeCruiseGain: number;
@@ -553,6 +581,10 @@ export interface Tuning {
   flow: FlowTuning;
   /** 007 design: ワイプ（REQ-FLOW-11） */
   wipe: WipeTuning;
+  /** 007 design: 難易度（REQ-FLOW-12） */
+  difficulty: DifficultyTuning;
+  /** 007 design: タイトルの乗り手（REQ-FLOW-01） */
+  title: TitleTuning;
   /** 013 design: 敵 NPC（ライバルソリ） */
   rival: RivalTuning;
   /** 001 design: デモシーン（ゲーム画面では使わない） */
@@ -889,6 +921,25 @@ export const tuning: Tuning = {
     lookHeight: 0.8,
     faceLift: -0.02,
     follow: 0.06,
+  },
+  difficulty: {
+    hard: {
+      obstacleChanceScale: 1.3,
+      maxObstaclesAdd: 1,
+      rowSpacingScale: 0.85,
+      cruiseSpeedScale: 1.08,
+    },
+  },
+  title: {
+    ahead: [6.6, 5.4, 4.2, 3.0],
+    x: [-0.95, -0.32, 0.32, 0.95],
+    yaw: 2.75,
+    bobAmp: 0.02,
+    bobFreq: 0.8,
+    cameraAhead: -2,
+    cameraHeight: 2.0,
+    lookAhead: 5,
+    lookHeight: 0.2,
   },
   rival: {
     count: 3,

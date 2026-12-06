@@ -227,41 +227,121 @@ body {
   margin: 0;
 }
 
-.screen--title,
 .screen--result,
 .screen--paused {
   background: rgb(16 20 28 / 35%);
 }
 
+/* タイトル（REQ-FLOW-01）。上にタイトル、下にメニュー。中央は四つん這いの乗り手 4 人を見せるため空けて、
+   暗くする膜も上と下だけに掛ける */
+.screen--title {
+  justify-content: space-between;
+  padding: calc(env(safe-area-inset-top) + 14vh) 20px calc(env(safe-area-inset-bottom) + 6vh);
+  background: linear-gradient(
+    rgb(16 20 28 / 45%) 0%,
+    rgb(16 20 28 / 0%) 30%,
+    rgb(16 20 28 / 0%) 58%,
+    rgb(16 20 28 / 55%) 100%
+  );
+}
+
 .title__name {
-  margin: 0 0 8px;
-  font-size: 40px;
+  margin: 0;
+  font-size: 44px;
   line-height: 1.1;
   color: #ffd23f;
 }
 
-.title__stage {
-  font-size: 20px;
+.title__menu {
+  width: min(100%, 360px);
 }
 
-.title__best {
-  font-size: 16px;
-  margin-bottom: 40px !important;
+.title__step {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
-.hint {
+.title__label {
   font-size: 18px;
 }
 
-.hint--blink {
-  animation: blink 1.2s ease-in-out infinite;
+.title__list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
-.hint--split {
+/* 画面の操作のボタン（REQ-FLOW-10）。#ui は触れないので、ボタンだけ触れるようにする */
+.tap-button {
+  pointer-events: auto;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+}
+
+.menu-button {
   display: flex;
-  justify-content: space-between;
-  width: 100%;
-  margin-top: 24px !important;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 56px;
+  padding: 8px 16px;
+  box-sizing: border-box;
+  border: 2px solid rgb(255 255 255 / 85%);
+  border-radius: 14px;
+  background: rgb(16 20 28 / 55%);
+  font-size: 20px;
+  font-weight: 700;
+  text-shadow: inherit;
+  transition:
+    transform 0.06s ease-out,
+    background-color 0.06s ease-out;
+}
+
+.menu-button:active {
+  transform: scale(0.95);
+  background: rgb(255 210 63 / 45%);
+}
+
+.menu-button__sub {
+  font-size: 14px;
+  font-weight: 400;
+  opacity: 0.9;
+}
+
+.menu-button--hard {
+  border-color: #ff8a5c;
+}
+
+.menu-button--back {
+  min-height: 44px;
+  font-size: 16px;
+  border-color: rgb(255 255 255 / 45%);
+  background: rgb(16 20 28 / 35%);
+}
+
+/* リザルトと一時停止の下のボタン（REQ-FLOW-06, REQ-FLOW-09） */
+.screen__buttons {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  width: min(100%, 380px);
+  margin-top: 16px;
+}
+
+.screen__buttons .menu-button {
+  flex: 1;
+  min-height: 64px;
+}
+
+.menu-button--retry {
+  border-color: #ffd23f;
 }
 
 .countdown__num {
@@ -283,6 +363,10 @@ body {
 
 .result__rank[data-rank='S'] {
   color: #ff6b35;
+}
+
+.result__stage {
+  font-size: 16px;
 }
 
 .result__new {

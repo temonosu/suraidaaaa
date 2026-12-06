@@ -1,4 +1,5 @@
 import type { Rank } from '../sim/scoring/finalScore.ts';
+import type { Difficulty } from '../sim/stage/difficulty.ts';
 
 /** ステージごとの自己ベスト（REQ-FLOW-08） */
 export interface BestRecord {
@@ -14,6 +15,11 @@ export interface KeyValueStore {
 }
 
 const KEY_PREFIX = 'jet-sled:best:';
+
+/** 自己ベストを分けて持つキー（REQ-FLOW-08）。ふつうはステージ ID のまま（これまでの記録をそのまま使う） */
+export function bestKey(stageId: string, d: Difficulty): string {
+  return d === 'normal' ? stageId : `${stageId}@${d}`;
+}
 
 function isRecord(v: unknown): v is BestRecord {
   if (typeof v !== 'object' || v === null) return false;

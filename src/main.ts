@@ -56,7 +56,7 @@ async function boot(): Promise<void> {
     ui,
     factory,
     tuning,
-    stage: parseStageDef(selectStage(location.search)),
+    stages: [parseStageDef(selectStage(location.search))],
     best: new BestStore(browserStore()),
     snow,
     sound,

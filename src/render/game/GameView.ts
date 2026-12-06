@@ -61,6 +61,7 @@ import { EntityView } from './EntityView.ts';
 import { RivalView } from './RivalView.ts';
 import { Scenery } from './Scenery.ts';
 import { SledView } from './SledView.ts';
+import { TitleRiders } from './TitleRiders.ts';
 
 /** スタートの後ろと、ゴールの先に描く道の長さ（m） */
 const PATH_BEFORE = 100;
@@ -88,6 +89,9 @@ export class GameView {
   private readonly tuning: Tuning;
   private readonly scenery: Scenery;
   private readonly sled: SledView;
+  /** タイトルの四つん這いの乗り手 4 人（007 REQ-FLOW-01） */
+  private readonly titleRiders: TitleRiders;
+  private titleMode = false;
   private readonly afterimage: Afterimage;
   private readonly spray = new SnowSpray();
   private readonly lines = new SpeedLines();
@@ -164,6 +168,8 @@ export class GameView {
     this.scenery = new Scenery(factory, tuning);
     this.scene.add(...this.scenery.objects);
     this.sled = new SledView(factory, tuning);
+    this.titleRiders = new TitleRiders(factory, tuning.title);
+    this.scene.add(this.titleRiders.object);
     this.afterimage = new Afterimage(factory, tuning.vfx);
     this.scene.add(
       ...this.sled.objects,
@@ -196,6 +202,11 @@ export class GameView {
   /** ステージが変わったら、コースに沿った道と地面を作り直す */
   private useStage(stage: StageDef): CoursePath {
     if (this.stage === stage && this.path) return this.path;
+    // 難易度が違うだけ（コースと長さが同じ）なら、道と地面を作り直さない（007 REQ-FLOW-12）
+    if (this.path && this.stage?.course === stage.course && this.stage.length === stage.length) {
+      this.stage = stage;
+      return this.path;
+    }
     this.stage = stage;
     const path = createCoursePath(stage, this.tuning.course.pathStep);
     this.path = path;
@@ -276,6 +287,13 @@ export class GameView {
   }
 
   /** 新しいプレイ（GameSim）に切り替える。配置物を作り直し、カメラを戻す */
+  /** タイトルでは四つん這いの乗り手 4 人を出し、ソリ（プレイヤーとライバル）を隠す（007 REQ-FLOW-01） */
+  setTitleMode(on: boolean): void {
+    this.titleMode = on;
+    this.titleRiders.setVisible(on);
+    this.sled.setVisible(!on);
+  }
+
   setSim(sim: GameSim): void {
     const path = this.useStage(sim.stage);
     if (this.entities) {
@@ -571,6 +589,10 @@ export class GameView {
       this.near,
       nearShift,
     );
+    if (this.titleMode) {
+      for (const o of this.rivals?.objects ?? []) o.visible = false;
+      this.titleRiders.update(path, distance, (s, x) => this.reliefAt(s, x), frameDt);
+    }
     const sinkTo = this.near.depthUnder(distance, tgt.x, nearShift);
     this.sink += (sinkTo - this.sink) * Math.min(1, SINK_RATE * frameDt);
     const hereRelief = this.reliefAt(distance, tgt.x) - this.sink;
@@ -654,6 +676,15 @@ export class GameView {
     );
     this.follow.update(tgt, frameDt);
     const cam = this.follow.camera;
+    // タイトルでは、低い所から四つん這いの乗り手 4 人を映す（007 REQ-FLOW-01）
+    if (this.titleMode) {
+      const t = this.tuning.title;
+      const eye = path.toWorld(distance + t.cameraAhead, 0, t.cameraHeight, this.world);
+      cam.position.set(eye.x, eye.y, eye.z);
+      const look = path.toWorld(distance + t.lookAhead, 0, t.lookHeight, this.world);
+      cam.up.set(0, 1, 0);
+      cam.lookAt(look.x, look.y, look.z);
+    }
     this.lines.update(
       speedLineIntensity(speed, boosting || sim.surging),
       this.clock,

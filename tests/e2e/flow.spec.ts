@@ -1,6 +1,12 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 
-/** マウスのドラッグで左右にスワイプする（REQ-FLOW-10：タップやボタンは使わない） */
+/** 画面のボタンを押す（REQ-FLOW-10）。スマホではタッチ、PC ではマウスで押す */
+async function press(button: Locator, info: TestInfo): Promise<void> {
+  if (info.project.use.hasTouch) await button.tap();
+  else await button.click();
+}
+
+/** マウスのドラッグで左右にスワイプする */
 async function swipe(page: Page, dir: -1 | 1): Promise<void> {
   const box = await page.locator('#app').boundingBox();
   if (!box) throw new Error('#app が見つかりません');
@@ -30,7 +36,7 @@ function countShaderLinks(): void {
 }
 
 test.describe('ゲームの流れ', () => {
-  test('[REQ-FLOW-01][REQ-FLOW-02][REQ-FLOW-03][REQ-FLOW-04][REQ-FLOW-06][REQ-FLOW-07][REQ-FLOW-10][NFR-FEEL-02] タイトルからリザルトまで進み、リトライとタイトルに戻れる（起動時にシェーダーを準備してもエラーが出ず、プレイ中に新しいシェーダーを作らない）', async ({
+  test('[REQ-FLOW-01][REQ-FLOW-02][REQ-FLOW-03][REQ-FLOW-04][REQ-FLOW-06][REQ-FLOW-07][REQ-FLOW-08][REQ-FLOW-10][NFR-FEEL-02] タイトルでステージと難易度を選んでリザルトまで進み、ボタンとスワイプでリトライ・タイトルに戻れる（起動時にシェーダーを準備してもエラーが出ず、プレイ中に新しいシェーダーを作らない）', async ({
     page,
   }, testInfo) => {
     test.skip(testInfo.project.name === 'mobile-landscape', '横向きでは案内を表示する');
@@ -44,16 +50,29 @@ test.describe('ゲームの流れ', () => {
     await page.goto('/?stage=test');
     await expect(phase(page)).toHaveAttribute('data-ready', 'true', { timeout: 20_000 });
 
-    // タイトル（REQ-FLOW-01）
+    // タイトル（REQ-FLOW-01）：タイトル、音のボタン、ステージのボタン。スワイプでは始まらない
     await expect(phase(page)).toHaveAttribute('data-phase', 'title');
     const title = page.locator('[data-screen="title"]');
     await expect(title).toBeVisible();
-    await expect(title).toContainText('テストコース');
-    await expect(title).toContainText('スワイプしてスタート');
-    await expect(title).toContainText('BEST');
+    await expect(title.locator('.title__name')).toBeVisible();
+    await expect(page.locator('.sound-toggle')).toBeVisible();
+    const stageButton = title.locator('.menu-button--stage');
+    await expect(stageButton).toHaveCount(1);
+    await expect(stageButton).toContainText('テストコース');
+    await expect(stageButton).toContainText('BEST');
+    await swipe(page, 1);
+    await expect(phase(page)).toHaveAttribute('data-phase', 'title');
+
+    // ステージ → 難易度。戻るでステージ選びへ
+    await press(stageButton, testInfo);
+    await expect(title.locator('.menu-button--normal')).toBeVisible();
+    await expect(title.locator('.menu-button--hard')).toBeVisible();
+    await press(title.locator('.menu-button--back'), testInfo);
+    await expect(stageButton).toBeVisible();
+    await press(stageButton, testInfo);
+    await press(title.locator('.menu-button--normal'), testInfo);
 
     // カウントダウン（REQ-FLOW-02）
-    await swipe(page, 1);
     await expect(phase(page)).toHaveAttribute('data-phase', 'countdown');
     await expect(page.locator('[data-screen="countdown"]')).toBeVisible();
     await expect(page.locator('[data-testid="hud-time"]')).toHaveText('00:00.00');
@@ -83,17 +102,19 @@ test.describe('ゲームの流れ', () => {
       await expect(result).toContainText(label);
     }
     await expect(result).toContainText('NEW BEST!');
-    await expect(result).toContainText('リトライ');
+    await expect(result).toContainText('ふつう');
 
-    // 右スワイプでリトライ（REQ-FLOW-07）
-    await swipe(page, 1);
+    // 「リトライ」のボタンでリトライ（REQ-FLOW-07, 10）
+    await press(result.locator('.menu-button--retry'), testInfo);
     await expect(phase(page)).toHaveAttribute('data-phase', 'countdown');
     await expect(phase(page)).toHaveAttribute('data-phase', 'result', { timeout: 70_000 });
 
-    // 左スワイプでタイトル。自己ベストが表示される（REQ-FLOW-07, 08）
+    // 左スワイプでもタイトルに戻れる。前のステージの難易度選びから出て、ふつうの自己ベストが表示される（REQ-FLOW-01, 07, 08）
     await swipe(page, -1);
     await expect(phase(page)).toHaveAttribute('data-phase', 'title');
-    await expect(title).not.toContainText('BEST ―');
+    await expect(title.locator('.menu-button--normal')).toBeVisible();
+    await expect(title.locator('.menu-button--normal')).not.toContainText('BEST ―');
+    await expect(title.locator('.menu-button--hard')).toContainText('BEST ―');
     expect(errors).toEqual([]);
 
     // プレイ中（2回分）に新しいシェーダーを作っていない（NFR-FEEL-02）

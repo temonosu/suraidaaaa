@@ -21,6 +21,8 @@ import {
   SIT,
   LEAN_RIGHT,
   DODGE_RIGHT,
+  CRAWL,
+  CRAWL_PITCH,
   applyPose,
   blendPose,
   composePose,
@@ -29,6 +31,7 @@ import {
   createRiderRig,
   kickRider,
   landStrength,
+  poseInto,
   poseTargets,
   stepRiderMotion,
   type PoseWeights,
@@ -387,5 +390,30 @@ describe('乗り手の姿勢（REQ-SLED-24〜27）', () => {
       return m.pitch.velocity;
     };
     expect(dip(1)).toBeGreaterThan(dip(0.3) * 2);
+  });
+});
+
+describe('タイトルの四つん這い（007 REQ-FLOW-01）', () => {
+  /** 体を前へ CRAWL_PITCH 倒したときのワールドの向き */
+  const world = (l: (typeof LIMBS)[number]): Vector3 =>
+    new Vector3(...CRAWL.dirs[l]).normalize().applyAxisAngle(new Vector3(1, 0, 0), -CRAWL_PITCH);
+
+  it('[REQ-FLOW-01] 体を前へ倒すと、太ももと腕は真下（ひざと手を着く）、すねは後ろへ寝る', () => {
+    for (const l of ['UpperLegL', 'UpperLegR', 'UpperArmL', 'UpperArmR', 'LowerArmL'] as const) {
+      expect(world(l).y).toBeLessThan(-0.95);
+    }
+    for (const l of ['LowerLegL', 'LowerLegR'] as const) {
+      expect(world(l).z).toBeGreaterThan(0.95);
+      expect(Math.abs(world(l).y)).toBeLessThan(0.1);
+    }
+    // 頭を上げて前を見る
+    expect(CRAWL.headPitch).toBeLessThan(-0.8);
+  });
+
+  it('[REQ-FLOW-01] poseInto は 1 つの姿勢をそのまま写し、向きを正規化する', () => {
+    const p = poseInto(CRAWL, createPoseState());
+    expect(p.headPitch).toBe(CRAWL.headPitch);
+    expect(p.dirs.UpperArmL.length()).toBeCloseTo(1);
+    expect(p.dirs.UpperLegR.dot(new Vector3(...CRAWL.dirs.UpperLegR).normalize())).toBeCloseTo(1);
   });
 });

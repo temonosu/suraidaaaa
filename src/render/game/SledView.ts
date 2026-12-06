@@ -42,13 +42,13 @@ export interface SledPose {
 const SHADOW_RADIUS = 0.55;
 const SHADOW_HALF_WIDTH = 0.5;
 /** 影の色（朝の陰の青み）と濃さ（012 REQ-SNOW-11） */
-const SHADOW_COLOR = 0x1b2850;
-const SHADOW_OPACITY = 0.38;
+export const SHADOW_COLOR = 0x1b2850;
+export const SHADOW_OPACITY = 0.38;
 /** 影を描く順番（地面などの 0 の後） */
-const SHADOW_ORDER = 1;
+export const SHADOW_ORDER = 1;
 
 /** 中心から外へ薄くなる丸のアルファ（起動時に1回作る） */
-function softDisc(size = 64): DataTexture {
+export function softDisc(size = 64): DataTexture {
   const data = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {

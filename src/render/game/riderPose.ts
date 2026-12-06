@@ -245,6 +245,41 @@ export const DODGE_RIGHT: Pose = {
   },
 };
 
+/** 四つん這いで、体全体を前へ倒す角度（rad。007 REQ-FLOW-01）。肩が腰より少し高くなる */
+export const CRAWL_PITCH = 1.33;
+
+/** 体を前へ CRAWL_PITCH だけ倒したときに、ワールドで d を向く乗り手の空間の向き */
+function unpitch([x, y, z]: Vec3): Vec3 {
+  const c = Math.cos(CRAWL_PITCH);
+  const s = Math.sin(CRAWL_PITCH);
+  return [x, y * c - z * s, y * s + z * c];
+}
+
+/**
+ * タイトルの四つん這い（007 REQ-FLOW-01）。体全体を X 軸まわりに −CRAWL_PITCH 回して前へ倒して使う。
+ * 腕と脚の向きは、倒したあとのワールドで書いて乗り手の空間に戻す：
+ * 太ももと腕は真下（ひざと手を地面に着く）、すねと足は後ろへ寝かせる。頭を上げて前を見る
+ */
+export const CRAWL: Pose = {
+  ...ZERO,
+  bend: -0.08,
+  headPitch: -1.05,
+  dirs: sym({
+    upperArm: unpitch([-0.12, -1, -0.12]),
+    lowerArm: unpitch([-0.04, -1, -0.06]),
+    upperLeg: unpitch([-0.1, -1, 0.04]),
+    lowerLeg: unpitch([0, -0.06, 1]),
+    foot: unpitch([0, 0.15, 1]),
+  }),
+};
+
+/** 1 つの姿勢をそのまま out に写す（混ぜない） */
+export function poseInto(p: Pose, out: PoseState): PoseState {
+  for (const k of SCALARS) out[k] = p[k];
+  for (const l of LIMBS) out.dirs[l].set(...p.dirs[l]).normalize();
+  return out;
+}
+
 function pick(d: Record<Limb, Vec3>, keys: readonly Limb[]): Partial<Record<Limb, Vec3>> {
   const out: Partial<Record<Limb, Vec3>> = {};
   for (const k of keys) out[k] = d[k];

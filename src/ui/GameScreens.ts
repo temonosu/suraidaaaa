@@ -1,8 +1,31 @@
-import type { Phase } from '../core/flow.ts';
+import type { Phase, PressAction } from '../core/flow.ts';
+import type { Difficulty } from '../sim/stage/difficulty.ts';
 import type { FinalScore } from '../sim/scoring/finalScore.ts';
 import type { ScoreState } from '../sim/scoring/scoring.ts';
 import { formatScore, formatTime } from './format.ts';
 import type { BestRecord } from './storage.ts';
+import { tapButton } from './tapButton.ts';
+
+/** 難易度の表示名（REQ-FLOW-12） */
+export const DIFFICULTY_LABEL: Readonly<Record<Difficulty, string>> = {
+  normal: 'ふつう',
+  hard: 'むずかしい',
+};
+
+/** タイトルに並べるステージ（REQ-FLOW-01） */
+export interface TitleStage {
+  readonly name: string;
+  readonly best: Readonly<Record<Difficulty, BestRecord | null>>;
+}
+
+export interface ScreenHandlers {
+  /** タイトルでステージを選んだとき（難易度を選ぶ前） */
+  selectStage(index: number): void;
+  /** タイトルで難易度を選んだとき */
+  start(index: number, d: Difficulty): void;
+  /** リザルトと一時停止のボタン */
+  press(action: Exclude<PressAction, 'start'>): void;
+}
 
 export interface ResultView {
   readonly time: number;
@@ -12,7 +35,13 @@ export interface ResultView {
   /** 最終順位（1..totalRacers。013 REQ-RIVAL-08） */
   readonly place?: number;
   readonly totalRacers?: number;
+  /** ステージ名と難易度（REQ-FLOW-12） */
+  readonly stageName?: string;
+  readonly difficulty?: Difficulty;
 }
+
+const bestText = (b: BestRecord | null): string =>
+  b ? `BEST ${formatScore(b.score)}（${b.rank}）` : 'BEST ―';
 
 function screen(parent: HTMLElement, name: string, html: string): HTMLElement {
   const e = document.createElement('section');
@@ -32,41 +61,82 @@ function q(root: HTMLElement, selector: string): HTMLElement {
 
 /**
  * タイトル、カウントダウン、ゴール、リザルト、一時停止の画面（REQ-FLOW-01, 02, 04, 06, 09）。
- * すべて文字だけの DOM で、操作はスワイプで行う（ボタンは置かない。REQ-FLOW-10）。
+ * 画面の操作はボタンで行う（REQ-FLOW-10）。リザルトと一時停止はスワイプでも操作できる（App が受ける）
  */
 export class GameScreens {
   private readonly screens: Record<Exclude<Phase, 'playing'>, HTMLElement>;
   private readonly countdown: HTMLElement;
+  private readonly handlers: ScreenHandlers;
+  private stages: readonly TitleStage[] = [];
+  private selected = 0;
 
-  constructor(parent: HTMLElement, gameName: string) {
+  constructor(parent: HTMLElement, gameName: string, handlers: ScreenHandlers) {
+    this.handlers = handlers;
     const title = screen(
       parent,
       'title',
       `<h1 class="title__name"></h1>
-       <p class="title__stage"></p>
-       <p class="title__best"></p>
-       <p class="hint hint--blink">← 左右にスワイプしてスタート →</p>`,
+       <div class="title__menu">
+         <div class="title__step" data-step="stage">
+           <p class="title__label">ステージをえらぶ</p>
+           <div class="title__list title__stages"></div>
+         </div>
+         <div class="title__step" data-step="difficulty" hidden>
+           <p class="title__label title__stage"></p>
+           <div class="title__list title__difficulties"></div>
+         </div>
+       </div>`,
     );
     q(title, '.title__name').textContent = gameName;
+    const diffStep = q(title, '[data-step="difficulty"]');
+    const diffList = q(title, '.title__difficulties');
+    for (const d of ['normal', 'hard'] as const) {
+      const b = tapButton(
+        `menu-button menu-button--${d}`,
+        `<span class="menu-button__main">${DIFFICULTY_LABEL[d]}</span><span class="menu-button__sub"></span>`,
+        () => this.handlers.start(this.selected, d),
+      );
+      b.dataset['difficulty'] = d;
+      diffList.appendChild(b);
+    }
+    diffStep.appendChild(
+      tapButton('menu-button menu-button--back', '← ステージをえらぶ', () =>
+        this.showStep('stage'),
+      ),
+    );
+
+    const result = screen(
+      parent,
+      'result',
+      `<div class="result__rank"></div>
+       <p class="result__stage"></p>
+       <p class="result__new" hidden>NEW BEST!</p>
+       <p class="result__total"></p>
+       <p class="result__time"></p>
+       <table class="result__table"><tbody></tbody></table>
+       <div class="screen__buttons"></div>`,
+    );
+    q(result, '.screen__buttons').append(
+      tapButton('menu-button menu-button--title', '← タイトルへ', () =>
+        this.handlers.press('title'),
+      ),
+      tapButton('menu-button menu-button--retry', 'リトライ →', () => this.handlers.press('retry')),
+    );
+    const paused = screen(
+      parent,
+      'paused',
+      `<p class="paused__title">一時停止中</p><div class="screen__buttons"></div>`,
+    );
+    q(paused, '.screen__buttons').append(
+      tapButton('menu-button menu-button--resume', '再開', () => this.handlers.press('resume')),
+    );
+
     this.screens = {
       title,
       countdown: screen(parent, 'countdown', `<div class="countdown__num"></div>`),
       goal: screen(parent, 'goal', `<div class="goal__text">GOAL!</div>`),
-      result: screen(
-        parent,
-        'result',
-        `<div class="result__rank"></div>
-         <p class="result__new" hidden>NEW BEST!</p>
-         <p class="result__total"></p>
-         <p class="result__time"></p>
-         <table class="result__table"><tbody></tbody></table>
-         <p class="hint hint--split"><span>← タイトル</span><span>リトライ →</span></p>`,
-      ),
-      paused: screen(
-        parent,
-        'paused',
-        `<p class="paused__title">一時停止中</p><p class="hint hint--blink">スワイプで再開</p>`,
-      ),
+      result,
+      paused,
     };
     this.countdown = q(this.screens.countdown, '.countdown__num');
   }
@@ -75,12 +145,50 @@ export class GameScreens {
     for (const [name, e] of Object.entries(this.screens)) e.hidden = name !== phase;
   }
 
-  setTitle(stageName: string, best: BestRecord | null): void {
+  /**
+   * タイトルのメニューを作り直す（REQ-FLOW-01）。
+   * selected を渡すと、そのステージの難易度の選択から表示する（タイトルに戻ったとき）
+   */
+  setTitle(stages: readonly TitleStage[], selected: number | null): void {
+    this.stages = stages;
     const t = this.screens.title;
-    q(t, '.title__stage').textContent = stageName;
-    q(t, '.title__best').textContent = best
-      ? `BEST  ${formatScore(best.score)}（${best.rank}）  ${formatTime(best.time)}`
-      : 'BEST  ―';
+    const list = q(t, '.title__stages');
+    list.replaceChildren(
+      ...stages.map((st, i) => {
+        const b = tapButton(
+          'menu-button menu-button--stage',
+          `<span class="menu-button__main"></span><span class="menu-button__sub"></span>`,
+          () => {
+            this.selected = i;
+            this.handlers.selectStage(i);
+            this.showStep('difficulty');
+          },
+        );
+        q(b, '.menu-button__main').textContent = st.name;
+        q(b, '.menu-button__sub').textContent = bestText(st.best.normal);
+        return b;
+      }),
+    );
+    if (selected === null) {
+      this.showStep('stage');
+    } else {
+      this.selected = selected;
+      this.showStep('difficulty');
+    }
+  }
+
+  private showStep(step: 'stage' | 'difficulty'): void {
+    const t = this.screens.title;
+    t.dataset['step'] = step;
+    q(t, '[data-step="stage"]').hidden = step !== 'stage';
+    q(t, '[data-step="difficulty"]').hidden = step !== 'difficulty';
+    const st = this.stages[this.selected];
+    if (step !== 'difficulty' || !st) return;
+    q(t, '.title__stage').textContent = st.name;
+    for (const b of t.querySelectorAll<HTMLElement>('[data-difficulty]')) {
+      const d = b.dataset['difficulty'] as Difficulty;
+      q(b, '.menu-button__sub').textContent = bestText(st.best[d]);
+    }
   }
 
   setCountdown(label: string): void {
@@ -93,6 +201,10 @@ export class GameScreens {
     rank.textContent = r.final.rank;
     rank.dataset['rank'] = r.final.rank;
     q(s, '.result__new').hidden = !r.newBest;
+    q(s, '.result__stage').textContent =
+      r.stageName !== undefined && r.difficulty !== undefined
+        ? `${r.stageName}（${DIFFICULTY_LABEL[r.difficulty]}）`
+        : '';
     q(s, '.result__total').textContent = `SCORE ${formatScore(r.final.total)}`;
     q(s, '.result__time').textContent = `TIME ${formatTime(r.time)}`;
     const rows: [string, string][] = [

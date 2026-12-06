@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BestStore, type KeyValueStore } from '../../../src/ui/storage.ts';
+import { BestStore, bestKey, type KeyValueStore } from '../../../src/ui/storage.ts';
 
 class MemoryStore implements KeyValueStore {
   readonly data = new Map<string, string>();
@@ -52,5 +52,15 @@ describe('自己ベストの保存', () => {
     expect(new BestStore(store).load('stage1')).toBeNull();
     store.setItem('jet-sled:best:stage1', 'not json');
     expect(new BestStore(store).load('stage1')).toBeNull();
+  });
+
+  it('[REQ-FLOW-08] 難易度ごとに別に保存する。ふつうはこれまでのキーのまま', () => {
+    const store = new MemoryStore();
+    const best = new BestStore(store);
+    expect(bestKey('stage1', 'normal')).toBe('stage1');
+    best.submit(bestKey('stage1', 'normal'), { score: 9000, rank: 'A', time: 61 });
+    best.submit(bestKey('stage1', 'hard'), { score: 7000, rank: 'B', time: 58 });
+    expect(new BestStore(store).load(bestKey('stage1', 'normal'))?.score).toBe(9000);
+    expect(new BestStore(store).load(bestKey('stage1', 'hard'))?.score).toBe(7000);
   });
 });

@@ -7,6 +7,7 @@ import type { ModelFactory } from '../render/models/ModelFactory.ts';
 import type { GameEvent } from '../sim/game/events.ts';
 import { GameSim } from '../sim/game/GameSim.ts';
 import { finalScore } from '../sim/scoring/finalScore.ts';
+import { applyDifficulty, DIFFICULTIES, type Difficulty } from '../sim/stage/difficulty.ts';
 import type { StageDef } from '../sim/stage/stageDef.ts';
 import type { SnowUniforms } from '../render/snow/snowCover.ts';
 import { NO_INPUT } from '../sim/types.ts';
@@ -17,7 +18,7 @@ import { vibrate } from '../ui/haptics.ts';
 import { Hud } from '../ui/Hud.ts';
 import { Popups } from '../ui/Popups.ts';
 import { SoundToggle } from '../ui/SoundToggle.ts';
-import type { BestStore, SettingsStore } from '../ui/storage.ts';
+import { bestKey, type BestRecord, type BestStore, type SettingsStore } from '../ui/storage.ts';
 import { WipeFrame } from '../ui/WipeFrame.ts';
 import { INITIAL_FLOW, nextFlow, type FlowEvent, type FlowState, type Phase } from './flow.ts';
 
@@ -28,7 +29,8 @@ export interface AppDeps {
   readonly ui: HTMLElement;
   readonly factory: ModelFactory;
   readonly tuning: Tuning;
-  readonly stage: StageDef;
+  /** タイトルで選べるステージ（REQ-FLOW-01）。1 つ以上 */
+  readonly stages: readonly StageDef[];
   readonly best: BestStore;
   /** 雪の表現の uniform（012）。省略時は GameView が作る */
   readonly snow?: SnowUniforms;
@@ -52,6 +54,11 @@ export class App {
   private readonly wipe: WipeFrame;
   private flow: FlowState = INITIAL_FLOW;
   private sim: GameSim;
+  /** タイトルで選んだステージ（deps.stages の番号）と難易度。null はまだ選んでいない */
+  private stageIndex: number | null = null;
+  private difficulty: Difficulty = 'normal';
+  /** 難易度を当てたステージ定義（同じ組では同じものを使う。REQ-FLOW-12） */
+  private readonly playable = new Map<string, StageDef>();
   private lastRender: number | null = null;
 
   constructor(deps: AppDeps) {
@@ -62,7 +69,17 @@ export class App {
     this.edgeGlow = new EdgeGlow(ui);
     this.wipe = new WipeFrame(ui);
     this.popups = new Popups(ui);
-    this.screens = new GameScreens(ui, GAME_NAME);
+    this.screens = new GameScreens(ui, GAME_NAME, {
+      selectStage: (i) => this.selectStage(i),
+      start: (i, d) => {
+        if (this.flow.phase !== 'title') return;
+        this.selectStage(i);
+        this.difficulty = d;
+        this.dispatch({ type: 'press', action: 'start' });
+      },
+      press: (action) => this.dispatch({ type: 'press', action }),
+    });
+    if (deps.stages.length === 0) throw new Error('ステージがありません');
     this.input = new SwipeInput(root, tuning.input);
     this.input.onSwipe((dir) => this.dispatch({ type: 'swipe', dir }));
     document.addEventListener('visibilitychange', () => {
@@ -102,8 +119,33 @@ export class App {
     return this.flow.phase;
   }
 
+  /** 選んでいるステージ（難易度を当てる前） */
+  private get baseStage(): StageDef {
+    const { stages } = this.deps;
+    return stages[this.stageIndex ?? 0] ?? (stages[0] as StageDef);
+  }
+
+  /** 選んでいるステージに難易度を当てたもの（REQ-FLOW-12） */
+  private get stage(): StageDef {
+    const base = this.baseStage;
+    const key = `${this.stageIndex ?? 0}:${this.difficulty}`;
+    let st = this.playable.get(key);
+    if (!st) {
+      st = applyDifficulty(base, this.difficulty, this.deps.tuning.difficulty);
+      this.playable.set(key, st);
+    }
+    return st;
+  }
+
+  /** タイトルでステージを選んだら、タイトルの背景もそのステージにする */
+  private selectStage(i: number): void {
+    const changed = this.stageIndex !== null && this.stageIndex !== i;
+    this.stageIndex = i;
+    if (changed && this.flow.phase === 'title') this.sim = this.newSim();
+  }
+
   private newSim(): GameSim {
-    const sim = new GameSim(this.deps.stage, this.deps.tuning);
+    const sim = new GameSim(this.stage, this.deps.tuning);
     this.view.setSim(sim);
     return sim;
   }
@@ -120,6 +162,8 @@ export class App {
     // BGM の流し方と画面の音（008 REQ-AUDIO-02, REQ-AUDIO-03, REQ-AUDIO-11）
     this.deps.sound?.enter(phase, prev);
     this.screens.show(phase);
+    // タイトルでは四つん這いの乗り手 4 人を出し、ソリを隠す（REQ-FLOW-01）
+    this.view.setTitleMode(phase === 'title');
     const playing = phase === 'playing';
     this.input.setEnabled(playing);
     if (!playing) this.input.cancel();
@@ -135,7 +179,16 @@ export class App {
         if (prev !== 'title') this.sim = this.newSim();
         this.popups.clear();
         this.edgeGlow.clear();
-        this.screens.setTitle(this.deps.stage.name, this.deps.best.load(this.deps.stage.id));
+        const { best, stages } = this.deps;
+        this.screens.setTitle(
+          stages.map((st) => ({
+            name: st.name,
+            best: Object.fromEntries(
+              DIFFICULTIES.map((d) => [d, best.load(bestKey(st.id, d))]),
+            ) as Record<Difficulty, BestRecord | null>,
+          })),
+          this.stageIndex,
+        );
         break;
       }
       case 'countdown': {
@@ -152,10 +205,10 @@ export class App {
         break;
       }
       case 'result': {
-        const { sim } = this;
-        const { stage, tuning, best } = this.deps;
+        const { sim, stage, difficulty } = this;
+        const { tuning, best } = this.deps;
         const final = finalScore(sim.score.points, sim.finishTime, stage, tuning.score);
-        const newBest = best.submit(stage.id, {
+        const newBest = best.submit(bestKey(stage.id, difficulty), {
           score: final.total,
           rank: final.rank,
           time: sim.finishTime,
@@ -167,6 +220,8 @@ export class App {
           newBest,
           place: sim.place(),
           totalRacers: sim.rivals.length + 1,
+          stageName: stage.name,
+          difficulty,
         });
         this.deps.sound?.result(final.rank);
         break;
@@ -220,7 +275,7 @@ export class App {
       combo: sim.score.combo,
       gauge: sim.boostGauge,
       boosting: sim.boosting,
-      progress: sim.sled.distance / this.deps.stage.length,
+      progress: sim.sled.distance / sim.stage.length,
       place: sim.place(),
       totalRacers: sim.rivals.length + 1,
     });

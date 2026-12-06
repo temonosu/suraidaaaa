@@ -1,16 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
-
-async function swipe(page: Page, dir: -1 | 1): Promise<void> {
-  const box = await page.locator('#app').boundingBox();
-  if (!box) throw new Error('#app が見つかりません');
-  const y = box.y + box.height * 0.6;
-  const x0 = box.x + box.width / 2;
-  const dx = dir * box.width * 0.3;
-  await page.mouse.move(x0, y);
-  await page.mouse.down();
-  for (let i = 1; i <= 6; i++) await page.mouse.move(x0 + (dx * i) / 6, y);
-  await page.mouse.up();
-}
+import { expect, test } from '@playwright/test';
 
 test.describe('ワイプ', () => {
   test('[REQ-FLOW-11] タイトルでは隠れ、プレイ中は左上に出て、HUD の上段と重ならず、タッチを受けない', async ({
@@ -26,7 +14,9 @@ test.describe('ワイプ', () => {
     const wipe = page.getByTestId('wipe');
     await expect(wipe).toBeHidden();
 
-    await swipe(page, 1);
+    // ステージと難易度を選んで始める（REQ-FLOW-01）
+    await page.locator('.menu-button--stage').click();
+    await page.locator('.menu-button--normal').click();
     await expect(page.locator('body')).toHaveAttribute('data-phase', 'countdown');
     await expect(wipe).toBeVisible();
 

@@ -15,16 +15,16 @@ updated: 2026-12-06
 - [x] T-FLOW-06 ワイプのカメラを坂・起伏・バンクに合わせ、乗り手の頭を追って顔を大きく映す。単体テスト (REQ-FLOW-11)
 - [x] T-FLOW-05 ワイプ：`WipeFrame`、`Wipe`（レイヤー、カメラ、描画）、`App` と `GameView` の受け渡し、tuning の `wipe` (REQ-FLOW-11)
 - [x] T-FLOW-04 `App` で sim・描画・UI・入力をつなぎ、main.ts をデモシーンからゲームに切り替える。テスト用ステージ (REQ-FLOW-01〜10)
-- [ ] T-FLOW-07 すぐ反応するボタン（`tapButton`）、flow の `press`、リザルトと一時停止のボタン (REQ-FLOW-06, REQ-FLOW-07, REQ-FLOW-09, REQ-FLOW-10) — 🔒 claude@claude/gallant-davinci-larg6o
-- [ ] T-FLOW-08 難易度（`applyDifficulty`、tuning の `difficulty`）、難易度ごとの自己ベスト、`GameView.useStage` の作り直しの省略 (REQ-FLOW-08, REQ-FLOW-12) — 🔒 claude@claude/gallant-davinci-larg6o
-- [ ] T-FLOW-09 タイトルのメニュー（ステージ→難易度）、`AppDeps.stages` (REQ-FLOW-01) — 🔒 claude@claude/gallant-davinci-larg6o
-- [ ] T-FLOW-13 四つん這いの乗り手 4 人（`CRAWL`、`TitleRiders`、tuning の `title`） (REQ-FLOW-01) — 🔒 claude@claude/gallant-davinci-larg6o
+- [x] T-FLOW-07 すぐ反応するボタン（`tapButton`）、flow の `press`、リザルトと一時停止のボタン (REQ-FLOW-06, REQ-FLOW-07, REQ-FLOW-09, REQ-FLOW-10)
+- [x] T-FLOW-08 難易度（`applyDifficulty`、tuning の `difficulty`）、難易度ごとの自己ベスト、`GameView.useStage` の作り直しの省略 (REQ-FLOW-08, REQ-FLOW-12)
+- [x] T-FLOW-09 タイトルのメニュー（ステージ→難易度）、`AppDeps.stages` (REQ-FLOW-01)
+- [x] T-FLOW-13 四つん這いの乗り手 4 人（`CRAWL`、`TitleRiders`、tuning の `title`） (REQ-FLOW-01)
 
 ## テスト
 - [x] T-FLOW-10 flow、finalScore、storage の単体テスト (REQ-FLOW-02, REQ-FLOW-04, REQ-FLOW-05, REQ-FLOW-07, REQ-FLOW-08, REQ-FLOW-09)
 - [x] T-FLOW-12 ワイプの単体テストと E2E (REQ-FLOW-11)
 - [x] T-FLOW-11 E2E：タイトル → カウントダウン → プレイ → ゴール → リザルト → リトライ／タイトル (REQ-FLOW-01〜04, REQ-FLOW-06, REQ-FLOW-07, REQ-FLOW-10)
-- [ ] T-FLOW-14 単体テスト（flow の press、ボタン、難易度、保存キー）と E2E の更新（ボタンで選んで始め、リザルトはボタンとスワイプ） (REQ-FLOW-01, REQ-FLOW-07, REQ-FLOW-08, REQ-FLOW-10, REQ-FLOW-12) — 🔒 claude@claude/gallant-davinci-larg6o
+- [x] T-FLOW-14 単体テスト（flow の press、ボタン、難易度、保存キー）と E2E の更新（ボタンで選んで始め、リザルトはボタンとスワイプ） (REQ-FLOW-01, REQ-FLOW-07, REQ-FLOW-08, REQ-FLOW-10, REQ-FLOW-12)
 
 ## 手動検証（実機）
 | 項目 | 対応 | 端末 | 結果 | 日付 |
@@ -32,6 +32,9 @@ updated: 2026-12-06
 | 文字が読める | NFR-FLOW-01 | iPhone / Android | | |
 | 一時停止と再開（アプリ切り替え） | REQ-FLOW-09 | iPhone / Android | | |
 | ワイプの大きさ・位置・映り方が邪魔にならず、楽しい。フレームレートが落ちない | REQ-FLOW-11 | iPhone / Android | | |
+| タイトル・リザルト・一時停止のボタンが、押してすぐ反応する（押し損じがない） | REQ-FLOW-10 | iPhone / Android | | |
+| タイトルの四つん這いの 4 人の見た目と並び、メニューと重ならない | REQ-FLOW-01 | iPhone / Android | | |
+| むずかしいの手応え（障害物の多さ、速さ）と、ランクのしきい値 | REQ-FLOW-12 | iPhone / Android | | |
 
 ## 完了条件
 - [x] すべてのタスクが完了している
@@ -63,3 +66,12 @@ updated: 2026-12-06
 ### 2026-12-05 claude@claude/gallant-davinci-larg6o（テスト用ステージを短く）
 - テスト用ステージ（`?stage=test`）を 400m から 150m に短くした（オーナーの指示「E2Eテスト長いから、1部区間走るだけでいいよ」）。カーブと下り坂は残した（011 design）
 - 音の E2E の制限時間を 60 秒にした（読み込みを 2 回するので、ソフトウェア描画の環境では既定の 30 秒ぎりぎり）
+
+### 2026-12-06 claude@claude/gallant-davinci-larg6o（タイトル画面とボタン）
+- 完了: T-FLOW-07, T-FLOW-08, T-FLOW-09, T-FLOW-13, T-FLOW-14（REQ-FLOW-01, 06〜10, 12）
+- 「ゴールあとのタイトルへとリトライが押しても反応が悪い」の原因：リザルトはスワイプ（画面幅の 8% 以上）にしか反応せず、タップは無視されていた。画面の操作を、pointerup ですぐ反応するボタン（`tapButton`）にした。押した操作は `#app` に届けない（`SwipeInput` が指をキャプチャして click が起きなくなるため）。リザルトと一時停止はスワイプでも操作できる
+- タイトル：上にタイトル、右上に音のボタン、中央に四つん這いの乗り手 4 人（左上から右下へ斜め）、下にステージ→難易度のメニュー。タイトルではスワイプで始めない
+- 難易度：むずかしいは障害物の確率 ×1.3、1 列の最大数 +1、列の間隔 ×0.85、巡航速度 ×1.08（基準タイムは ÷1.08）。自己ベストは難易度ごと（ふつうはこれまでのキーのまま）
+- E2E：ゲームの流れ・ワイプ・音などは通った。`smoke.spec.ts` の「画面サイズが変わると、描画サイズが追従する」（mobile-portrait）は時間切れで失敗するが、今回の変更を外した元のコードでも同じく失敗する（この変更とは別の問題）
+- 手動検証が必要: 実機でボタンの反応、タイトルの 4 人の見た目、むずかしいの手応えとランクのしきい値
+
