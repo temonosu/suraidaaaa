@@ -21,6 +21,7 @@ updated: 2026-12-06
 - [x] T-FEEL-17 ソリを本番モデル（player.sled.glb）に差し替え、ジェット炎を多層のシェーダー（芯と衝撃波の菱形、乱流の噴煙、にじみ、火花の筋）で作り直す (REQ-FEEL-09)
 - [x] T-FEEL-18 ニアミス判定を「直前（0.35 秒以内）の衝突進路からの横回避」へ変更（`feel.nearMissDodgeTime`、`Entity.threatened`、`GameSim.collide`） (REQ-FEEL-01)
 - [x] T-FEEL-20 ニアミスのスムーズスロー（`slowTimeScale`）と 3D 残像（`Afterimage`）の実装と単体テスト (REQ-FEEL-02, REQ-FEEL-11)
+- [x] T-FEEL-21 ニアミス発火タイミングを「通過後」から「ぶつかる手前の十分な回避入力の瞬間」へ変更（`canClearBeforeHit`、`Entity.nearMissed`、敵 NPC 同期、単体テスト） (REQ-FEEL-01, REQ-RIVAL-05)
 
 ## テスト
 - [x] T-FEEL-10 scoring と GameSim の演出まわりの単体テスト (REQ-FEEL-01〜08)
@@ -125,6 +126,15 @@ updated: 2026-12-06
   - `src/render/fx/Afterimage.ts` を追加し、起動時に `player.sled` の半透明シアンクローン 8 体をプール。`nearMiss` 発生中に `0.035s` 間隔で軌跡へスタンプし、`0.32s` かけてフェードアウトする 3D 残像を実装（毎フレーム生成ゼロ、`warmUpScene` 対象）
   - 単体テスト（`feel.test.ts`・`fx.test.ts`）を更新・追加し、`npm run check`・`npm run trace`・`flow.spec.ts` 通過を確認
 - 手動検証が必要: 実機で NICE! 時にシアン色のソリ残像がくっきり見え、スローの入り・抜けが滑らかで気持ちいいか
+
+### 2026-12-06 antigravity@antigravity/006-nice-early-trigger
+- オーナーの指示「今は避けてからniceがでる。ぶつかる手前で避けられるだけの十分な入力がされてればniceになる」による（REQ-FEEL-01, REQ-RIVAL-05）
+- 完了: T-FEEL-21
+- 変更内容:
+  - `Entity.nearMissed` と純粋関数 `canClearBeforeHit` を追加
+  - 障害物・敵 NPC の前端まで回避判定時間（0.35s）以内で衝突進路にあった状態から、目標横位置が衝突幅の外へ出ており、かつ現在の横速度・加減速性能で残り到達時間内に物理的に避け切れる入力が入った瞬間に、通過を待たず手前で即 `nearMiss` を発火するように変更（避ける反対側を `side` に渡す）
+  - 単体テスト（`feel.test.ts`）に手前発火と遅すぎる入力での非発火テストを追加し、`npm run check`・`npm run trace` の通過を確認
+- 手動検証が必要: 実機で、ぶつかる直前に横フリック／ステアした瞬間にすぐ NICE! とスロー・残像が始まる気持ちよさの確認
 
 ### 2026-12-06 claude@claude/gallant-davinci-larg6o
 - PR #10 の取り込み後、直書きされていた調整値を `tuning.ts` へ移し、design.md の調整値表に追加した（AGENTS.md「調整値は tuning.ts だけに置く」）

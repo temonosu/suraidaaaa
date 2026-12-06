@@ -21,6 +21,8 @@ export interface Entity {
   hitTime: number;
   /** 障害物の直前（回避判定時間以内）で衝突する横幅にいた（REQ-FEEL-01） */
   threatened: boolean;
+  /** ニアミス（NICE!）を発火済み（REQ-FEEL-01） */
+  nearMissed: boolean;
   /** 横を通過中の最小の隙間（m）。空中で通過したら -1（ニアミスの対象外） */
   minGap: number;
   /** ソリの後方へ抜けた */
@@ -45,6 +47,7 @@ export function createEntity(
     hit: false,
     hitTime: 0,
     threatened: false,
+    nearMissed: false,
     minGap: Infinity,
     passed: false,
   };
