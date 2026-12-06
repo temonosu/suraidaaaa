@@ -3,7 +3,7 @@ id: 007-game-flow-ui
 status: approved
 approved_by: delegated   # 人間の委任によりエージェントが承認（要レビュー）
 owner:
-updated: 2026-12-06
+updated: 2026-12-07
 ---
 
 # 007 ゲームフロー・UI — タスク
@@ -24,6 +24,7 @@ updated: 2026-12-06
 - [x] T-FLOW-19 タイトルの 4 人とソリの埋もれた所の雪を押し固める（`imprint.ts`、動的圧雪への描き込み）と単体テスト (REQ-FLOW-01)
 - [x] T-FLOW-16 タイトルの 4 人の後ろに乱雑に置いたソリ（`title.sleds`、`TitleRiders`）と単体テスト (REQ-FLOW-01)
 - [x] T-FLOW-15 タイトルのカメラワーク（全体、ドアップ、望遠風、上から。`titleCamera.ts`、tuning の `title.shots`）と単体テスト (REQ-FLOW-01)
+- [x] T-FLOW-20 ゴール演出（専用カメラワーク `goalCamera.ts`・順位に応じた乗り手モーション `riderPose.ts`・背景演出 `GoalFx.ts`）と単体テスト (REQ-FLOW-04)
 
 ## テスト
 - [x] T-FLOW-10 flow、finalScore、storage の単体テスト (REQ-FLOW-02, REQ-FLOW-04, REQ-FLOW-05, REQ-FLOW-07, REQ-FLOW-08, REQ-FLOW-09)
@@ -98,6 +99,16 @@ updated: 2026-12-06
 - 置いた 4 台のソリすべてに、走るときと同じ座席（`RIDER_SEAT`）で座った姿勢（`SIT`）の乗り手を乗せ、ソリと一緒に回す（横倒しのソリでは、乗り手も座ったまま横に倒れている）
 - 乗り手を含めた形の一番低い所から `title.sledSink`（0.15m）沈める
 - ライムのソリは逆さまをやめ、反対側への横倒し（roll −π/2、yaw −2.0）にした。逆さまだと乗り手の頭が雪に刺さり、ソリがその上に浮いて見えるため
+
+### 2026-12-07 antigravity@antigravity/007-goal-celebration
+- オーナーの指示「ゴールした時の演出を追加 専用のカメラワーク 順位に応じたモーション 背景演出」による（REQ-FLOW-04）
+- 完了: T-FLOW-20
+- 変更内容:
+  - 専用カメラワーク（`src/render/camera/goalCamera.ts`）：ゴール直後の後方追従位置からソリ側面を円弧状に回り込み、1位はローアングル＆ズームイン、2〜3位は標準斜め前、最下位は高めの引きアングルで乗り手とソリを映す（リザルト画面の裏側でもゆっくり揺れ続ける）
+  - 順位に応じた乗り手モーション（`src/render/game/riderPose.ts`）：1位＝両手バンザイ＋リズミカルな喜び揺れ、2〜3位＝片手ガッツポーズ＋うなずき、最下位＝肩を落として前へうなだれ＋首振り
+  - ゴール背景演出（`src/render/fx/GoalFx.ts`）：`Points` 1つのリングバッファによる順位別カラー・量の紙吹雪パーティクル（1位は金・シアン・ピンク・白の豪華180粒＋太陽光の祝福ブースト、2〜3位は爽やか、最下位は控えめなパラパラ）
+  - 単体テスト（`tests/unit/render/game/goalCelebration.test.ts`）を追加し、`npm run check`・`npm run trace`・`flow.spec.ts` 通過を確認
+- 手動検証が必要: 実機で 1位・2〜3位・最下位それぞれのゴールカメラ・乗り手モーション・紙吹雪の見栄えを確認
 - 手動検証が必要: 実機で、沈み具合と、横倒しの乗り手の見え方
 
 ### 2026-12-06 claude@claude/gallant-davinci-larg6o（タイトルの雪への埋もれ）

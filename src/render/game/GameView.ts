@@ -24,6 +24,7 @@ import {
 import type { StageDef } from '../../sim/stage/stageDef.ts';
 import type { CameraTarget } from '../camera/cameraRig.ts';
 import { FollowCamera } from '../camera/FollowCamera.ts';
+import { goalCameraPose } from '../camera/goalCamera.ts';
 import { flameThrust, speedLineIntensity, sprayRate } from '../fx/intensity.ts';
 import { ScreenFx } from '../fx/ScreenFx.ts';
 import {
@@ -37,6 +38,7 @@ import {
   triggerNearMiss,
 } from '../fx/screenFxState.ts';
 import { Afterimage } from '../fx/Afterimage.ts';
+import { GoalFx } from '../fx/GoalFx.ts';
 import { SnowSpray } from '../fx/SnowSpray.ts';
 import { Sparks } from '../fx/Sparks.ts';
 import { CarveSpray } from '../fx/CarveSpray.ts';
@@ -49,6 +51,7 @@ import { RoadReliefSampler } from '../snow/relief.ts';
 import { edgeGroundShift, roadReliefOf } from './CourseGround.ts';
 import { carveRate } from '../fx/intensity.ts';
 import { driftTarget, sledPitch, stepDrift, type DriftState } from './sledPose.ts';
+import { goalMoodFor } from './riderPose.ts';
 import { Wipe, type WipeRect } from './Wipe.ts';
 import { NearSnow } from '../snow/NearSnow.ts';
 import type { SnowTrackInput } from '../snow/snowField.ts';
@@ -96,6 +99,7 @@ export class GameView {
   /** タイトルに入ってからの時間（s）。カメラワークに使う */
   private titleClock = 0;
   private readonly afterimage: Afterimage;
+  private readonly goalFx = new GoalFx();
   private readonly spray = new SnowSpray();
   private readonly lines = new SpeedLines();
   private readonly sparks = new Sparks();
@@ -127,6 +131,9 @@ export class GameView {
   /** 道路の雪の起伏（REQ-SNOW-09）。地面を作ると決まる */
   private relief: RoadReliefSampler | null = null;
   private clock = 0;
+  /** ゴール後の演出経過時間（実時間、s。007 REQ-FLOW-04） */
+  private goalClock = 0;
+  private goalTriggered = false;
   /** シーンのシェーダーを準備し直す必要があるとき true（NFR-FEEL-02） */
   private needsWarmUp = true;
   /** ソリが押し固めた雪に沈む深さ（m。なめらかに追う） */
@@ -177,6 +184,7 @@ export class GameView {
     this.scene.add(
       ...this.sled.objects,
       this.afterimage.object,
+      this.goalFx.object,
       this.spray.object,
       this.sparks.object,
       this.near.object,
@@ -320,6 +328,10 @@ export class GameView {
     this.sim = sim;
     resetScreenFx(this.fxState);
     this.afterimage.clear();
+    this.goalFx.clear();
+    this.goalClock = 0;
+    this.goalTriggered = false;
+    this.applyLight();
     this.sparks.clear();
     this.near.clear();
     this.sink = 0;
@@ -628,10 +640,27 @@ export class GameView {
         boosting,
         airborne: sim.airborne,
         finished: sim.finished,
+        finishPlace: sim.place(),
+        totalRacers: sim.rivals.length + 1,
         speedRatio: speed / Math.max(sledT.cruiseSpeed, 1),
       },
       frameDt,
     );
+    // ゴール演出：紙吹雪バーストと 1 位祝福の太陽ブースト（007 REQ-FLOW-04）
+    if (sim.finished && !this.titleMode) {
+      if (!this.goalTriggered) {
+        this.goalTriggered = true;
+        this.goalClock = 0;
+        const mood = goalMoodFor(sim.place(), sim.rivals.length + 1);
+        this.goalFx.trigger(mood, this.world, here.heading);
+        if (mood === 'win') {
+          this.sun.intensity = this.tuning.light.sunIntensity * 1.28;
+        }
+      } else {
+        this.goalClock += frameDt;
+      }
+      this.goalFx.update(frameDt, this.world, here.heading);
+    }
     this.sled.flame.update(flameThrust(speed), boosting, frameDt);
     // ワイプのカメラはソリの前に付いて、坂・起伏・バンクに合わせて傾き、乗り手の顔を追う（REQ-FLOW-11）
     this.wipe.update(
@@ -686,6 +715,33 @@ export class GameView {
       const eye = at(pose.eye);
       cam.position.set(eye.x, eye.y, eye.z);
       const look = at(pose.look);
+      cam.up.set(0, 1, 0);
+      cam.lookAt(look.x, look.y, look.z);
+      if (Math.abs(cam.fov - pose.fov) > 0.01) {
+        cam.fov = pose.fov;
+        cam.updateProjectionMatrix();
+      }
+    } else if (sim.finished) {
+      // ゴール専用カメラワーク：後方追従からソリ斜め前のヒーローアングルへ回り込む（007 REQ-FLOW-04）
+      const pose = goalCameraPose(
+        this.goalClock,
+        sim.place(),
+        sim.rivals.length + 1,
+        this.tuning.camera.fov,
+      );
+      const eye = path.toWorld(
+        distance + pose.eye[0],
+        tgt.x + pose.eye[1],
+        tgt.y + hereRelief + pose.eye[2],
+        this.world,
+      );
+      cam.position.set(eye.x, eye.y, eye.z);
+      const look = path.toWorld(
+        distance + pose.look[0],
+        tgt.x + pose.look[1],
+        tgt.y + hereRelief + pose.look[2],
+        this.floor,
+      );
       cam.up.set(0, 1, 0);
       cam.lookAt(look.x, look.y, look.z);
       if (Math.abs(cam.fov - pose.fov) > 0.01) {

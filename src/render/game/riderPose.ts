@@ -199,7 +199,7 @@ export const AIR: Pose = {
   }),
 };
 
-/** ゴールの後：両腕を上げて喜ぶ */
+/** ゴールの後（1位）：両腕を上げて大喜び */
 export const CHEER: Pose = {
   ...SIT,
   bend: -0.15,
@@ -218,6 +218,51 @@ export const CHEER: Pose = {
     ),
   },
 };
+
+/** ゴールの後（2〜3位）：右腕を上げて片手ガッツポーズ（007 REQ-FLOW-04） */
+export const GOAL_GOOD: Pose = {
+  ...SIT,
+  bend: -0.06,
+  twist: 0.14,
+  headPitch: -0.14,
+  dirs: {
+    ...SIT.dirs,
+    UpperArmR: [0.45, 0.85, -0.15],
+    LowerArmR: [0.2, 0.96, -0.15],
+    UpperArmL: [-0.35, -0.82, -0.35],
+    LowerArmL: [-0.15, -0.72, -0.65],
+  },
+};
+
+/** ゴールの後（最下位）：肩を落として前へうなだれる（007 REQ-FLOW-04） */
+export const GOAL_DEFEAT: Pose = {
+  ...SIT,
+  bend: 0.48,
+  headPitch: 0.52,
+  drop: SIT.drop + 0.05,
+  dirs: {
+    ...SIT.dirs,
+    ...pick(
+      sym({
+        upperArm: [-0.2, -0.95, -0.22],
+        lowerArm: [-0.1, -0.88, -0.45],
+        upperLeg: [0, 0, 0],
+        lowerLeg: [0, 0, 0],
+        foot: [0, 0, 0],
+      }),
+      ['UpperArmL', 'LowerArmL', 'UpperArmR', 'LowerArmR'],
+    ),
+  },
+};
+
+export type GoalMood = 'win' | 'good' | 'defeat';
+
+/** 最終順位からゴール時のムードを決める（007 REQ-FLOW-04） */
+export function goalMoodFor(place: number | undefined, totalRacers: number | undefined): GoalMood {
+  if (place === undefined || place <= 1) return 'win';
+  if (totalRacers !== undefined && totalRacers > 1 && place >= totalRacers) return 'defeat';
+  return 'good';
+}
 
 /**
  * ニアミスの回避（右へ避ける。障害物は左。REQ-SLED-28）：腰を落として前へかがみ、
@@ -297,6 +342,10 @@ export interface PoseWeights {
   tuck: number;
   air: number;
   cheer: number;
+  /** 2〜3位ゴールの片手ガッツポーズ（007 REQ-FLOW-04） */
+  good?: number;
+  /** 最下位ゴールのうなだれ（007 REQ-FLOW-04） */
+  defeat?: number;
   /** ニアミスの回避（避ける向き付き。右が正。REQ-SLED-28） */
   dodge: number;
 }
@@ -312,7 +361,8 @@ export function createPoseState(): PoseState {
  * 空中とゴールの後は、操作の姿勢（lean、sharp、tuck）を弱める
  */
 export function blendPose(w: PoseWeights, out: PoseState): PoseState {
-  const quiet = 1 - Math.min(1, Math.max(w.air, w.cheer));
+  const goalW = Math.min(1, w.cheer + (w.good ?? 0) + (w.defeat ?? 0));
+  const quiet = 1 - Math.min(1, Math.max(w.air, goalW));
   // 回避の姿勢の間は、曲がる姿勢を弱めて崩さない
   const dodge = Math.min(1, Math.abs(w.dodge)) * quiet;
   const steer = quiet * (1 - dodge);
@@ -323,6 +373,8 @@ export function blendPose(w: PoseWeights, out: PoseState): PoseState {
     [TUCK, w.tuck * quiet],
     [AIR, w.air],
     [CHEER, w.cheer],
+    [GOAL_GOOD, w.good ?? 0],
+    [GOAL_DEFEAT, w.defeat ?? 0],
   ];
   for (const k of SCALARS) {
     let v = SIT[k];
@@ -363,6 +415,9 @@ export interface RiderInput {
   readonly airborne: boolean;
   /** ゴールした後か */
   readonly finished: boolean;
+  /** ゴール時の順位（1..totalRacers。007 REQ-FLOW-04） */
+  readonly finishPlace?: number;
+  readonly totalRacers?: number;
   /** 速さの割合（0..1） */
   readonly speedRatio: number;
 }
@@ -392,7 +447,7 @@ export interface RiderMotion {
 
 export function createRiderMotion(): RiderMotion {
   return {
-    weights: { lean: 0, sharp: 0, tuck: 0, air: 0, cheer: 0, dodge: 0 },
+    weights: { lean: 0, sharp: 0, tuck: 0, air: 0, cheer: 0, good: 0, defeat: 0, dodge: 0 },
     dodgeDir: 0,
     dodgeTime: 0,
     sway: { value: 0, velocity: 0 },
@@ -412,7 +467,16 @@ export function poseTargets(input: RiderInput, out: PoseWeights): PoseWeights {
   out.sharp = input.airborne ? 0 : input.sharp;
   out.tuck = input.boosting ? 1 : 0;
   out.air = input.airborne ? 1 : 0;
-  out.cheer = input.finished ? 1 : 0;
+  if (input.finished) {
+    const mood = goalMoodFor(input.finishPlace, input.totalRacers);
+    out.cheer = mood === 'win' ? 1 : 0;
+    out.good = mood === 'good' ? 1 : 0;
+    out.defeat = mood === 'defeat' ? 1 : 0;
+  } else {
+    out.cheer = 0;
+    out.good = 0;
+    out.defeat = 0;
+  }
   out.dodge = 0;
   return out;
 }
@@ -437,7 +501,16 @@ export function stepSpring(
   }
 }
 
-const targetsTmp: PoseWeights = { lean: 0, sharp: 0, tuck: 0, air: 0, cheer: 0, dodge: 0 };
+const targetsTmp: PoseWeights = {
+  lean: 0,
+  sharp: 0,
+  tuck: 0,
+  air: 0,
+  cheer: 0,
+  good: 0,
+  defeat: 0,
+  dodge: 0,
+};
 
 /** 描画フレームごとに呼ぶ。dt は実時間（s） */
 export function stepRiderMotion(
@@ -457,6 +530,8 @@ export function stepRiderMotion(
   w.tuck += (target.tuck - w.tuck) * k;
   w.air += (target.air - w.air) * k;
   w.cheer += (target.cheer - w.cheer) * k;
+  w.good = (w.good ?? 0) + ((target.good ?? 0) - (w.good ?? 0)) * k;
+  w.defeat = (w.defeat ?? 0) + ((target.defeat ?? 0) - (w.defeat ?? 0)) * k;
   // 回避の姿勢：素早く入り、保ってから、なめらかに戻る（REQ-SLED-28）。浮いている間とゴールの後はとらない
   if (input.airborne || input.finished) m.dodgeTime = 0;
   const holding = m.dodgeTime > 0;
@@ -525,7 +600,10 @@ export function composePose(
 ): PoseState {
   const w = m.weights;
   blendPose(w, out);
-  const quiet = 1 - Math.min(1, Math.max(w.air, w.cheer));
+  const goodW = w.good ?? 0;
+  const defeatW = w.defeat ?? 0;
+  const goalW = Math.min(1, w.cheer + goodW + defeatW);
+  const quiet = 1 - Math.min(1, Math.max(w.air, goalW));
   const dodge = Math.max(-1, Math.min(1, w.dodge)) * quiet;
   const steer = quiet * (1 - Math.abs(dodge));
   const lean = w.lean * steer;
@@ -549,6 +627,18 @@ export function composePose(
   out.headPitch -= tuck * t.tuck * 0.6 + Math.max(0, m.pitch.value) * 0.3;
   // 前へつんのめる・沈み込むときは腰も少し下がる
   out.drop += Math.max(0, m.pitch.value) * 0.06;
+  // ゴール後の順位に応じた躍動アニメーション（007 REQ-FLOW-04）
+  if (w.cheer > 0.05) {
+    out.roll += Math.sin(m.clock * 7.5) * 0.14 * w.cheer;
+    out.bend += Math.sin(m.clock * 15) * 0.05 * w.cheer;
+  }
+  if (goodW > 0.05) {
+    out.headPitch += Math.sin(m.clock * 5.0) * 0.08 * goodW;
+  }
+  if (defeatW > 0.05) {
+    out.twist += Math.sin(m.clock * 2.2) * 0.12 * defeatW;
+    out.headRoll += Math.sin(m.clock * 2.2) * 0.14 * defeatW;
+  }
   return out;
 }
 
