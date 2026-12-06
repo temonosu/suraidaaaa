@@ -25,6 +25,7 @@ updated: 2026-12-07
 - [x] T-FLOW-16 タイトルの 4 人の後ろに乱雑に置いたソリ（`title.sleds`、`TitleRiders`）と単体テスト (REQ-FLOW-01)
 - [x] T-FLOW-15 タイトルのカメラワーク（全体、ドアップ、望遠風、上から。`titleCamera.ts`、tuning の `title.shots`）と単体テスト (REQ-FLOW-01)
 - [x] T-FLOW-20 ゴール演出（専用カメラワーク `goalCamera.ts`・順位に応じた乗り手モーション `riderPose.ts`・背景演出 `GoalFx.ts`）と単体テスト (REQ-FLOW-04)
+- [ ] T-FLOW-21 ゴール演出の調整値を tuning の `goal` セクションへ移し、design に設計と調整値表を書く (REQ-FLOW-04) — 🔒 claude@claude/gallant-davinci-larg6o
 
 ## テスト
 - [x] T-FLOW-10 flow、finalScore、storage の単体テスト (REQ-FLOW-02, REQ-FLOW-04, REQ-FLOW-05, REQ-FLOW-07, REQ-FLOW-08, REQ-FLOW-09)
