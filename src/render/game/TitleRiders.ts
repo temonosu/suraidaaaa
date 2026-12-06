@@ -19,9 +19,11 @@ import {
   createPoseState,
   createRiderRig,
   poseInto,
+  SIT,
   type PoseState,
   type RiderRig,
 } from './riderPose.ts';
+import { RIDER_SEAT } from './RiderView.ts';
 import { applySledTint, SHADOW_COLOR, SHADOW_OPACITY, SHADOW_ORDER, softDisc } from './SledView.ts';
 
 /** 地面に着く所（ひざ・手・足先）の骨。骨は関節の中心なので、体の厚みの分だけ持ち上げる */
@@ -89,15 +91,25 @@ export class TitleRiders {
       if (def.color !== 'player') {
         applySledTint(model, RIVAL_COLORS[def.color % RIVAL_COLORS.length] ?? 0xffffff);
       }
-      model.traverse((o) => (o.renderOrder = SHADOW_ORDER + 1));
       const tilt = new Group();
       tilt.rotation.set(def.pitch, 0, def.roll, 'ZXY');
       tilt.add(model);
+      // 走るときと同じ座席に、座った姿勢の乗り手を乗せる（倒れたソリでは一緒に倒れる）
+      const rider = factory.createSkinned('player.rider');
+      const riderRig = rider ? createRiderRig(rider) : null;
+      if (rider && riderRig) {
+        applyPose(riderRig, poseInto(SIT, createPoseState()));
+        rider.position.set(...RIDER_SEAT);
+        rider.traverse((o) => (o.frustumCulled = false));
+        tilt.add(rider);
+      }
+      tilt.traverse((o) => (o.renderOrder = SHADOW_ORDER + 1));
       const holder = new Group();
       holder.add(tilt);
       holder.updateMatrixWorld(true);
       const box = new Box3().setFromObject(holder, true);
-      const lift = -box.min.y;
+      // 一番低い所を雪の高さに合わせてから、少し沈める
+      const lift = -box.min.y - tuning.sledSink;
       const center = box.getCenter(new Vector3()).setY(0);
       const shadow = new Mesh(shadowGeometry, shadowMaterial);
       shadow.renderOrder = SHADOW_ORDER;

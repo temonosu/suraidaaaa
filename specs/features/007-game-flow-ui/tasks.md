@@ -19,7 +19,7 @@ updated: 2026-12-06
 - [x] T-FLOW-08 難易度（`applyDifficulty`、tuning の `difficulty`）、難易度ごとの自己ベスト、`GameView.useStage` の作り直しの省略 (REQ-FLOW-08, REQ-FLOW-12)
 - [x] T-FLOW-09 タイトルのメニュー（ステージ→難易度）、`AppDeps.stages` (REQ-FLOW-01)
 - [x] T-FLOW-13 四つん這いの乗り手 4 人（`CRAWL`、`TitleRiders`、tuning の `title`） (REQ-FLOW-01)
-- [ ] T-FLOW-17 タイトルに置いたソリに乗り手を座らせ、少し雪に埋もれさせる（`title.sledSink`）と単体テスト (REQ-FLOW-01) — 🔒 claude@claude/gallant-davinci-larg6o
+- [x] T-FLOW-17 タイトルに置いたソリに乗り手を座らせ、少し雪に埋もれさせる（`title.sledSink`）と単体テスト (REQ-FLOW-01)
 - [x] T-FLOW-16 タイトルの 4 人の後ろに乱雑に置いたソリ（`title.sleds`、`TitleRiders`）と単体テスト (REQ-FLOW-01)
 - [x] T-FLOW-15 タイトルのカメラワーク（全体、ドアップ、望遠風、上から。`titleCamera.ts`、tuning の `title.shots`）と単体テスト (REQ-FLOW-01)
 
@@ -90,3 +90,10 @@ updated: 2026-12-06
 - 倒れたものも、回したあとの形の一番低い所を地面に着ける（単体テスト）。値は tuning の `title.sleds`
 - 手動検証が必要: 実機で、ソリの散らかり具合と、全体・望遠風での見え方
 
+
+### 2026-12-06 claude@claude/gallant-davinci-larg6o（ソリの乗り手と雪）
+- 完了: T-FLOW-17（REQ-FLOW-01。オーナーの指示「ソリに乗り手を乗せて、少し雪に埋もれさせて」）
+- 置いた 4 台のソリすべてに、走るときと同じ座席（`RIDER_SEAT`）で座った姿勢（`SIT`）の乗り手を乗せ、ソリと一緒に回す（横倒しのソリでは、乗り手も座ったまま横に倒れている）
+- 乗り手を含めた形の一番低い所から `title.sledSink`（0.15m）沈める
+- ライムのソリは逆さまをやめ、反対側への横倒し（roll −π/2、yaw −2.0）にした。逆さまだと乗り手の頭が雪に刺さり、ソリがその上に浮いて見えるため
+- 手動検証が必要: 実機で、沈み具合と、横倒しの乗り手の見え方

@@ -184,8 +184,10 @@ export interface TitleTuning {
   bobFreq: number;
   /** タイトルのカメラワーク（順に切り替える） */
   shots: TitleShotTuning[];
-  /** 4 人の後ろに乱雑に置くソリ */
+  /** 4 人の後ろに乱雑に置くソリ（乗り手が座っている） */
   sleds: TitleSledTuning[];
+  /** 置いたソリ（乗り手を含む）を雪に沈める深さ（m） */
+  sledSink: number;
 }
 
 /** タイトルに置くソリ 1 台（007 design）。位置はソリの原点から（m）、角度は rad */
@@ -966,10 +968,11 @@ export const tuning: Tuning = {
       // 横倒し
       { color: 0, ahead: 8.3, x: 1.1, yaw: -0.9, roll: Math.PI / 2, pitch: 0 },
       // 逆さま
-      { color: 1, ahead: 10.8, x: 0.1, yaw: 2.2, roll: Math.PI, pitch: 0 },
+      { color: 1, ahead: 10.8, x: 0.1, yaw: -2.0, roll: -Math.PI / 2, pitch: 0 },
       // 普通に置く（斜め）
       { color: 2, ahead: 11.8, x: 2.0, yaw: -2.6, roll: 0, pitch: 0 },
     ],
+    sledSink: 0.15,
     shots: [
       // 全体：後ろの少し高い所から 4 人を斜めに見下ろし、少し寄る
       {
