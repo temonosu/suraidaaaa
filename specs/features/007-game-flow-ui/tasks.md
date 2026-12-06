@@ -3,7 +3,7 @@ id: 007-game-flow-ui
 status: approved
 approved_by: delegated   # 人間の委任によりエージェントが承認（要レビュー）
 owner:
-updated: 2026-12-04
+updated: 2026-12-06
 ---
 
 # 007 ゲームフロー・UI — タスク
@@ -15,11 +15,16 @@ updated: 2026-12-04
 - [x] T-FLOW-06 ワイプのカメラを坂・起伏・バンクに合わせ、乗り手の頭を追って顔を大きく映す。単体テスト (REQ-FLOW-11)
 - [x] T-FLOW-05 ワイプ：`WipeFrame`、`Wipe`（レイヤー、カメラ、描画）、`App` と `GameView` の受け渡し、tuning の `wipe` (REQ-FLOW-11)
 - [x] T-FLOW-04 `App` で sim・描画・UI・入力をつなぎ、main.ts をデモシーンからゲームに切り替える。テスト用ステージ (REQ-FLOW-01〜10)
+- [ ] T-FLOW-07 すぐ反応するボタン（`tapButton`）、flow の `press`、リザルトと一時停止のボタン (REQ-FLOW-06, REQ-FLOW-07, REQ-FLOW-09, REQ-FLOW-10) — 🔒 claude@claude/gallant-davinci-larg6o
+- [ ] T-FLOW-08 難易度（`applyDifficulty`、tuning の `difficulty`）、難易度ごとの自己ベスト、`GameView.useStage` の作り直しの省略 (REQ-FLOW-08, REQ-FLOW-12) — 🔒 claude@claude/gallant-davinci-larg6o
+- [ ] T-FLOW-09 タイトルのメニュー（ステージ→難易度）、`AppDeps.stages` (REQ-FLOW-01) — 🔒 claude@claude/gallant-davinci-larg6o
+- [ ] T-FLOW-13 四つん這いの乗り手 4 人（`CRAWL`、`TitleRiders`、tuning の `title`） (REQ-FLOW-01) — 🔒 claude@claude/gallant-davinci-larg6o
 
 ## テスト
 - [x] T-FLOW-10 flow、finalScore、storage の単体テスト (REQ-FLOW-02, REQ-FLOW-04, REQ-FLOW-05, REQ-FLOW-07, REQ-FLOW-08, REQ-FLOW-09)
 - [x] T-FLOW-12 ワイプの単体テストと E2E (REQ-FLOW-11)
 - [x] T-FLOW-11 E2E：タイトル → カウントダウン → プレイ → ゴール → リザルト → リトライ／タイトル (REQ-FLOW-01〜04, REQ-FLOW-06, REQ-FLOW-07, REQ-FLOW-10)
+- [ ] T-FLOW-14 単体テスト（flow の press、ボタン、難易度、保存キー）と E2E の更新（ボタンで選んで始め、リザルトはボタンとスワイプ） (REQ-FLOW-01, REQ-FLOW-07, REQ-FLOW-08, REQ-FLOW-10, REQ-FLOW-12) — 🔒 claude@claude/gallant-davinci-larg6o
 
 ## 手動検証（実機）
 | 項目 | 対応 | 端末 | 結果 | 日付 |

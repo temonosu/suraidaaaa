@@ -3,49 +3,87 @@ id: 007-game-flow-ui
 status: approved
 approved_by: delegated   # 人間の委任によりエージェントが承認（要レビュー）
 owner:
-updated: 2026-12-04
+updated: 2026-12-06
 ---
 
 # 007 ゲームフロー・UI — 設計
 
 ## 概要
 画面の状態遷移を、DOM に依存しない純粋な `flow.ts`（状態とイベントから次の状態を返す）で表し、`core/App.ts` がそれを使って sim・描画・UI をつなぐ。
-UI はすべて `#ui` の中の DOM で作る。`#ui` は `pointer-events: none` なので、スワイプは下の `#app` に届く。
+UI はすべて `#ui` の中の DOM で作る。`#ui` は `pointer-events: none` なので、スワイプは下の `#app` に届く。ボタンだけは `pointer-events: auto` にして、押した操作を `#app` に届けない（REQ-FLOW-10）。
 
 ## 対応する要件
 | REQ | 対応箇所 |
 |---|---|
-| REQ-FLOW-01, 02, 04, 07, 09 | `core/flow.ts` の `nextPhase`、`core/App.ts` |
+| REQ-FLOW-01, 02, 04, 07, 09 | `core/flow.ts` の `nextFlow`、`core/App.ts` |
+| REQ-FLOW-01 | `ui/GameScreens.ts`（タイトルのメニュー）、`render/game/TitleRiders.ts`（四つん這いの乗り手 4 人）、`riderPose.ts` の `CRAWL` |
+| REQ-FLOW-10 | `ui/tapButton.ts`（すぐ反応するボタン） |
+| REQ-FLOW-12 | `sim/stage/difficulty.ts` の `applyDifficulty`、tuning の `difficulty` |
 | REQ-FLOW-03 | `ui/Hud.ts` |
 | REQ-FLOW-04 | `GameSim` の `finished`、`finishTime`（ゴールの前後区間をソリの前端が越えたとき） |
 | REQ-FLOW-05 | `sim/scoring/finalScore.ts` |
 | REQ-FLOW-06 | `ui/screens.ts` の `ResultScreen` |
 | REQ-FLOW-08 | `ui/storage.ts`（`localStorage` を try/catch で包む） |
-| REQ-FLOW-10 | `SwipeInput.onSwipe` だけで遷移する |
+| REQ-FLOW-08 | `ui/storage.ts` の `bestKey`（難易度ごとの保存キー） |
 | REQ-FLOW-11 | `ui/WipeFrame.ts`（枠の DOM と位置）、`render/game/Wipe.ts`（カメラ、描く物の絞り込み、描画）、`GameView.draw`、`App`（表示する画面と、枠の位置を描画に渡す） |
 
 ## 状態遷移
 ```
-          swipe            3s              goal            1.6s
- title ─────────▶ countdown ───▶ playing ─────────▶ goal ─────────▶ result
-   ▲                 │  ▲           │  ▲                              │ │
-   │                 │  │           │  │                              │ │
-   │        hidden ▼  │ swipe   hidden ▼ │ swipe                        │ │
-   │              paused（再開先を覚える）                              │ │
-   │                                                    swipe → (右) ─┘ │ → countdown（リトライ）
-   └────────────────────────────────────────────── swipe ← (左) ────────┘
+        press:start          3s              goal            1.6s
+ title ───────────▶ countdown ───▶ playing ─────────▶ goal ─────────▶ result
+   ▲                  │  ▲           │  ▲                              │ │
+   │                  │  │           │  │                              │ │
+   │         hidden ▼  │ swipe/press:resume                            │ │
+   │               paused（再開先を覚える）                              │ │
+   │                                          swipe → / press:retry ──┘ │ → countdown（リトライ）
+   └──────────────────────────────────── swipe ← / press:title ─────────┘
 ```
 ```ts
 export type Phase = 'title' | 'countdown' | 'playing' | 'paused' | 'goal' | 'result';
 export type FlowEvent =
   | { type: 'swipe'; dir: -1 | 1 } | { type: 'tick'; dt: number }
-  | { type: 'hidden' } | { type: 'goal' };
+  | { type: 'hidden' } | { type: 'goal' }
+  | { type: 'press'; action: 'start' | 'retry' | 'title' | 'resume' };   // ボタン（REQ-FLOW-10）
 export interface FlowState { phase: Phase; timer: number; resumeTo: 'countdown' | 'playing' | null }
 export function nextFlow(s: FlowState, e: FlowEvent, t: FlowTuning): FlowState;   // 純粋
 ```
 - `App` は `nextFlow` の結果を見て、フェーズが変わったときに副作用（sim の作り直し、画面の切り替え、入力の有効化、保存）を行う。
 - 入力の有効化：`playing` のときだけ `SwipeInput.setEnabled(true)`。
 - sim を進めるのは `playing` と `goal`（`goal` 中は操作なしで走り続け、スローにする）。
+- タイトルではスワイプで始めない（ステージと難易度をボタンで選ぶため。選んでいる途中の誤操作で始まらないように）。
+- ボタンの `press` は、そのボタンを出している画面でだけ効く（`start` は title、`retry`・`title` は result、`resume` は paused）。
+
+## タイトル画面（REQ-FLOW-01）
+- **メニュー**：`GameScreens` が持つ画面の中の状態（flow のフェーズではない）。
+  - `stage`（ステージを選ぶ）：ステージごとのボタン。ボタンにはステージ名と、ふつうの自己ベスト（`BEST 12,345（A）` か `BEST ―`）。
+  - `difficulty`（難易度を選ぶ）：選んだステージ名、「ふつう」「むずかしい」のボタン（それぞれの自己ベストを添える）、「← ステージをえらぶ」のボタン。
+  - 難易度のボタンで `App` に `(ステージ, 難易度)` を渡し、`App` は sim をそのステージ・難易度で作り直してから `press:start` を送る。
+  - ページを開いたときは `stage` から。タイトルに戻ったときは、前に選んだステージの `difficulty` から（すぐ遊び直せるように）。
+- **配置**（縦画面）：上に「ジェットソリ（仮）」（上端から `safe-area + 14vh`）。右上に音のボタン（008 の位置のまま）。中央（画面の高さの約 25〜60%）は乗り手 4 人のために空けておく。下にメニュー（下端から `safe-area + 6vh`）。背景を暗くする膜は画面の上と下だけに掛け、中央は 3D がよく見えるようにする。
+- **ステージの一覧**：`main.ts` が `AppDeps.stages` に渡す。今はステージ 1 だけ。`?stage=test` のときはテスト用ステージだけ。
+- **四つん這いの乗り手 4 人**（`render/game/TitleRiders.ts`）
+  - 乗り手のモデル（`player.rider`。骨格付き）を 4 体作り、`riderPose.ts` の `CRAWL` の姿勢にする。`CRAWL` は「体を前へ 90° 倒す前」の乗り手の空間で書く：太もも −Z（倒すと真下）、すね −Y（倒すと後ろへ寝る）、腕 −Z（倒すと真下）、頭を上げる（倒すと前を向く）。モデルを X 軸まわりに −90° 回して前へ倒し、ひざと手の一番低い所が地面に着く高さに持ち上げる（骨の位置から計算する）。
+  - 置く所：スタート地点の道の上、ソリの原点から前方 `title.ahead[i]`、横 `title.x[i]` の 4 か所（i = 0 が奥・左、3 が手前・右。画面では左上から右下へ斜めに並ぶ）。向きはカメラの方へ `title.yaw`（道の向きからの回転）。
+  - 動き：それぞれ違う位相で、体をゆっくり上下させ（`title.bobAmp`、`title.bobFreq`）、頭を少し左右にかしげる。
+  - タイトルの間だけ表示し、プレイヤーとライバルのソリ（乗り手を含む）は隠す。カウントダウンに入ったら元に戻す。
+  - マテリアルはプレイヤーの乗り手と共有し、光源も同じなので、新しいシェーダーは作らない。
+
+## ボタン（REQ-FLOW-10）
+- `ui/tapButton.ts` の `tapButton(label, onPress)` で作る `<button>`。
+- 「押しても反応が悪い」原因：リザルトの操作はスワイプだけで、タップ（指をほとんど動かさない）は無視されていた。また、`#app` の `SwipeInput` が `pointerdown` で指をキャプチャするため、`#ui` の要素で `click` が起きないことがある。
+- 対策：`pointerdown` から `pointerup` までを `stopPropagation` して `#app` に渡さない。`pointerup` が `pointerdown` と同じ指で、ボタンの矩形の内側（外へ `16px` までの余裕）なら、その場で押したことにする（`click` を待たないので遅延がない。指が少し動いても押せる）。キーボードの `click`（`detail === 0`）も受ける。`touch-action: manipulation`。押した瞬間に `:active` で少し縮めて、押せたことを見せる。
+- 同じボタンを続けて押しても、フェーズが変わったあとは効かない（`press` は画面ごとに効く）。
+
+## 難易度（REQ-FLOW-12）
+```ts
+export type Difficulty = 'normal' | 'hard';
+export function applyDifficulty(stage: StageDef, d: Difficulty, t: DifficultyTuning): StageDef;  // 純粋
+```
+- `normal` はステージ定義をそのまま返す。
+- `hard` は区間ごとに、`obstacleChance × difficulty.hard.obstacleChanceScale`（1 まで）、`maxObstacles + difficulty.hard.maxObstaclesAdd`、`rowSpacing × difficulty.hard.rowSpacingScale`、`cruiseSpeed × difficulty.hard.cruiseSpeedScale`。基準タイム `parTime` は巡航速度の倍率で割る。ID・名前・シード・コース・ランクのしきい値は変えない（コースの形は同じ。障害物の配置は変わる）。隙間を残す規則は 004 の生成がそのまま守る。
+- ライバル（013）は区間の巡航速度に合わせて走るので、むずかしいでは一緒に速くなる。
+- `App` は `(ステージ, 難易度)` ごとに結果を覚えておき、同じ組では同じ `StageDef` を使う。`GameView.useStage` は、コースと長さが同じなら道と地面を作り直さない（難易度を変えても作り直さない）。
+- 自己ベストの保存キー：`bestKey(stageId, d)`。`normal` は `stageId`（これまでの記録をそのまま使う）、`hard` は `stageId@hard`。
 
 ## 最終スコア（`finalScore.ts`）
 ```
@@ -61,12 +99,12 @@ rank       = total ≥ S ? 'S' : total ≥ A ? 'A' : total ≥ B ? 'B' : 'C'
 ## 画面（DOM）
 | 画面 | 内容 |
 |---|---|
-| タイトル | ゲーム名「ジェットソリ（仮）」、ステージ名、自己ベスト（スコアとランク）、点滅する「← 左右にスワイプしてスタート →」 |
+| タイトル | ゲーム名「ジェットソリ（仮）」、音のボタン、四つん這いの乗り手 4 人、ステージ選び → 難易度選び（上の「タイトル画面」） |
 | カウントダウン | 画面中央に大きく 3 / 2 / 1 / GO! |
 | HUD | 上端：進み具合のバー。上段左：タイム `00:42.31`、上段右：スコア。中央上：コンボ `×12 COMBO`（倍率も）。下段左：速度 `162 km/h`。下段：ブーストゲージ（満タン付近で光る） |
 | ゴール | 中央に「GOAL!」 |
-| リザルト | ランク（大）、タイム、最終スコア、内訳の表、NEW BEST!、下に「← タイトル　　リトライ →」 |
-| 一時停止 | 「一時停止中」「スワイプで再開」 |
+| リザルト | ランク（大）、ステージ名と難易度、タイム、最終スコア、内訳の表、NEW BEST!、下の左に「タイトルへ」、右に「リトライ」のボタン |
+| 一時停止 | 「一時停止中」「再開」のボタン |
 - 文字は 14px 以上、白文字に濃い縁取り（`text-shadow`）。
 - HUD の更新は毎フレームだが、値が変わったときだけ `textContent` を書き換える。
 
@@ -95,7 +133,7 @@ URL に `?stage=test` を付けると、長さ 150m の短いステージ（`src
 - 一時停止からカウントダウンへ戻るときは、カウントダウンを最初からやり直す。
 - 自己ベストは `localStorage` のキー `jet-sled:best:<ステージID>` に保存する。保存できないときはメモリに持ち、そのページを開いている間は表示できる。
 - HUD のコンボは `×12 COMBO  1.5x` の形で、2 以上のときだけ出す。
-- 画面の文字は、すべてスワイプの案内だけにし、ボタンは置かない。PC ではマウスのドラッグでも操作できる。
+- 画面の文字は、すべてスワイプの案内だけにし、ボタンは置かない。PC ではマウスのドラッグでも操作できる（2026-12-06 に変更：画面の操作はボタンで行う。REQ-FLOW-10）。
 - `?stage=test` のテスト用ステージは 150m、巡航速度 60m/s（実プレイで約 3 秒）。2026-12-05 に 400m から短くした（オーナーの指示「E2Eテスト長いから、1部区間走るだけでいいよ」。ソフトウェア描画の E2E の環境では 1 回の通しプレイに 1 分近く掛かり、制限時間を超えていたため）。
 - ページのアイコンは空（`data:,`）にして、favicon の 404 がコンソールエラーにならないようにした。
 
@@ -108,18 +146,32 @@ URL に `?stage=test` を付けると、長さ 150m の短いステージ（`src
 | `score.clearBonus` | 1000 | 点 | クリアボーナス |
 | `score.timeBonusPerSecond` | 100 | 点/s | 基準タイムより1秒速いごとの得点 |
 
+## 調整値（tuning の `difficulty`・`title` セクション）
+| キー | 初期値 | 単位 | 説明 |
+|---|---|---|---|
+| `difficulty.hard.obstacleChanceScale` | 1.3 | 倍 | むずかしいの、列に障害物を置く確率の倍率（1 まで） |
+| `difficulty.hard.maxObstaclesAdd` | 1 | 個 | むずかしいの、1 列の障害物の最大数に足す数 |
+| `difficulty.hard.rowSpacingScale` | 0.85 | 倍 | むずかしいの、列の間隔の倍率 |
+| `difficulty.hard.cruiseSpeedScale` | 1.08 | 倍 | むずかしいの、巡航速度の倍率（基準タイムはこれで割る） |
+| `title.ahead` | [10.5, 9, 7.5, 6] | m | タイトルの乗り手 4 人の、ソリの原点から前方への距離（奥・左から順） |
+| `title.x` | [−1.8, −0.6, 0.6, 1.8] | m | 同じく横の位置（道の中心から。右が正） |
+| `title.yaw` | 2.6 | rad | 乗り手の向き（道の前方からの回転。π でカメラの方を向く） |
+| `title.bobAmp` | 0.02 | m | 体の上下の揺れの大きさ |
+| `title.bobFreq` | 0.8 | Hz | 体の上下の揺れの速さ |
+
 ## テスト方針
 | REQ | 種類 | 内容 |
 |---|---|---|
-| REQ-FLOW-01 | e2e | タイトルが表示され、スワイプでカウントダウンになる |
+| REQ-FLOW-01 | unit, e2e | タイトルにタイトル・音のボタン・ステージのボタンが出る。ステージ→難易度→カウントダウン。戻るでステージ選びへ。タイトルではスワイプで始まらない（flow） |
 | REQ-FLOW-02 | unit, e2e | 3秒で playing に遷移。カウントダウン中は入力無効 |
 | REQ-FLOW-03 | e2e | HUD の各要素が表示され、時間が進む |
 | REQ-FLOW-11 | unit, e2e | `wipeCameraPose`（ソリの前方・道の向き・高さ、上り坂ではカメラも坂に沿って上がり傾く、頭を見る、速く滑ってもソリの前の同じ位置にいる、坂の向きの変化はなめらかに追う）、ビューポートの上下の変換／タイトルでは隠れ、プレイ中は左上に出て HUD の上段と重ならない。プレイ中に新しいシェーダーを作らない（既存の flow の E2E） |
 | REQ-FLOW-04 | unit, e2e | ゴールでタイムが確定し、操作が無効になる |
 | REQ-FLOW-05 | unit | スコアの計算とランクの境界 |
 | REQ-FLOW-06 | e2e | テスト用ステージでリザルトまで進み、内訳が表示される |
-| REQ-FLOW-07 | unit, e2e | 右でリトライ、左でタイトル |
-| REQ-FLOW-08 | unit | 保存と読み込み。localStorage が例外を投げても動く |
-| REQ-FLOW-09 | unit | hidden で paused、スワイプで元の状態に戻る |
-| REQ-FLOW-10 | e2e | E2E の全遷移をマウスのドラッグ（スワイプ）だけで行う |
+| REQ-FLOW-07 | unit, e2e | 「リトライ」か右スワイプでリトライ、「タイトルへ」か左スワイプでタイトル |
+| REQ-FLOW-08 | unit | 保存と読み込み。localStorage が例外を投げても動く。難易度ごとのキー |
+| REQ-FLOW-09 | unit | hidden で paused、スワイプか「再開」で元の状態に戻る |
+| REQ-FLOW-10 | unit, e2e | ボタンは pointerup ですぐ反応し、少し動いても押せ、外で離すと押さない。E2E でタップ（ボタン）とスワイプの両方でリザルトから移る |
+| REQ-FLOW-12 | unit | ふつうはそのまま。むずかしいは障害物の確率・最大数・間隔・巡航速度・基準タイムが変わり、コースとシードは同じ。生成した列に隙間が残る |
 | NFR-FLOW-01 | manual | 実機で読める |
