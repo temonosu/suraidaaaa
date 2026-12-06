@@ -14,7 +14,7 @@ updated: 2026-12-06
 ## 対応する要件
 | REQ | 対応箇所 |
 |---|---|
-| REQ-FEEL-01 | `GameSim` の手前回避判定（`canClearBeforeHit`、`entity.threatened`、`entity.nearMissed`、`entity.passed`） |
+| REQ-FEEL-01 | `GameSim` の手前回避判定（`canClearBeforeHit`、`entity.threatened`、`entity.nearMissed`、`entity.passed`）、衝突でのニアミスの取り消し（`entity.nearMissPoints`、`entity.nearMissGauge`、`GameSim.hitObstacle`） |
 | REQ-FEEL-02 | `GameSim.timeScale`、`slowTimer`、`slowCooldown`、`slowTimeScale`（滑らかな入り・抜け） |
 | REQ-FEEL-03 | `sim/scoring/scoring.ts` の `addCombo`、`comboMultiplier` |
 | REQ-FEEL-04, 05 | `GameSim` の `boostGauge`、`boostTime`、衝突時の分岐 |
@@ -52,6 +52,7 @@ score: ScoreState;                        // points, combo, comboTimer, maxCombo
    - 加速パネル（地上のとき）：`speed += padBoost`、`boostPad` イベント
    - ゴール：007
 6. ニアミス：走査の先読み距離を `max(collision.lookAhead, speed × nearMissDodgeTime)` に広げ、各障害物の前端までの距離 `frontGap = (e.d − halfD_e) − (sled.distance + sledHalfLength)` が `0 ≤ frontGap ≤ speed × nearMissDodgeTime` かつ地上かつ横幅が重なっている（`|x − ex| < sledHalfW + halfW`）とき `entity.threatened = true` を記録する。`!hit && !nearMissed && !airborne && entity.threatened` の状態で、目標横位置が衝突幅の外（`|targetX − ex| ≥ sledHalfW + halfW`）に出ており、かつ現在の横速度・加減速性能で残り到達時間 `frontGap / speed` 内に衝突幅の外まで避け切れる（`canClearBeforeHit`）とき、障害物の通過を待たずにその瞬間に `entity.nearMissed = true` として `nearMiss` イベント（避ける反対側を `side` に指定）、得点、ゲージ、スロー開始（クールダウン中でなければ）を発動する。ソリの後端が障害物の後端を越えたら `passed`。
+   - 取り消し：発動したときに、その障害物へ加えた得点 `entity.nearMissPoints` と実際に増えたゲージ `entity.nearMissGauge` を記録する。その後、同じ障害物に衝突したら（ブースト中の破壊ではないとき。手順 5）、`points −= nearMissPoints`、`nearMisses −= 1`、`boostGauge = max(boostGauge − nearMissGauge, 0)` で取り消す。コンボは衝突で 0 になるので戻さない。最大コンボ、スロー、画面効果、`nearMiss` イベントはそのまま（出てしまった演出は戻せないため）。敵 NPC との接触（REQ-RIVAL-04。軽い接触でコンボも保つ）では取り消さない
 7. ゲージ：`boostGauge ≥ 1` かつ非ブーストなら `boostTime = boostDuration`、`speed += boostKick`、`boost` イベント。ブースト中は `boostGauge = boostTime / boostDuration`。
 8. コンボの継続時間を `simDt` で減らし、0 になったらコンボを 0 にする。
 9. ニアミスの後のひと伸び（REQ-FEEL-14）：
@@ -233,7 +234,7 @@ addScore(score, base, kind)：points += round(base * comboMultiplier(combo))。�
 ## テスト方針
 | REQ | 種類 | 内容 |
 |---|---|---|
-| REQ-FEEL-01 | unit | 直前（0.35 秒以内）に衝突進路から避け切れる十分な横入力が入った瞬間に手前で nearMiss。遅すぎて避け切れない入力・最初から横を通過・早すぎる回避・衝突・空中 → なし |
+| REQ-FEEL-01 | unit | 直前（0.35 秒以内）に衝突進路から避け切れる十分な横入力が入った瞬間に手前で nearMiss。遅すぎて避け切れない入力・最初から横を通過・早すぎる回避・衝突・空中 → なし。ニアミスのあと同じ障害物に衝突 → そのニアミスの得点・回数・ゲージが取り消される。ブースト中の破壊では取り消さない |
 | REQ-FEEL-02 | unit | nearMiss で timeScale が下がり、元に戻る。クールダウン中は再発しない |
 | REQ-FEEL-03 | unit | コンボが増え、倍率が掛かる。時間切れと衝突で 0 |
 | REQ-FEEL-04, 05 | unit | ゲージ満タンでブースト。ブースト中は衝突で減速せず smash。時間で終わる |
