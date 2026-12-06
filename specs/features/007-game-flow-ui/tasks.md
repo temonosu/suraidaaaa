@@ -20,7 +20,7 @@ updated: 2026-12-06
 - [x] T-FLOW-09 タイトルのメニュー（ステージ→難易度）、`AppDeps.stages` (REQ-FLOW-01)
 - [x] T-FLOW-13 四つん這いの乗り手 4 人（`CRAWL`、`TitleRiders`、tuning の `title`） (REQ-FLOW-01)
 - [x] T-FLOW-17 タイトルに置いたソリに乗り手を座らせ、少し雪に埋もれさせる（`title.sledSink`）と単体テスト (REQ-FLOW-01)
-- [ ] T-FLOW-18 タイトルのソリから乗り手を外し（ライムは逆さまに戻す）、四つん這いの乗り手も少し雪に埋もれさせる（`title.riderSink`）と単体テスト (REQ-FLOW-01) — 🔒 claude@claude/gallant-davinci-larg6o
+- [x] T-FLOW-18 タイトルのソリから乗り手を外し（ライムは逆さまに戻す）、四つん這いの乗り手も少し雪に埋もれさせる（`title.riderSink`）と単体テスト (REQ-FLOW-01)
 - [x] T-FLOW-16 タイトルの 4 人の後ろに乱雑に置いたソリ（`title.sleds`、`TitleRiders`）と単体テスト (REQ-FLOW-01)
 - [x] T-FLOW-15 タイトルのカメラワーク（全体、ドアップ、望遠風、上から。`titleCamera.ts`、tuning の `title.shots`）と単体テスト (REQ-FLOW-01)
 
@@ -98,3 +98,9 @@ updated: 2026-12-06
 - 乗り手を含めた形の一番低い所から `title.sledSink`（0.15m）沈める
 - ライムのソリは逆さまをやめ、反対側への横倒し（roll −π/2、yaw −2.0）にした。逆さまだと乗り手の頭が雪に刺さり、ソリがその上に浮いて見えるため
 - 手動検証が必要: 実機で、沈み具合と、横倒しの乗り手の見え方
+
+### 2026-12-06 claude@claude/gallant-davinci-larg6o（タイトルの雪への埋もれ）
+- 完了: T-FLOW-18（REQ-FLOW-01。オーナーの指示「タイトルでは乗せなくていい。ただし人物やソリが雪に少し埋もれているように」）
+- 置いたソリから乗り手を外した（T-FLOW-17 の乗り手は取りやめ）。ライムのソリは逆さま（roll π、yaw 2.2）に戻した
+- ソリは `title.sledSink`（0.15m）、四つん這いの乗り手は `title.riderSink`（0.06m。ひざと手が少し埋もれる）だけ沈める
+- 手動検証が必要: 実機で、乗り手のひざと手の埋もれ具合

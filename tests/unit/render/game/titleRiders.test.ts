@@ -8,17 +8,15 @@ import { CoursePath } from '../../../../src/sim/stage/course.ts';
 const path = new CoursePath({ curves: [], slopes: [] }, -100, 300, 1);
 
 describe('タイトルに置くソリ', () => {
-  it('[REQ-FLOW-01] 4 人の後ろに 4 台置き、普通に置いたものと倒れたもの（左右への横倒し）があり、逆さまはない', () => {
+  it('[REQ-FLOW-01] 4 人の後ろに 4 台置き、普通に置いたものと倒れたもの（横倒し、逆さま）がある', () => {
     const sleds = tuning.title.sleds;
     expect(sleds).toHaveLength(4);
     const behind = Math.max(...tuning.title.ahead);
     for (const s of sleds) expect(s.ahead).toBeGreaterThan(behind);
     const fallen = sleds.filter((s) => Math.abs(s.roll) > 1 || Math.abs(s.pitch) > 1);
     expect(fallen.length).toBeGreaterThanOrEqual(2);
-    expect(sleds.some((s) => Math.abs(s.roll - Math.PI / 2) < 0.1)).toBe(true);
-    expect(sleds.some((s) => Math.abs(s.roll + Math.PI / 2) < 0.1)).toBe(true);
-    // 乗り手を座らせるので逆さまにはしない（乗り手の頭が雪に刺さり、ソリが浮いて見える）
-    for (const s of sleds) expect(Math.cos(s.roll) * Math.cos(s.pitch)).toBeGreaterThan(-0.1);
+    expect(sleds.some((s) => Math.abs(Math.abs(s.roll) - Math.PI / 2) < 0.1)).toBe(true);
+    expect(sleds.some((s) => Math.abs(Math.abs(s.roll) - Math.PI) < 0.1)).toBe(true);
     expect(sleds.filter((s) => s.roll === 0 && s.pitch === 0).length).toBeGreaterThanOrEqual(2);
     // 色はプレイヤーとライバル 3 色
     expect(new Set(sleds.map((s) => s.color)).size).toBe(4);

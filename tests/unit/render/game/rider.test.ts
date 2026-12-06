@@ -16,6 +16,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { tuning } from '../../../../src/config/tuning.ts';
 import { createModelFactory } from '../../../../src/render/models/ModelFactory.ts';
 import { RiderView } from '../../../../src/render/game/RiderView.ts';
+import { TitleRiders } from '../../../../src/render/game/TitleRiders.ts';
+import { CoursePath } from '../../../../src/sim/stage/course.ts';
 import {
   LIMBS,
   SIT,
@@ -459,5 +461,42 @@ describe('乗り手の顔の骨の重み（REQ-SLED-23）', () => {
     expect([idx.getX(1), w.getX(1)]).toEqual([neck, 0.5]);
     expect([idx.getX(2), w.getX(2)]).toEqual([neck, 1]);
     expect(fixFaceWeights(root)).toBe(0);
+  });
+});
+
+describe('タイトルの乗り手とソリ（007 REQ-FLOW-01）', () => {
+  const build = async (riderSink: number): Promise<TitleRiders> => {
+    const f = createModelFactory({
+      manifest: { 'player.rider': '/r.glb', 'player.sled': '/s.glb' },
+      loadGltf: (url) => Promise.resolve(url === '/r.glb' ? fakeRider().root : staticGltf()),
+      warn: vi.fn(),
+    });
+    await f.preload(['player.rider', 'player.sled']);
+    const t = new TitleRiders(f, { ...tuning.title, riderSink });
+    t.setVisible(true);
+    t.update(new CoursePath({ curves: [], slopes: [] }, -100, 300, 1), 0, () => 0.3, 0);
+    return t;
+  };
+
+  it('[REQ-FLOW-01] 四つん這いの乗り手は riderSink だけ雪に沈む', async () => {
+    const flat = await build(0);
+    const sunk = await build(tuning.title.riderSink);
+    expect(sunk.count).toBe(4);
+    expect(tuning.title.riderSink).toBeGreaterThan(0);
+    sunk.crawlerObjects.forEach((o, i) => {
+      const y0 = flat.crawlerObjects[i]?.position.y ?? NaN;
+      expect(o.position.y).toBeCloseTo(y0 - tuning.title.riderSink, 6);
+    });
+  });
+
+  it('[REQ-FLOW-01] 置いたソリには乗り手を乗せない', async () => {
+    const t = await build(tuning.title.riderSink);
+    for (const o of t.sledObjects) {
+      let skinned = 0;
+      o.traverse((c) => {
+        if (c instanceof SkinnedMesh) skinned++;
+      });
+      expect(skinned).toBe(0);
+    }
   });
 });
