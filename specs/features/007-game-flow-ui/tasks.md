@@ -20,6 +20,7 @@ updated: 2026-12-06
 - [x] T-FLOW-09 タイトルのメニュー（ステージ→難易度）、`AppDeps.stages` (REQ-FLOW-01)
 - [x] T-FLOW-13 四つん這いの乗り手 4 人（`CRAWL`、`TitleRiders`、tuning の `title`） (REQ-FLOW-01)
 - [x] T-FLOW-17 タイトルに置いたソリに乗り手を座らせ、少し雪に埋もれさせる（`title.sledSink`）と単体テスト (REQ-FLOW-01)
+- [ ] T-FLOW-18 タイトルのソリから乗り手を外し（ライムは逆さまに戻す）、四つん這いの乗り手も少し雪に埋もれさせる（`title.riderSink`）と単体テスト (REQ-FLOW-01) — 🔒 claude@claude/gallant-davinci-larg6o
 - [x] T-FLOW-16 タイトルの 4 人の後ろに乱雑に置いたソリ（`title.sleds`、`TitleRiders`）と単体テスト (REQ-FLOW-01)
 - [x] T-FLOW-15 タイトルのカメラワーク（全体、ドアップ、望遠風、上から。`titleCamera.ts`、tuning の `title.shots`）と単体テスト (REQ-FLOW-01)
 
