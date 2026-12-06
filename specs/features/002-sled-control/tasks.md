@@ -20,7 +20,7 @@ updated: 2026-12-05
 - [x] T-SLED-09 急旋回の見た目（振り出しのばね、ヨーとロール、雪しぶき）と音（008 の雪を削る音、しぶきの音） (REQ-SLED-22)
 - [x] T-SLED-13 `ModelFactory.createSkinned` と `RiderView`（骨格付きの乗り手、なければ仮アセット）、座席、テクスチャの縮小 (REQ-SLED-23)
 - [x] T-SLED-14 `riderPose`（姿勢、重み、反動のばね、骨の回転）と `GameView` からの状態・イベントの受け渡し、`rider` の調整値 (REQ-SLED-24, REQ-SLED-25, REQ-SLED-26, REQ-SLED-27)
-- [ ] T-SLED-17 乗り手の顔の骨の重みを、読み込んだあと `Head` だけに付け直す（`fixFaceWeights`）と単体テスト (REQ-SLED-23) — 🔒 claude@claude/gallant-davinci-larg6o
+- [x] T-SLED-17 乗り手の後頭部の骨の重みを、読み込んだあと `Head` だけに付け直す（`fixFaceWeights`）と単体テスト (REQ-SLED-23)
 - [x] T-SLED-16 ニアミスの回避の姿勢（`DODGE_RIGHT`、重み `dodge`、`kickRider` の nearMiss、`rider.dodge*` の調整値）と単体テスト (REQ-SLED-25, REQ-SLED-28)
 
 ## テスト
@@ -80,3 +80,10 @@ updated: 2026-12-05
 - 回避の姿勢 `DODGE_RIGHT`（左右は鏡写し）、重み `dodge`、`kickRider` の nearMiss で `rider.dodgeHold` 秒保つ。入りは `rider.dodgeIn`、戻りは `rider.dodgeOut`、上体の傾きは `rider.dodgeRoll`
 - 開発サーバーで `__app.previewScreenFx('nearMiss', 1)` を呼び、ワイプと後ろからの見た目を確認（障害物の側の腕を掲げ、反対へ倒れる）
 - 手動検証が必要: 実機で、回避の姿勢がかっこよく見えるか、保つ時間（0.6 秒）がちょうどよいか
+
+### 2026-12-06 claude@claude/gallant-davinci-larg6o（T-SLED-17）
+- 完了: T-SLED-17（REQ-SLED-23）。オーナーの指摘「人物の目玉がズレてない？」による
+- 原因：後頭部の頂点が Head と Neck にまたがっていて、頭を大きく上げる（タイトルの四つん這い）と首に残されて前へ押し出され、フードの内側の暗い面が顔の目の辺りから突き抜けていた。立った姿勢では出ない。顔の前面を付け直しても直らず、後頭部を Head だけにすると直った（画面写真で確かめた）
+- glb は変えず、読み込んだあとに付け直す。ソリに座る乗り手（ワイプ）にも効く
+- 手動検証が必要: 実機で、タイトルのドアップとワイプの顔
+

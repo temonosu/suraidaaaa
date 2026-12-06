@@ -1,4 +1,4 @@
-import { Quaternion, Vector3, type Object3D } from 'three';
+import { Matrix4, Quaternion, Vector3, type Object3D, type SkinnedMesh } from 'three';
 import type { RiderTuning } from '../../config/tuning.ts';
 
 /**
@@ -581,6 +581,51 @@ export interface RiderRig {
   readonly hipsPos: Vector3;
 }
 
+/** 付け直す範囲（乗り手の空間。m）。Head の関節より上で、この幅の内側の、後頭部（この奥行きより後ろ） */
+const HEAD_HALF_WIDTH = 0.12;
+const HEAD_BACK_Z = 0.02;
+const FACE_FIXED = 'faceWeightsFixed';
+
+/**
+ * 後頭部（フードの内側の後ろの面）の頂点を Head の骨だけに重み 1 で付け直す（002 design「顔の骨の重み」。REQ-SLED-23）。
+ * 届いた glb ではここが Head と Neck にまたがっていて、首に対して頭を上げると首に残されて前へ押し出され、
+ * 暗い内側の面が顔（目の辺り）から突き抜けて、黒い目玉がずれたように見える。
+ * 頂点のデータは複製で共有するので、1 回だけ直す。直した頂点の数を返す
+ */
+export function fixFaceWeights(root: Object3D): number {
+  let fixed = 0;
+  root.updateMatrixWorld(true);
+  root.traverse((o) => {
+    const mesh = o as SkinnedMesh;
+    if (!mesh.isSkinnedMesh) return;
+    const g = mesh.geometry;
+    if (g.userData[FACE_FIXED]) return;
+    const head = mesh.skeleton.bones.findIndex((b) => key(b.name) === 'Head');
+    const index = g.getAttribute('skinIndex');
+    const weight = g.getAttribute('skinWeight');
+    const pos = g.getAttribute('position');
+    if (head < 0 || !index || !weight || !pos) return;
+    // 乗り手の空間（root）で判定する。Head の関節の高さと、頂点の位置
+    const headBone = mesh.skeleton.bones[head];
+    if (!headBone) return;
+    const toRoot = new Matrix4().copy(root.matrixWorld).invert();
+    const headY = headBone.getWorldPosition(new Vector3()).applyMatrix4(toRoot).y;
+    const meshToRoot = toRoot.multiply(mesh.matrixWorld);
+    const v = new Vector3();
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(meshToRoot);
+      if (v.y <= headY || Math.abs(v.x) >= HEAD_HALF_WIDTH || v.z <= HEAD_BACK_Z) continue;
+      index.setXYZW(i, head, 0, 0, 0);
+      weight.setXYZW(i, 1, 0, 0, 0);
+      fixed++;
+    }
+    index.needsUpdate = true;
+    weight.needsUpdate = true;
+    g.userData[FACE_FIXED] = true;
+  });
+  return fixed;
+}
+
 /** glTF のシーン（乗り手の原点）から骨を探し、元の姿勢を覚える。骨が足りなければ null */
 export function createRiderRig(root: Object3D): RiderRig | null {
   const found = new Map<string, Object3D>();
@@ -601,6 +646,8 @@ export function createRiderRig(root: Object3D): RiderRig | null {
       dir: new Vector3(0, 1, 0).applyQuaternion(world),
     };
   }
+  // 顔の重みを直す（骨がそろっているときだけ）
+  fixFaceWeights(root);
   const hips = bones.Hips.bone;
   const hipsParent = hips.parent
     ? rootInv.clone().multiply(hips.parent.getWorldQuaternion(new Quaternion()))

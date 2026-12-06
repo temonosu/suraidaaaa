@@ -29,6 +29,7 @@ import {
   createPoseState,
   createRiderMotion,
   createRiderRig,
+  fixFaceWeights,
   kickRider,
   landStrength,
   poseInto,
@@ -415,5 +416,48 @@ describe('タイトルの四つん這い（007 REQ-FLOW-01）', () => {
     expect(p.headPitch).toBe(CRAWL.headPitch);
     expect(p.dirs.UpperArmL.length()).toBeCloseTo(1);
     expect(p.dirs.UpperLegR.dot(new Vector3(...CRAWL.dirs.UpperLegR).normalize())).toBeCloseTo(1);
+  });
+});
+
+describe('乗り手の顔の骨の重み（REQ-SLED-23）', () => {
+  it('[REQ-SLED-23] 後頭部の頂点だけを Head に重み 1 で付け直し、2 回目は何もしない', () => {
+    const { root, bones } = fakeRider();
+    let mesh: SkinnedMesh | null = null;
+    root.traverse((o) => {
+      if ((o as SkinnedMesh).isSkinnedMesh) mesh = o as SkinnedMesh;
+    });
+    if (!mesh) throw new Error('メッシュがない');
+    const m: SkinnedMesh = mesh;
+    const neck = m.skeleton.bones.indexOf(bones['Neck'] as Bone);
+    const head = m.skeleton.bones.indexOf(bones['Head'] as Bone);
+    // 乗り手の空間：頭の後ろ（頭の関節より上、後ろ +Z）、顔の前、胸の後ろ。
+    // fakeRider の Tonakai_Rig は Y 軸まわりに π 回っているので、メッシュの空間では x と z が反転する
+    const inRider: [number, number, number][] = [
+      [0.02, 0.9, 0.08],
+      [0.02, 0.9, -0.08],
+      [0.02, 0.6, 0.08],
+    ];
+    m.geometry.setAttribute(
+      'position',
+      new Float32BufferAttribute(
+        inRider.flatMap(([x, y, z]) => [-x, y, -z]),
+        3,
+      ),
+    );
+    m.geometry.setAttribute(
+      'skinIndex',
+      new Uint16BufferAttribute([neck, head, 0, 0, neck, head, 0, 0, neck, 0, 0, 0], 4),
+    );
+    m.geometry.setAttribute(
+      'skinWeight',
+      new Float32BufferAttribute([0.5, 0.5, 0, 0, 0.5, 0.5, 0, 0, 1, 0, 0, 0], 4),
+    );
+    expect(fixFaceWeights(root)).toBe(1);
+    const idx = m.geometry.getAttribute('skinIndex');
+    const w = m.geometry.getAttribute('skinWeight');
+    expect([idx.getX(0), w.getX(0), w.getY(0)]).toEqual([head, 1, 0]);
+    expect([idx.getX(1), w.getX(1)]).toEqual([neck, 0.5]);
+    expect([idx.getX(2), w.getX(2)]).toEqual([neck, 1]);
+    expect(fixFaceWeights(root)).toBe(0);
   });
 });
