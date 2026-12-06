@@ -1,4 +1,4 @@
-import type { FeelTuning, Tuning } from '../../config/tuning.ts';
+import type { FeelTuning, SledTuning, Tuning } from '../../config/tuning.ts';
 import { sweptOverlaps, sweptTouchesCircle } from '../collision/collide.ts';
 import { computePlace, createRivals, stepRival, type RivalState } from '../rival/rival.ts';
 import {
@@ -58,6 +58,36 @@ export function slowTimeScale(
     depth = 1;
   }
   return 1 - (1 - feel.slowScale) * depth;
+}
+
+/**
+ * 障害物（または敵 NPC）にぶつかる手前で、衝突を避け切れるだけの十分な横入力が入っているかを判定する（REQ-FEEL-01）。
+ * 目標横位置が衝突幅の外へ出ており、現在の横速度・加減速性能で残り到達時間内に衝突幅の外へ抜けられるなら true。
+ */
+export function canClearBeforeHit(
+  sled: Pick<SledState, 'x' | 'vx' | 'targetX' | 'dashTime' | 'dashDir'>,
+  obstacleX: number,
+  hitW: number,
+  frontGap: number,
+  closingSpeed: number,
+  st: Pick<SledTuning, 'maxLateralSpeed' | 'lateralAccel' | 'dashMaxLateralSpeed' | 'sharpAccel'>,
+): boolean {
+  if (Math.abs(sled.targetX - obstacleX) < hitW) return false;
+  if (Math.abs(sled.x - obstacleX) >= hitW) return true;
+  if (frontGap <= 0) return false;
+
+  const dir: -1 | 1 = sled.targetX >= obstacleX ? 1 : -1;
+  const needDx = hitW - (sled.x - obstacleX) * dir;
+  if (needDx <= 0) return true;
+
+  const tRemain = frontGap / Math.max(closingSpeed, 1);
+  const vCur = Math.max(0, sled.vx * dir);
+  const isSharp = sled.dashTime > 0 && sled.dashDir === dir;
+  const vMax = isSharp ? st.dashMaxLateralSpeed : st.maxLateralSpeed;
+  const acc = isSharp ? st.sharpAccel : st.lateralAccel;
+  const tAcc = Math.min(tRemain, Math.max(0, vMax - vCur) / Math.max(acc, 1e-3));
+  const reachDx = vCur * tAcc + 0.5 * acc * tAcc * tAcc + vMax * (tRemain - tAcc);
+  return reachDx >= needDx;
 }
 
 /**
@@ -446,24 +476,35 @@ export class GameSim {
             this.hitObstacle(e);
             break;
           }
+          const hitW = halfW + fp.halfW;
           const frontGap = e.d - fp.halfD - (sled.distance + halfD);
           if (
             !this.airborne &&
             frontGap >= 0 &&
             frontGap <= dodgeDist &&
-            Math.abs(sled.x - e.x) < halfW + fp.halfW
+            Math.abs(sled.x - e.x) < hitW
           ) {
             e.threatened = true;
           }
           if (zOverlap) {
             if (this.airborne) e.minGap = AIRBORNE_PASS;
             else if (e.minGap !== AIRBORNE_PASS) {
-              e.minGap = Math.min(e.minGap, Math.abs(sled.x - e.x) - (halfW + fp.halfW));
+              e.minGap = Math.min(e.minGap, Math.abs(sled.x - e.x) - hitW);
+            }
+          }
+          if (!e.nearMissed && e.threatened && !this.airborne && e.minGap !== AIRBORNE_PASS) {
+            const clearedEarly =
+              frontGap >= 0 &&
+              canClearBeforeHit(sled, e.x, hitW, frontGap, sled.speed, this.t.sled);
+            const clearedPassing = frontGap < 0 && Math.abs(sled.x - e.x) >= hitW;
+            if (clearedEarly || clearedPassing) {
+              e.nearMissed = true;
+              const side: -1 | 1 = sled.targetX >= e.x ? -1 : 1;
+              this.triggerNearMiss(e.id, side);
             }
           }
           if (rear > e.d + fp.halfD) {
             e.passed = true;
-            if (e.threatened && e.minGap !== AIRBORNE_PASS) this.nearMiss(e);
           }
           break;
         }
@@ -553,10 +594,6 @@ export class GameSim {
     }
   }
 
-  private nearMiss(e: Entity): void {
-    this.triggerNearMiss(e.id);
-  }
-
   private triggerNearMiss(entityId: number, side?: -1 | 1): void {
     const { feel, score } = this.t;
     const points = addComboScore(this.score, score.nearMiss, score);
@@ -601,9 +638,11 @@ export class GameSim {
         this.time,
       );
 
-      // プレイヤーが再び敵の後方へ下がったら、ニアミス済みフラグを解除
-      if (sled.distance + halfD < r.distance - halfD) {
+      const frontGap = r.distance - halfD - (sled.distance + halfD);
+      // 敵と十分離れたら（再び後方へ下がったとき）、次の追い抜きで再判定できるように戻す
+      if (frontGap > dodgeDist * 1.5) {
         r.nearMissed = false;
+        r.threatened = false;
       }
 
       // 接触判定（REQ-RIVAL-04）
@@ -636,27 +675,28 @@ export class GameSim {
         continue;
       }
 
-      // 直前回避ニアミス判定（REQ-RIVAL-05）
-      const frontGap = r.distance - halfD - (sled.distance + halfD);
+      // 直前回避ニアミス判定（REQ-RIVAL-05：ぶつかる手前で避け切れる十分な入力が入った瞬間に発火）
+      const hitW = halfW * 2;
       if (
         !this.airborne &&
         r.y < 0.5 &&
         frontGap >= 0 &&
         frontGap <= dodgeDist &&
-        Math.abs(sled.x - r.x) < halfW * 2
+        Math.abs(sled.x - r.x) < hitW
       ) {
         r.threatened = true;
       }
-      if (
-        !r.nearMissed &&
-        r.threatened &&
-        !this.airborne &&
-        sled.distance - halfD > r.distance + halfD
-      ) {
-        r.nearMissed = true;
-        r.threatened = false;
-        const side: -1 | 1 = r.x >= sled.x ? 1 : -1;
-        this.triggerNearMiss(-1, side);
+      if (!r.nearMissed && r.threatened && !this.airborne && r.y < 0.5) {
+        const closingSpeed = Math.max(sled.speed - r.speed, 1);
+        const clearedEarly =
+          frontGap >= 0 && canClearBeforeHit(sled, r.x, hitW, frontGap, closingSpeed, st);
+        const clearedPassing = frontGap < 0 && Math.abs(sled.x - r.x) >= hitW;
+        if (clearedEarly || clearedPassing) {
+          r.nearMissed = true;
+          r.threatened = false;
+          const side: -1 | 1 = sled.targetX >= r.x ? -1 : 1;
+          this.triggerNearMiss(-1, side);
+        }
       }
     }
   }

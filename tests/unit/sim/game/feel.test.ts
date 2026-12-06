@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { tuning } from '../../../../src/config/tuning.ts';
-import { slowTimeScale } from '../../../../src/sim/game/GameSim.ts';
+import { canClearBeforeHit, slowTimeScale } from '../../../../src/sim/game/GameSim.ts';
 import { comboMultiplier } from '../../../../src/sim/scoring/scoring.ts';
 import { NO_INPUT } from '../../../../src/sim/types.ts';
 import { DT, cloneTuning, eventTypes, makeSim, run } from './helpers.ts';
@@ -9,15 +9,44 @@ import { DT, cloneTuning, eventTypes, makeSim, run } from './helpers.ts';
 const TRASH = 'obs.trash-station' as const;
 
 describe('ニアミス', () => {
-  it('[REQ-FEEL-01] 衝突進路から直前（回避判定時間以内）に横へ避けて通過するとニアミス、得点とゲージが増える', () => {
-    // 障害物は d=30, x=0（前端まで約 0.71s）。0.35s 以内（t≈0.45s, i=27）まで衝突進路にいてからフリックで大きく回避
+  it('[REQ-FEEL-01] ぶつかる手前（回避判定時間以内）で避け切れる十分な横入力が入ると、通過を待たずその瞬間にニアミスになる', () => {
+    // 障害物は d=30, x=0（前端 29.5m）。0.35s 以内（i=27, distance≈18m）でフリック回避した瞬間に手前で発火
     const sim = makeSim([['obstacle', TRASH, 0, 30]]);
-    run(sim, 1.5, (i) => ({ steer: 0, flick: i === 27 ? 1 : 0 }));
+    let triggeredAtDistance = Infinity;
+    for (let i = 0; i < 90; i++) {
+      sim.step({ steer: 0, flick: i === 27 ? 1 : 0 }, DT);
+      if (triggeredAtDistance === Infinity && sim.events.some((e) => e.type === 'nearMiss')) {
+        triggeredAtDistance = sim.sled.distance;
+      }
+    }
     expect(sim.score.crashes).toBe(0);
-    expect(eventTypes(sim)).toContain('nearMiss');
+    expect(triggeredAtDistance).toBeLessThan(28); // 障害物（d=30）を通過する前の手前で発火
     expect(sim.score.nearMisses).toBe(1);
     expect(sim.score.points).toBe(tuning.score.nearMiss);
     expect(sim.boostGauge).toBeCloseTo(tuning.feel.nearMissGauge);
+
+    // 遅すぎて避け切れない入力（frontGap=1.5m で通常ステア）は canClearBeforeHit が false
+    expect(
+      canClearBeforeHit(
+        { x: 0, vx: 0, targetX: 2.0, dashTime: 0, dashDir: 0 },
+        0,
+        1.0,
+        1.5,
+        40,
+        tuning.sled,
+      ),
+    ).toBe(false);
+    // 十分な残り距離でのフリック入力は true
+    expect(
+      canClearBeforeHit(
+        { x: 0, vx: 0, targetX: 2.6, dashTime: 0.25, dashDir: 1 },
+        0,
+        1.0,
+        10,
+        40,
+        tuning.sled,
+      ),
+    ).toBe(true);
   });
 
   it('[REQ-FEEL-01] 最初から横をスレスレで通過・早すぎる回避・衝突・空中ではニアミスにならない', () => {
