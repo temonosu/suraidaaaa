@@ -19,6 +19,7 @@ updated: 2026-12-06
 - [x] T-FLOW-08 難易度（`applyDifficulty`、tuning の `difficulty`）、難易度ごとの自己ベスト、`GameView.useStage` の作り直しの省略 (REQ-FLOW-08, REQ-FLOW-12)
 - [x] T-FLOW-09 タイトルのメニュー（ステージ→難易度）、`AppDeps.stages` (REQ-FLOW-01)
 - [x] T-FLOW-13 四つん這いの乗り手 4 人（`CRAWL`、`TitleRiders`、tuning の `title`） (REQ-FLOW-01)
+- [ ] T-FLOW-15 タイトルのカメラワーク（全体、ドアップ、望遠風、上から。`titleCamera.ts`、tuning の `title.shots`）と単体テスト (REQ-FLOW-01) — 🔒 claude@claude/gallant-davinci-larg6o
 
 ## テスト
 - [x] T-FLOW-10 flow、finalScore、storage の単体テスト (REQ-FLOW-02, REQ-FLOW-04, REQ-FLOW-05, REQ-FLOW-07, REQ-FLOW-08, REQ-FLOW-09)
