@@ -202,7 +202,7 @@ x    += vx * dt
 - 調整値は 003 の `camera` セクションと並べて `sledView` セクションに置く（`rollPerSpeed` 0.04 rad/(m/s)、`maxRoll` 0.5 rad、`yawPerSpeed` 0.02 rad/(m/s)。2026-12-05 に、横の速さの上限を下げたので 0.025、0.35、0.012 から上げた）。
 - 急旋回の振り出し（REQ-SLED-22）：`sledView.driftYaw` 0.75 rad、`driftRoll` 0.2 rad、`driftFreq` 13 rad/s、`driftDamping` 0.45（ゆり戻しの大きさ。小さいほど大きく揺れる）。
 
-## 乗り手（REQ-SLED-23〜27）
+## 乗り手（REQ-SLED-23〜28）
 `public/assets/models/player.rider.glb` は、トナカイの着ぐるみの子ども（立った高さ 1.0m、T ポーズ、正面 −Z）。骨格は 19 本（`Hips` → `Spine` → `Chest` → `Neck` → `Head`、`Shoulder/UpperArm/LowerArm/Hand.L/R`、`UpperLeg/LowerLeg/Foot.L/R`）。**アニメーションは含まれない**ので、座った姿勢はコードで骨を回して作る（requirements Q6）。
 
 ### 読み込み（REQ-SLED-23）
@@ -235,8 +235,10 @@ x    += vx * dt
 | `tuck` | 前かがみで身を低くし、ひじを曲げて前の縁をつかむ | ブースト中 1 |
 | `air` | 両腕を横へ広げ、脚を少し伸ばす | 浮いている間 1 |
 | `cheer` | 両腕を上げる。上体を少し反らす | ゴールの後（`sim.finished`）1 |
+| `dodge` | ニアミスの回避（REQ-SLED-28）。避ける側へ上体を大きく倒して腰を落とし、障害物の側の腕を高く掲げ、上体を障害物のほうへひねって見送る。反対の手は縁をつかみ、脚は避ける側へ寄せる | ニアミスから `rider.dodgeHold` 秒の間 1 × 避ける向き（障害物と反対。右が正）。入りは時定数 `rider.dodgeIn`、戻りは `rider.dodgeOut` |
 
-- 重みは目標へ時定数 `rider.blendTime` で近づける（`1 − exp(−dt / τ)`。REQ-SLED-27）。`cheer` と `air` があるときは、`lean`・`sharp`・`tuck` を弱める（`× (1 − max(air, cheer))`）。
+- 重みは目標へ時定数 `rider.blendTime` で近づける（`1 − exp(−dt / τ)`。REQ-SLED-27）。`cheer` と `air` があるときは、`lean`・`sharp`・`tuck`・`dodge` を弱める（`× (1 − max(air, cheer))`）。
+- `dodge` があるときは、`lean` と `sharp` を `× (1 − |dodge|)` で弱める（回避の姿勢を崩さないように）。上体の傾きには `dodge × rider.dodgeRoll` を足す。
 
 ### 反動（REQ-SLED-24、25）
 減衰振動のばね（002 の振り出しと同じ形。1/120 s で小分けに進める）を 3 つ持ち、体幹の角度に足す。
@@ -260,6 +262,10 @@ x    += vx * dt
 | `rider.landDip` | 5 | rad/s | 0–15 | 着地の沈み込みの速さ（浮いていた時間 0.9s 以上で最大） |
 | `rider.flinchRoll` | 5 | rad/s | 0–15 | ニアミスで身をすくめる速さ |
 | `rider.shake` | 0.025 | rad | 0–0.1 | 最高速での細かい揺れの大きさ |
+| `rider.dodgeHold` | 0.6 | s | 0.1–2 | ニアミスの回避の姿勢を保つ時間（実時間） |
+| `rider.dodgeIn` | 0.04 | s | 0.01–0.3 | 回避の姿勢へ入る時定数（素早く） |
+| `rider.dodgeOut` | 0.25 | s | 0.05–1 | 回避の姿勢から戻る時定数（なめらかに） |
+| `rider.dodgeRoll` | 0.45 | rad | 0–0.9 | 回避の姿勢で上体を倒す量 |
 
 ## テスト方針
 | REQ | 種類 | テスト内容 |

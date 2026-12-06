@@ -23,6 +23,7 @@ updated: 2026-12-06
 - [x] T-FEEL-20 ニアミスのスムーズスロー（`slowTimeScale`）と 3D 残像（`Afterimage`）の実装と単体テスト (REQ-FEEL-02, REQ-FEEL-11)
 - [x] T-FEEL-21 ニアミス発火タイミングを「通過後」から「ぶつかる手前の十分な回避入力の瞬間」へ変更（`canClearBeforeHit`、`Entity.nearMissed`、敵 NPC 同期、単体テスト） (REQ-FEEL-01, REQ-RIVAL-05)
 - [x] T-FEEL-22 ニアミスのあと同じ障害物に衝突したら、そのニアミスの得点・回数・ゲージを取り消す（`entity.nearMissPoints`、`entity.nearMissGauge`、`hitObstacle`、単体テスト） (REQ-FEEL-01)
+- [ ] T-FEEL-23 ニアミスからひと伸びまでの演出を 1.5 倍（`feel.slowDuration`、`vfx.nearMissDuration`、`vfx.flashDuration`、`.pop-nice`）、残像の間隔 0.09 秒、画面効果をひと伸びが終わるまで弱めて続ける（`sustain`、`vfx.surgeFxLevel`、`vfx.surgeFxFade`）、単体テスト (REQ-FEEL-02, REQ-FEEL-10, REQ-FEEL-11, REQ-FEEL-14) — 🔒 claude@claude/gallant-davinci-larg6o
 
 ## テスト
 - [x] T-FEEL-10 scoring と GameSim の演出まわりの単体テスト (REQ-FEEL-01〜08)

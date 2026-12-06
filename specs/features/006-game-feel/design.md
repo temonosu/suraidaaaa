@@ -139,6 +139,8 @@ addScore(score, base, kind)：points += round(base * comboMultiplier(combo))。�
 | `sort` | `crashStrength × p^2` | ピクセルソートの強さ（先に消える） |
 | `active` | いずれかが 0 より大きい | 後処理を通すか |
 
+ひと伸びが終わるまでの弱めの効果（REQ-FEEL-11）：状態に `sustain`（0..1）を持つ。毎フレーム、描画が sim から目標を作り（ひと伸びを待っている間 `surgeTimer > 0` と保っている間 `surgeHold > 0` は 1、戻っている間は `surgeSpeed / feel.surgeSpeed`、それ以外は 0）、`sustain` を時定数 `vfx.surgeFxFade` で近づける。`mosh = max(p^0.8, surgeFxLevel × sustain)`、`flash = max(p^1.5, surgeFxLevel × sustain)`。強い効果は今までどおり薄れていき、`surgeFxLevel` まで下がったところからは弱めの効果が残る。ひと伸びの上乗せが消えるのに合わせて弱まる。衝突やゴールでひと伸びが消えたら、`surgeFxFade` で消える
+
 かすめた側（`nearMissSide`）：障害物の x がソリの x 以上なら右（+1）、それ以外は左（−1）。続けてニアミスしたら、最後の側にする。
 
 ### 端ほど強くする（2026-12-04 追加）
@@ -168,8 +170,8 @@ addScore(score, base, kind)：points += round(base * comboMultiplier(combo))。�
   - 揺れ 0.12（`eventFeedback` の表に追加）。文字表示と振動はなし
   - 火花の材質は半透明（`transparent`）にする。深度を書かない粒を不透明のパスで描くと、手前から順に描くため、あとから描く道に上書きされて見えなくなる（実装時に確認）
 - 衝突の効果は、オーナーの指摘（「衝突時のエフェクトが過剰」）で弱めた（2026-12-04）。長さ 0.55 → 0.3 秒、最大の強さ 1 → 0.5（`crashStrength`）、しばらく保つのをやめてすぐ戻り始める、筋の長さ 0.18 → 0.1、版ずれ 3 → 2px。
-- ニアミス（NICE!）の文字表示は、2.16 秒かけて消える（ほかの文字表示 0.8 秒の 1.5 × 1.8 倍。`styles.css` の `.pop-nice`）。
-- ニアミスの 3D 残像（`render/fx/Afterimage.ts`）：起動時に `player.sled` のクローンを「寿命のあいだに置く数＋1」体（今の値で 11 体。半透明シアンの `MeshBasicMaterial`、明るい雪の上でも見える通常合成、`depthWrite: false`）をリングバッファとして確保し、毎フレームの生成はしない。ニアミスから `vfx.nearMissDuration`（実時間）の間、`vfx.afterimageInterval` ごとにプレイヤーソリのワールド位置・回転をスタンプし、`vfx.afterimageLife` かけて不透明度 `vfx.afterimageOpacity → 0` にフェードアウトさせる。
+- ニアミス（NICE!）の文字表示は、3.24 秒かけて消える（ほかの文字表示 0.8 秒の 1.5 × 1.8 × 1.5 倍。`styles.css` の `.pop-nice`）。
+- ニアミスの 3D 残像（`render/fx/Afterimage.ts`）：起動時に `player.sled` のクローンを「寿命のあいだに置く数＋1」体（今の値で 5 体。半透明シアンの `MeshBasicMaterial`、明るい雪の上でも見える通常合成、`depthWrite: false`）をリングバッファとして確保し、毎フレームの生成はしない。ニアミスから `vfx.nearMissDuration`（実時間）の間、`vfx.afterimageInterval` ごとにプレイヤーソリのワールド位置・回転をスタンプし、`vfx.afterimageLife` かけて不透明度 `vfx.afterimageOpacity → 0` にフェードアウトさせる。
 - 開発ビルドでは lil-gui の `vfx` フォルダーで調整値を変え、ボタンで各効果だけを出せる（`App.previewScreenFx`）。
 
 ### イベントの演出の表（追加分）
@@ -185,8 +187,10 @@ addScore(score, base, kind)：points += round(base * comboMultiplier(combo))。�
 | `feel.scrapeMinPush` | 0.3 | m | 道の端の効果を出す、端より先への操作の量 |
 | `feel.scrapeEdgeZone` | 0.25 | m | 端からこの距離以内なら「端にいる」とみなす |
 | `feel.scrapeInterval` | 0.3 | s | 道の端の効果の最短の間隔 |
-| `vfx.nearMissDuration` | 1.08 | s | データモッシュの長さ |
-| `vfx.flashDuration` | 1.215 | s | 光の閃きの長さ |
+| `vfx.nearMissDuration` | 1.62 | s | データモッシュの長さ |
+| `vfx.flashDuration` | 1.8225 | s | 光の閃きの長さ |
+| `vfx.surgeFxLevel` | 0.35 | — | 強い効果が薄れたあと、ひと伸びが終わるまで保つ弱めの効果の強さ（データモッシュと光の閃き） |
+| `vfx.surgeFxFade` | 0.15 | s | 弱めの効果が目標へ近づく時定数（ひと伸びが衝突で消えたときに急に切れないように） |
 | `vfx.crashDuration` | 0.3 | s | リソグラフ＋ピクセルソートの長さ |
 | `vfx.crashStrength` | 0.5 | 0..1 | リソグラフ＋ピクセルソートの最大の強さ（元の映像と混ぜる割合。画面の端での値） |
 | `vfx.centerStrength` | 0.1 | 0..1 | 画面の中央での効果の倍率（データモッシュ、リソグラフ、ピクセルソート） |
@@ -200,7 +204,7 @@ addScore(score, base, kind)：points += round(base * comboMultiplier(combo))。�
 | `vfx.sortLength` | 0.1 | 画面幅の割合 | ピクセルソートの筋の長さの最大 |
 | `vfx.sortThreshold` | 0.62 | 明るさ 0..1 | ピクセルソートで流す明るさの下限 |
 | `vfx.sparkCount` | 28 | 粒 | 1回に出す火花の数 |
-| `vfx.afterimageInterval` | 0.035 | s | ニアミスの 3D 残像を置く間隔（実時間） |
+| `vfx.afterimageInterval` | 0.09 | s | ニアミスの 3D 残像を置く間隔（実時間） |
 | `vfx.afterimageLife` | 0.32 | s | 残像1体が消えるまでの時間（実時間） |
 | `vfx.afterimageOpacity` | 0.45 | — | 残像の最初の不透明度 |
 | `vfx.afterimageColor` | 0x22c8ff | 色 | 残像の色（明るい雪の上でも見えるシアン） |
@@ -212,7 +216,7 @@ addScore(score, base, kind)：points += round(base * comboMultiplier(combo))。�
 | `feel.nearMissGauge` | 0.2 | 割合 | ニアミスで増えるゲージ |
 | `feel.fuelGauge` | 0.35 | 割合 | 燃料で増えるゲージ |
 | `feel.slowScale` | 0.45 | 倍 | スロー中の時間の進み |
-| `feel.slowDuration` | 0.324 | s | スローの長さ（実時間） |
+| `feel.slowDuration` | 0.486 | s | スローの長さ（実時間） |
 | `feel.slowCooldown` | 1.0 | s | 次のスローまでの間隔 |
 | `feel.slowRampIn` | 0.22 | 割合 | スローの入り（1 → slowScale）にかける割合（スローの長さに対して） |
 | `feel.slowRampOutStart` | 0.55 | 進行度 | スローの抜け（slowScale → 1）を始める進行度 |
