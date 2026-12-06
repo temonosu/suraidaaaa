@@ -100,8 +100,11 @@ describe('ニアミスの3D残像', () => {
     afterimage.update(source, 0.016);
     expect(visibleCount()).toBe(1);
 
+    // 間隔（vfx.afterimageInterval）より短いうちは増えず、間隔を過ぎると次の残像を置く
     source.position.set(1.2, 0, -12);
-    afterimage.update(source, 0.04);
+    afterimage.update(source, tuning.vfx.afterimageInterval * 0.5);
+    expect(visibleCount()).toBe(1);
+    afterimage.update(source, tuning.vfx.afterimageInterval * 0.6);
     expect(visibleCount()).toBe(2);
 
     // 発生期間＋寿命を過ぎるとすべて消える

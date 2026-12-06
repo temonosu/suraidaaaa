@@ -20,6 +20,7 @@ import {
   LIMBS,
   SIT,
   LEAN_RIGHT,
+  DODGE_RIGHT,
   applyPose,
   blendPose,
   composePose,
@@ -172,7 +173,10 @@ describe('乗り手の読み込み（REQ-SLED-23）', () => {
     expect(rig).not.toBeNull();
     if (!rig) return;
     const hips0 = bones.Hips?.getWorldPosition(new Vector3()) ?? new Vector3();
-    const p = blendPose({ lean: 0, sharp: 0, tuck: 0, air: 0, cheer: 0 }, createPoseState());
+    const p = blendPose(
+      { lean: 0, sharp: 0, tuck: 0, air: 0, cheer: 0, dodge: 0 },
+      createPoseState(),
+    );
     p.bend = 0;
     p.roll = 0;
     p.twist = 0;
@@ -193,7 +197,10 @@ describe('乗り手の読み込み（REQ-SLED-23）', () => {
     const { root, bones } = fakeRider();
     const rig = createRiderRig(root);
     if (!rig || !bones.Chest || !bones.UpperArmL) throw new Error('rig');
-    const p = blendPose({ lean: 0, sharp: 0, tuck: 0, air: 0, cheer: 0 }, createPoseState());
+    const p = blendPose(
+      { lean: 0, sharp: 0, tuck: 0, air: 0, cheer: 0, dodge: 0 },
+      createPoseState(),
+    );
     p.bend = 0;
     p.pelvis = 0;
     p.twist = 0;
@@ -215,6 +222,7 @@ describe('乗り手の姿勢（REQ-SLED-24〜27）', () => {
     tuck: 0,
     air: 0,
     cheer: 0,
+    dodge: 0,
     ...o,
   });
 
@@ -322,6 +330,48 @@ describe('乗り手の姿勢（REQ-SLED-24〜27）', () => {
     for (let i = 0; i < 120; i++) stepRiderMotion(m, BASE, 1 / 60, t);
     expect(Math.abs(m.pitch.value)).toBeLessThan(0.01);
     expect(Math.abs(m.flinch.value)).toBeLessThan(0.01);
+  });
+
+  it('[REQ-SLED-28] ニアミスで障害物と反対へ避ける姿勢に素早く入り、保ってから、なめらかに戻る', () => {
+    const m = createRiderMotion();
+    // 障害物は右（side > 0）→ 左へ避ける（dodge は負）
+    kickRider(m, { kind: 'nearMiss', side: 1 }, t);
+    for (let i = 0; i < 6; i++) stepRiderMotion(m, BASE, 1 / 60, t);
+    // 0.1 秒で、ほぼ回避の姿勢になる
+    expect(m.weights.dodge).toBeLessThan(-0.85);
+    const p = composePose(m, t, 0, createPoseState());
+    // 上体は避ける側（左）へ倒れ、障害物の側（右）の腕は高く上がる
+    expect(p.roll).toBeLessThan(-0.3);
+    expect(p.dirs.UpperArmR.y).toBeGreaterThan(0.5);
+    // 保つ時間の間は姿勢のまま
+    const hold = Math.floor((t.dodgeHold - 0.1) * 60) - 1;
+    for (let i = 0; i < hold; i++) stepRiderMotion(m, BASE, 1 / 60, t);
+    expect(m.weights.dodge).toBeLessThan(-0.95);
+    // 保つ時間が過ぎたら、なめらかに戻る（いきなり 0 にならない）
+    for (let i = 0; i < 4; i++) stepRiderMotion(m, BASE, 1 / 60, t);
+    expect(m.weights.dodge).toBeLessThan(-0.5);
+    for (let i = 0; i < 120; i++) stepRiderMotion(m, BASE, 1 / 60, t);
+    expect(Math.abs(m.weights.dodge)).toBeLessThan(0.01);
+  });
+
+  it('[REQ-SLED-28] 回避の姿勢は左右で鏡写しになり、浮いている間とゴールの後はとらない', () => {
+    // 右へ避ける姿勢：左腕を高く掲げ、右手は縁をつかむ
+    expect(DODGE_RIGHT.dirs.UpperArmL[1]).toBeGreaterThan(0.5);
+    expect(DODGE_RIGHT.dirs.UpperArmR[1]).toBeLessThan(-0.5);
+    const right = blendPose(w({ dodge: 1 }), createPoseState());
+    const left = blendPose(w({ dodge: -1 }), createPoseState());
+    expect(right.dirs.UpperArmL.y).toBeCloseTo(left.dirs.UpperArmR.y, 5);
+    expect(right.dirs.UpperArmL.x).toBeCloseTo(-left.dirs.UpperArmR.x, 5);
+    expect(right.twist).toBeCloseTo(-left.twist, 5);
+
+    const air = createRiderMotion();
+    kickRider(air, { kind: 'nearMiss', side: 1 }, t);
+    for (let i = 0; i < 10; i++) stepRiderMotion(air, { ...BASE, airborne: true }, 1 / 60, t);
+    expect(Math.abs(air.weights.dodge)).toBeLessThan(0.01);
+    const goal = createRiderMotion();
+    kickRider(goal, { kind: 'nearMiss', side: -1 }, t);
+    for (let i = 0; i < 10; i++) stepRiderMotion(goal, { ...BASE, finished: true }, 1 / 60, t);
+    expect(Math.abs(goal.weights.dodge)).toBeLessThan(0.01);
   });
 
   it('[REQ-SLED-25] 着地の沈み込みは、浮いていた時間が長いほど大きい', () => {

@@ -23,7 +23,7 @@ updated: 2026-12-06
 - [x] T-FEEL-20 ニアミスのスムーズスロー（`slowTimeScale`）と 3D 残像（`Afterimage`）の実装と単体テスト (REQ-FEEL-02, REQ-FEEL-11)
 - [x] T-FEEL-21 ニアミス発火タイミングを「通過後」から「ぶつかる手前の十分な回避入力の瞬間」へ変更（`canClearBeforeHit`、`Entity.nearMissed`、敵 NPC 同期、単体テスト） (REQ-FEEL-01, REQ-RIVAL-05)
 - [x] T-FEEL-22 ニアミスのあと同じ障害物に衝突したら、そのニアミスの得点・回数・ゲージを取り消す（`entity.nearMissPoints`、`entity.nearMissGauge`、`hitObstacle`、単体テスト） (REQ-FEEL-01)
-- [ ] T-FEEL-23 ニアミスからひと伸びまでの演出を 1.5 倍（`feel.slowDuration`、`vfx.nearMissDuration`、`vfx.flashDuration`、`.pop-nice`）、残像の間隔 0.09 秒、画面効果をひと伸びが終わるまで弱めて続ける（`sustain`、`vfx.surgeFxLevel`、`vfx.surgeFxFade`）、単体テスト (REQ-FEEL-02, REQ-FEEL-10, REQ-FEEL-11, REQ-FEEL-14) — 🔒 claude@claude/gallant-davinci-larg6o
+- [x] T-FEEL-23 ニアミスからひと伸びまでの演出を 1.5 倍（`feel.slowDuration`、`vfx.nearMissDuration`、`vfx.flashDuration`、`.pop-nice`）、残像の間隔 0.09 秒、画面効果をひと伸びが終わるまで弱めて続ける（`sustain`、`vfx.surgeFxLevel`、`vfx.surgeFxFade`）、単体テスト (REQ-FEEL-02, REQ-FEEL-10, REQ-FEEL-11, REQ-FEEL-14)
 
 ## テスト
 - [x] T-FEEL-10 scoring と GameSim の演出まわりの単体テスト (REQ-FEEL-01〜08)
@@ -150,3 +150,12 @@ updated: 2026-12-06
 - ニアミスを手前で出すようにした（T-FEEL-21）ため、避けたあとで切り返して同じ障害物にぶつかると、ニアミスと衝突の両方が起きていた。ニアミスで加えた得点と実際に増えたゲージを `Entity.nearMissPoints`・`nearMissGauge` に記録し、`hitObstacle` の衝突（ブースト中の破壊ではないとき）で取り消す
 - 最大コンボ、スロー、画面効果、`nearMiss` イベントは取り消さない（出た演出は戻せない）。敵 NPC との接触では取り消さない
 - 手動検証が必要: 実機で、避けてから戻ってぶつかったとき、スコアの表示が NICE! の分だけ減ること
+
+### 2026-12-06 claude@claude/gallant-davinci-larg6o（T-FEEL-23）
+- 完了: T-FEEL-23（REQ-FEEL-02, REQ-FEEL-10, REQ-FEEL-11, REQ-FEEL-14）。オーナーの指示「Niceで避ける時は専用のモーションを用意して。残像は0.09秒ごとの表示にする／加速が始まるまでの演出時間は全体的に1.5倍にする／Niceの画面効果は一時的な加速が終わるまで(ただし一時的加速では画面効果は弱め)」による
+- ひと伸びまでの演出を 1.5 倍：`feel.slowDuration` 0.324→0.486、`vfx.nearMissDuration` 1.08→1.62、`vfx.flashDuration` 1.215→1.8225、NICE! の文字表示 2.16→3.24 秒。ひと伸びの開始も 1.215→1.8225 秒になる（`surgeTimer` が画面効果の長さを使うため）。残像を置く時間は `nearMissDuration` に合わせて伸びる
+- 残像の間隔 `vfx.afterimageInterval` 0.035→0.09（プールは 5 体）
+- 画面効果をひと伸びが終わるまで弱めて続ける：`ScreenFxState.sustain`、`surgeSustain`、`vfx.surgeFxLevel` 0.35、`vfx.surgeFxFade` 0.15
+- 開発用の `previewScreenFx('nearMiss')` で、乗り手の回避の姿勢も出るようにした
+- E2E は、調整値と画面効果の強さの計算（シェーダーは変えていない）の変更のため省略
+- 手動検証が必要: 実機で、演出の長さとひと伸びの間の弱めの画面効果が気持ちよいか、長すぎないか

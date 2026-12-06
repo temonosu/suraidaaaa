@@ -115,6 +115,10 @@ export interface FeelTuning {
 export interface VfxTuning {
   nearMissDuration: number;
   flashDuration: number;
+  /** 強い効果が薄れたあと、ひと伸びが終わるまで保つ弱めの効果の強さ（REQ-FEEL-11） */
+  surgeFxLevel: number;
+  /** 弱めの効果が目標へ近づく時定数（s） */
+  surgeFxFade: number;
   crashDuration: number;
   crashStrength: number;
   centerStrength: number;
@@ -361,6 +365,13 @@ export interface RiderTuning {
   flinchRoll: number;
   /** 最高速での細かい揺れの大きさ（rad） */
   shake: number;
+  /** ニアミスの回避の姿勢を保つ時間（実時間、s。REQ-SLED-28） */
+  dodgeHold: number;
+  /** 回避の姿勢へ入る時定数と、戻る時定数（s） */
+  dodgeIn: number;
+  dodgeOut: number;
+  /** 回避の姿勢で上体を倒す量（rad） */
+  dodgeRoll: number;
 }
 
 /** 007 design「ワイプ」: 乗り手とソリを前から映す小窓のカメラ */
@@ -616,6 +627,10 @@ export const tuning: Tuning = {
     landDip: 5,
     flinchRoll: 5,
     shake: 0.025,
+    dodgeHold: 0.6,
+    dodgeIn: 0.04,
+    dodgeOut: 0.25,
+    dodgeRoll: 0.45,
   },
   camera: {
     offsetY: 3.2,
@@ -686,7 +701,7 @@ export const tuning: Tuning = {
     nearMissGauge: 0.2,
     fuelGauge: 0.35,
     slowScale: 0.45,
-    slowDuration: 0.324,
+    slowDuration: 0.486,
     slowCooldown: 1.0,
     slowRampIn: 0.22,
     slowRampOutStart: 0.55,
@@ -706,8 +721,10 @@ export const tuning: Tuning = {
     scrapeInterval: 0.3,
   },
   vfx: {
-    nearMissDuration: 1.08,
-    flashDuration: 1.215,
+    nearMissDuration: 1.62,
+    flashDuration: 1.8225,
+    surgeFxLevel: 0.35,
+    surgeFxFade: 0.15,
     crashDuration: 0.3,
     crashStrength: 0.5,
     centerStrength: 0.1,
@@ -721,7 +738,7 @@ export const tuning: Tuning = {
     sortLength: 0.1,
     sortThreshold: 0.62,
     sparkCount: 28,
-    afterimageInterval: 0.035,
+    afterimageInterval: 0.09,
     afterimageLife: 0.32,
     afterimageOpacity: 0.45,
     afterimageColor: 0x22c8ff,

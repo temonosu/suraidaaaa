@@ -32,6 +32,7 @@ import {
   resetScreenFx,
   screenFxLevels,
   stepScreenFx,
+  surgeSustain,
   triggerCrash,
   triggerNearMiss,
 } from '../fx/screenFxState.ts';
@@ -408,6 +409,7 @@ export class GameView {
     if (kind === 'nearMiss') {
       triggerNearMiss(this.fxState, side, this.tuning.vfx);
       this.afterimage.trigger(this.tuning.vfx.nearMissDuration);
+      this.sled.rider.kick({ kind: 'nearMiss', side });
     } else if (kind === 'crash') triggerCrash(this.fxState, this.tuning.vfx);
     else if (this.sim) this.scrape(this.sim, side);
   }
@@ -660,7 +662,12 @@ export class GameView {
     );
 
     // 画面効果の時間（実時間）と消失点
-    stepScreenFx(this.fxState, frameDt);
+    stepScreenFx(
+      this.fxState,
+      frameDt,
+      this.tuning.vfx,
+      surgeSustain(sim, this.tuning.feel.surgeSpeed),
+    );
     if (screenFxLevels(this.fxState, this.tuning.vfx).active) {
       const ahead = path.toWorld(distance + VANISH_AHEAD, 0, 0, this.world);
       this.vanish.set(ahead.x, ahead.y, ahead.z);

@@ -20,7 +20,7 @@ updated: 2026-12-05
 - [x] T-SLED-09 急旋回の見た目（振り出しのばね、ヨーとロール、雪しぶき）と音（008 の雪を削る音、しぶきの音） (REQ-SLED-22)
 - [x] T-SLED-13 `ModelFactory.createSkinned` と `RiderView`（骨格付きの乗り手、なければ仮アセット）、座席、テクスチャの縮小 (REQ-SLED-23)
 - [x] T-SLED-14 `riderPose`（姿勢、重み、反動のばね、骨の回転）と `GameView` からの状態・イベントの受け渡し、`rider` の調整値 (REQ-SLED-24, REQ-SLED-25, REQ-SLED-26, REQ-SLED-27)
-- [ ] T-SLED-16 ニアミスの回避の姿勢（`DODGE_RIGHT`、重み `dodge`、`kickRider` の nearMiss、`rider.dodge*` の調整値）と単体テスト (REQ-SLED-25, REQ-SLED-28) — 🔒 claude@claude/gallant-davinci-larg6o
+- [x] T-SLED-16 ニアミスの回避の姿勢（`DODGE_RIGHT`、重み `dodge`、`kickRider` の nearMiss、`rider.dodge*` の調整値）と単体テスト (REQ-SLED-25, REQ-SLED-28)
 
 ## テスト
 - [x] T-SLED-10 `stepSled` の単体テスト (REQ-SLED-01〜04, REQ-SLED-06〜08, REQ-SLED-11, REQ-SLED-13, REQ-SLED-18)
@@ -74,3 +74,8 @@ updated: 2026-12-05
 - `ModelFactory.createSkinned` を追加（骨格付きの glTF を SkeletonUtils.clone で複製）。デモシーンの乗り手も RiderView にした
 - 手動検証が必要: 実機で、座り位置（めり込み・手の位置）、各姿勢と反動の大きさ（lil-gui の `rider` フォルダーで調整できる）
 
+### 2026-12-06 claude@claude/gallant-davinci-larg6o（T-SLED-16）
+- 完了: T-SLED-16（REQ-SLED-25, REQ-SLED-28）。オーナーの指示「Niceで避ける時は専用のモーションを用意して」による
+- 回避の姿勢 `DODGE_RIGHT`（左右は鏡写し）、重み `dodge`、`kickRider` の nearMiss で `rider.dodgeHold` 秒保つ。入りは `rider.dodgeIn`、戻りは `rider.dodgeOut`、上体の傾きは `rider.dodgeRoll`
+- 開発サーバーで `__app.previewScreenFx('nearMiss', 1)` を呼び、ワイプと後ろからの見た目を確認（障害物の側の腕を掲げ、反対へ倒れる）
+- 手動検証が必要: 実機で、回避の姿勢がかっこよく見えるか、保つ時間（0.6 秒）がちょうどよいか

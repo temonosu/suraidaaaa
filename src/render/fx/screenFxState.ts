@@ -10,6 +10,8 @@ export interface ScreenFxState {
   mosh: number;
   flash: number;
   crash: number;
+  /** ひと伸びが終わるまで保つ弱めの効果の割合（0..1。REQ-FEEL-11） */
+  sustain: number;
   /** 光の閃きを出す側。-1 左 / 1 右 */
   side: -1 | 1;
 }
@@ -24,13 +26,14 @@ export interface ScreenFxLevels {
 }
 
 export function createScreenFxState(): ScreenFxState {
-  return { mosh: 0, flash: 0, crash: 0, side: 1 };
+  return { mosh: 0, flash: 0, crash: 0, sustain: 0, side: 1 };
 }
 
 export function resetScreenFx(s: ScreenFxState): void {
   s.mosh = 0;
   s.flash = 0;
   s.crash = 0;
+  s.sustain = 0;
 }
 
 /** かすめた側：障害物がソリの右（同じ x を含む）なら 1、左なら -1 */
@@ -65,10 +68,32 @@ export function handleScreenFxEvent(
   }
 }
 
-export function stepScreenFx(s: ScreenFxState, dt: number): void {
+/**
+ * 効果の時間を進める。sustainTarget は、ひと伸びが終わるまで弱めの効果を保つ割合の目標（0..1。REQ-FEEL-11）。
+ * 描画が sim から作る：ひと伸びを待っている間と保っている間は 1、戻っている間は上乗せの残りの割合、それ以外は 0
+ */
+export function stepScreenFx(
+  s: ScreenFxState,
+  dt: number,
+  t: Pick<VfxTuning, 'surgeFxFade'>,
+  sustainTarget = 0,
+): void {
   s.mosh = Math.max(s.mosh - dt, 0);
   s.flash = Math.max(s.flash - dt, 0);
   s.crash = Math.max(s.crash - dt, 0);
+  const k = t.surgeFxFade > 0 ? 1 - Math.exp(-Math.max(dt, 0) / t.surgeFxFade) : 1;
+  const target = Math.min(Math.max(sustainTarget, 0), 1);
+  s.sustain += (target - s.sustain) * k;
+  if (s.sustain < 1e-3 && target === 0) s.sustain = 0;
+}
+
+/** ひと伸びの状態から、弱めの効果を保つ割合の目標を作る（REQ-FEEL-11） */
+export function surgeSustain(
+  sim: { readonly surgeTimer: number; readonly surgeHold: number; readonly surgeSpeed: number },
+  surgeSpeed: number,
+): number {
+  if (sim.surgeTimer > 0 || sim.surgeHold > 0) return 1;
+  return surgeSpeed > 0 ? Math.min(Math.max(sim.surgeSpeed / surgeSpeed, 0), 1) : 0;
 }
 
 const ratio = (left: number, duration: number): number =>
@@ -79,8 +104,10 @@ export function screenFxLevels(s: ScreenFxState, t: VfxTuning): ScreenFxLevels {
   const pm = ratio(s.mosh, t.nearMissDuration);
   const pf = ratio(s.flash, t.flashDuration);
   const pc = ratio(s.crash, t.crashDuration);
-  const mosh = pm > 0 ? pm ** 0.8 : 0;
-  const flash = pf > 0 ? pf ** 1.5 : 0;
+  // 強い効果が薄れたあとも、ひと伸びが終わるまでは弱めの効果を残す
+  const weak = t.surgeFxLevel * s.sustain;
+  const mosh = Math.max(pm > 0 ? pm ** 0.8 : 0, weak);
+  const flash = Math.max(pf > 0 ? pf ** 1.5 : 0, weak);
   const riso = t.crashStrength * pc;
   const sort = t.crashStrength * pc * pc;
   return { mosh, flash, riso, sort, active: mosh > 0 || flash > 0 || riso > 0 || sort > 0 };

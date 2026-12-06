@@ -8,6 +8,7 @@ import {
   nearMissSide,
   screenFxLevels,
   stepScreenFx,
+  surgeSustain,
 } from '../../../../src/render/fx/screenFxState.ts';
 import { createEntity } from '../../../../src/sim/stage/entity.ts';
 
@@ -29,13 +30,46 @@ describe('画面効果の強さ', () => {
     expect(start.active).toBe(true);
     let prev = start;
     for (let i = 0; i < 10; i++) {
-      stepScreenFx(s, 0.03);
+      stepScreenFx(s, 0.03, t);
       const now = screenFxLevels(s, t);
       expect(now.mosh).toBeLessThanOrEqual(prev.mosh);
       expect(now.flash).toBeLessThanOrEqual(prev.flash);
       prev = now;
     }
-    stepScreenFx(s, Math.max(t.nearMissDuration, t.flashDuration));
+    stepScreenFx(s, Math.max(t.nearMissDuration, t.flashDuration), t);
+    expect(screenFxLevels(s, t).active).toBe(false);
+  });
+
+  it('[REQ-FEEL-11] ひと伸びが終わるまで弱めの効果が途切れずに続き、ひと伸びが収まると消える', () => {
+    const feel = tuning.feel;
+    const s = createScreenFxState();
+    handleScreenFxEvent(s, { type: 'nearMiss', entityId: 0, points: 200 }, entities, 0, t);
+    const dt = 1 / 60;
+    // ひと伸びを待っている間：強い効果が薄れても、弱めの効果（surgeFxLevel）より下がらない
+    const wait = { surgeTimer: 1, surgeHold: 0, surgeSpeed: 0 };
+    let minDuring = 1;
+    for (let time = 0; time < Math.max(t.nearMissDuration, t.flashDuration); time += dt) {
+      stepScreenFx(s, dt, t, surgeSustain(wait, feel.surgeSpeed));
+      const lv = screenFxLevels(s, t);
+      if (time > 0.3) minDuring = Math.min(minDuring, lv.mosh, lv.flash);
+    }
+    expect(minDuring).toBeGreaterThan(t.surgeFxLevel * 0.95);
+    // 強い効果が終わったあと、ひと伸びを保っている間も弱めの効果のまま（強くはならない）
+    const hold = { surgeTimer: 0, surgeHold: 0.2, surgeSpeed: feel.surgeSpeed };
+    stepScreenFx(s, dt, t, surgeSustain(hold, feel.surgeSpeed));
+    const held = screenFxLevels(s, t);
+    expect(held.active).toBe(true);
+    expect(held.mosh).toBeCloseTo(t.surgeFxLevel, 2);
+    expect(held.flash).toBeCloseTo(t.surgeFxLevel, 2);
+    // 上乗せが半分に減ると、弱めの効果もおよそ半分へ
+    const back = { surgeTimer: 0, surgeHold: 0, surgeSpeed: feel.surgeSpeed / 2 };
+    for (let i = 0; i < 60; i++) stepScreenFx(s, dt, t, surgeSustain(back, feel.surgeSpeed));
+    expect(screenFxLevels(s, t).mosh).toBeCloseTo(t.surgeFxLevel / 2, 2);
+    // ひと伸びが終わる（または衝突で消える）と、なめらかに消える
+    const done = { surgeTimer: 0, surgeHold: 0, surgeSpeed: 0 };
+    stepScreenFx(s, dt, t, surgeSustain(done, feel.surgeSpeed));
+    expect(screenFxLevels(s, t).mosh).toBeGreaterThan(0);
+    for (let i = 0; i < 120; i++) stepScreenFx(s, dt, t, surgeSustain(done, feel.surgeSpeed));
     expect(screenFxLevels(s, t).active).toBe(false);
   });
 
@@ -58,10 +92,10 @@ describe('画面効果の強さ', () => {
     // 元の映像を残す（全部を置き換えない）
     expect(start.riso).toBeLessThan(1);
     expect(start.mosh).toBe(0);
-    stepScreenFx(s, t.crashDuration * 0.5);
+    stepScreenFx(s, t.crashDuration * 0.5, t);
     const mid = screenFxLevels(s, t);
     expect(mid.riso).toBeGreaterThan(mid.sort);
-    stepScreenFx(s, t.crashDuration);
+    stepScreenFx(s, t.crashDuration, t);
     expect(screenFxLevels(s, t).active).toBe(false);
   });
 

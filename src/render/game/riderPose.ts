@@ -219,6 +219,32 @@ export const CHEER: Pose = {
   },
 };
 
+/**
+ * ニアミスの回避（右へ避ける。障害物は左。REQ-SLED-28）：腰を落として前へかがみ、
+ * 障害物の側（左）の腕を高く掲げ、上体を障害物のほうへひねって見送る。
+ * 右手は縁をつかんで体を支え、脚は避ける側（右）へ寄せる。上体の傾きは rider.dodgeRoll で足す
+ */
+export const DODGE_RIGHT: Pose = {
+  ...SIT,
+  bend: 0.22,
+  twist: -0.3,
+  pelvis: -0.05,
+  headPitch: -0.08,
+  headRoll: 0.15,
+  drop: SIT.drop + 0.04,
+  dirs: {
+    ...SIT.dirs,
+    UpperArmL: [-0.6, 0.75, 0.25],
+    LowerArmL: [-0.35, 0.93, 0.1],
+    UpperArmR: [0.3, -0.92, 0.15],
+    LowerArmR: [0.2, -0.85, -0.45],
+    UpperLegL: [0.25, 0.25, -1],
+    LowerLegL: [0.15, -0.75, -0.65],
+    UpperLegR: [0.3, 0.2, -1],
+    LowerLegR: [0.2, -0.75, -0.6],
+  },
+};
+
 function pick(d: Record<Limb, Vec3>, keys: readonly Limb[]): Partial<Record<Limb, Vec3>> {
   const out: Partial<Record<Limb, Vec3>> = {};
   for (const k of keys) out[k] = d[k];
@@ -227,6 +253,7 @@ function pick(d: Record<Limb, Vec3>, keys: readonly Limb[]): Partial<Record<Limb
 
 const LEAN_LEFT = mirrorPose(LEAN_RIGHT);
 const SHARP_LEFT = mirrorPose(SHARP_RIGHT);
+const DODGE_LEFT = mirrorPose(DODGE_RIGHT);
 
 /** 姿勢ごとの重み。lean と sharp は向き付き（右が正、−1..1） */
 export interface PoseWeights {
@@ -235,6 +262,8 @@ export interface PoseWeights {
   tuck: number;
   air: number;
   cheer: number;
+  /** ニアミスの回避（避ける向き付き。右が正。REQ-SLED-28） */
+  dodge: number;
 }
 
 export function createPoseState(): PoseState {
@@ -249,9 +278,13 @@ export function createPoseState(): PoseState {
  */
 export function blendPose(w: PoseWeights, out: PoseState): PoseState {
   const quiet = 1 - Math.min(1, Math.max(w.air, w.cheer));
+  // 回避の姿勢の間は、曲がる姿勢を弱めて崩さない
+  const dodge = Math.min(1, Math.abs(w.dodge)) * quiet;
+  const steer = quiet * (1 - dodge);
   const parts: [Pose, number][] = [
-    [w.lean >= 0 ? LEAN_RIGHT : LEAN_LEFT, Math.abs(w.lean) * quiet],
-    [w.sharp >= 0 ? SHARP_RIGHT : SHARP_LEFT, Math.abs(w.sharp) * quiet],
+    [w.lean >= 0 ? LEAN_RIGHT : LEAN_LEFT, Math.abs(w.lean) * steer],
+    [w.sharp >= 0 ? SHARP_RIGHT : SHARP_LEFT, Math.abs(w.sharp) * steer],
+    [w.dodge >= 0 ? DODGE_RIGHT : DODGE_LEFT, dodge],
     [TUCK, w.tuck * quiet],
     [AIR, w.air],
     [CHEER, w.cheer],
@@ -313,6 +346,9 @@ export interface RiderMotion {
   /** 身をすくめる横の反動（rad。右が正） */
   readonly flinch: Spring;
   prevVx: number | null;
+  /** 回避の姿勢の向き（避ける向き。右が正）と、保つ残り時間（実時間、s。REQ-SLED-28） */
+  dodgeDir: number;
+  dodgeTime: number;
   /** 浮いている時間（s） */
   airTime: number;
   wasAirborne: boolean;
@@ -321,7 +357,9 @@ export interface RiderMotion {
 
 export function createRiderMotion(): RiderMotion {
   return {
-    weights: { lean: 0, sharp: 0, tuck: 0, air: 0, cheer: 0 },
+    weights: { lean: 0, sharp: 0, tuck: 0, air: 0, cheer: 0, dodge: 0 },
+    dodgeDir: 0,
+    dodgeTime: 0,
     sway: { value: 0, velocity: 0 },
     pitch: { value: 0, velocity: 0 },
     flinch: { value: 0, velocity: 0 },
@@ -340,6 +378,7 @@ export function poseTargets(input: RiderInput, out: PoseWeights): PoseWeights {
   out.tuck = input.boosting ? 1 : 0;
   out.air = input.airborne ? 1 : 0;
   out.cheer = input.finished ? 1 : 0;
+  out.dodge = 0;
   return out;
 }
 
@@ -363,7 +402,7 @@ export function stepSpring(
   }
 }
 
-const targetsTmp: PoseWeights = { lean: 0, sharp: 0, tuck: 0, air: 0, cheer: 0 };
+const targetsTmp: PoseWeights = { lean: 0, sharp: 0, tuck: 0, air: 0, cheer: 0, dodge: 0 };
 
 /** 描画フレームごとに呼ぶ。dt は実時間（s） */
 export function stepRiderMotion(
@@ -383,6 +422,13 @@ export function stepRiderMotion(
   w.tuck += (target.tuck - w.tuck) * k;
   w.air += (target.air - w.air) * k;
   w.cheer += (target.cheer - w.cheer) * k;
+  // 回避の姿勢：素早く入り、保ってから、なめらかに戻る（REQ-SLED-28）。浮いている間とゴールの後はとらない
+  if (input.airborne || input.finished) m.dodgeTime = 0;
+  const holding = m.dodgeTime > 0;
+  m.dodgeTime = Math.max(m.dodgeTime - dt, 0);
+  const dodgeTo = holding ? m.dodgeDir : 0;
+  const dodgeTau = holding ? t.dodgeIn : t.dodgeOut;
+  w.dodge += (dodgeTo - w.dodge) * (1 - Math.exp(-dt / Math.max(dodgeTau, 1e-3)));
 
   // 横の加速度で上体が慣性で外へ振られる（REQ-SLED-24）
   const accel = m.prevVx === null ? 0 : (input.vx - m.prevVx) / dt;
@@ -422,9 +468,16 @@ export function kickRider(m: RiderMotion, kick: RiderKick, t: RiderTuning): void
     case 'jump':
       m.pitch.velocity -= t.landDip * 0.4;
       break;
-    case 'nearMiss':
-      m.flinch.velocity -= Math.sign(kick.side) * t.flinchRoll;
+    case 'nearMiss': {
+      const away = -Math.sign(kick.side);
+      m.flinch.velocity += away * t.flinchRoll;
+      // 障害物と反対の側へ避ける専用の姿勢（REQ-SLED-28）
+      if (away !== 0) {
+        m.dodgeDir = away;
+        m.dodgeTime = t.dodgeHold;
+      }
       break;
+    }
   }
 }
 
@@ -438,8 +491,10 @@ export function composePose(
   const w = m.weights;
   blendPose(w, out);
   const quiet = 1 - Math.min(1, Math.max(w.air, w.cheer));
-  const lean = w.lean * quiet;
-  const sharp = w.sharp * quiet;
+  const dodge = Math.max(-1, Math.min(1, w.dodge)) * quiet;
+  const steer = quiet * (1 - Math.abs(dodge));
+  const lean = w.lean * steer;
+  const sharp = w.sharp * steer;
   const tuck = w.tuck * quiet;
   // 雪の凹凸で細かく揺れる（速いほど大きい。浮いている間は揺れない）
   const c = m.clock * Math.PI * 2;
@@ -448,7 +503,8 @@ export function composePose(
   const shakeA = shake * (Math.sin(c * 11) + 0.6 * Math.sin(c * 17 + 1)) * 0.625;
   const shakeB = shake * (Math.sin(c * 13 + 2) + 0.5 * Math.sin(c * 19)) * 0.5;
 
-  const rollAdd = lean * t.leanRoll + sharp * t.sharpRoll + m.sway.value + m.flinch.value;
+  const rollAdd =
+    lean * t.leanRoll + sharp * t.sharpRoll + dodge * t.dodgeRoll + m.sway.value + m.flinch.value;
   out.roll += rollAdd + shakeB;
   out.twist += sharp * t.sharpTwist;
   const bendAdd = tuck * t.tuck + m.pitch.value;
