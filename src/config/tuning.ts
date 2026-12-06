@@ -184,6 +184,20 @@ export interface TitleTuning {
   bobFreq: number;
   /** タイトルのカメラワーク（順に切り替える） */
   shots: TitleShotTuning[];
+  /** 4 人の後ろに乱雑に置くソリ */
+  sleds: TitleSledTuning[];
+}
+
+/** タイトルに置くソリ 1 台（007 design）。位置はソリの原点から（m）、角度は rad */
+export interface TitleSledTuning {
+  /** 'player'（元の色）か、ライバルの色の番号（013 の RIVAL_COLORS） */
+  color: 'player' | number;
+  ahead: number;
+  x: number;
+  /** 向き（道の前方からの回転）、横の傾き（±π/2 で横倒し、π で逆さま）、前後の傾き */
+  yaw: number;
+  roll: number;
+  pitch: number;
 }
 
 /** タイトルのカメラの撮り方 1 つ（007 design）。位置は [ソリの原点からの前方 m, 横 m, 道からの高さ m] */
@@ -946,6 +960,16 @@ export const tuning: Tuning = {
     yaw: 2.75,
     bobAmp: 0.02,
     bobFreq: 0.8,
+    sleds: [
+      // 普通に置く
+      { color: 'player', ahead: 9.0, x: -1.7, yaw: 0.5, roll: 0, pitch: 0 },
+      // 横倒し
+      { color: 0, ahead: 8.3, x: 1.1, yaw: -0.9, roll: Math.PI / 2, pitch: 0 },
+      // 逆さま
+      { color: 1, ahead: 10.8, x: 0.1, yaw: 2.2, roll: Math.PI, pitch: 0 },
+      // 普通に置く（斜め）
+      { color: 2, ahead: 11.8, x: 2.0, yaw: -2.6, roll: 0, pitch: 0 },
+    ],
     shots: [
       // 全体：後ろの少し高い所から 4 人を斜めに見下ろし、少し寄る
       {

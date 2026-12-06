@@ -136,7 +136,7 @@ export class SledView {
 }
 
 /** 敵 NPC 用にソリの色味を変える（元の共有マテリアルは汚さずに複製してティントを掛ける） */
-function applySledTint(root: Object3D, hex: number): void {
+export function applySledTint(root: Object3D, hex: number): void {
   const tintColor = new Color(hex);
   const emissiveTint = tintColor.clone().multiplyScalar(0.18);
   const cloned = new Map<Material, Material>();

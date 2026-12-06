@@ -1,4 +1,5 @@
 import {
+  Box3,
   CircleGeometry,
   CustomBlending,
   Group,
@@ -8,6 +9,7 @@ import {
   type Object3D,
 } from 'three';
 import type { TitleTuning } from '../../config/tuning.ts';
+import { RIVAL_COLORS } from '../../sim/rival/rival.ts';
 import type { CoursePath } from '../../sim/stage/course.ts';
 import type { ModelFactory } from '../models/ModelFactory.ts';
 import {
@@ -20,7 +22,7 @@ import {
   type PoseState,
   type RiderRig,
 } from './riderPose.ts';
-import { SHADOW_COLOR, SHADOW_OPACITY, SHADOW_ORDER, softDisc } from './SledView.ts';
+import { applySledTint, SHADOW_COLOR, SHADOW_OPACITY, SHADOW_ORDER, softDisc } from './SledView.ts';
 
 /** 地面に着く所（ひざ・手・足先）の骨。骨は関節の中心なので、体の厚みの分だけ持ち上げる */
 const CONTACT_BONES = ['LowerLegL', 'LowerLegR', 'HandL', 'HandR', 'FootL', 'FootR'];
@@ -28,6 +30,20 @@ const SKIN = 0.035;
 
 /** 足元の影（ソリの影と同じ描き方。体の下に細長く敷く） */
 const SHADOW_SIZE: readonly [number, number] = [0.32, 0.5];
+
+const UP = new Vector3(0, 1, 0);
+
+/** 置いたソリの足元の影（幅・長さの半分。m） */
+const SLED_SHADOW_SIZE: readonly [number, number] = [0.55, 0.75];
+
+interface PlacedSled {
+  readonly holder: Group;
+  readonly shadow: Mesh;
+  /** 回したあとの形の一番低い所が地面に着く高さ（m） */
+  readonly lift: number;
+  /** 回したあとの形の真ん中（ソリの原点から。影を置く所） */
+  readonly center: Vector3;
+}
 
 interface Crawler {
   readonly holder: Group;
@@ -40,13 +56,15 @@ interface Crawler {
 }
 
 /**
- * タイトルの、四つん這いの乗り手 4 人（007 REQ-FLOW-01）。
+ * タイトルの、四つん這いの乗り手 4 人と、その後ろに乱雑に置いたソリ（007 REQ-FLOW-01）。
  * スタート地点の道の上に、奥・左から手前・右へ斜めに並べ、ゆっくり体を上下させる。
  * マテリアルはプレイヤーの乗り手と共有する（新しいシェーダーを作らない）
  */
 export class TitleRiders {
   readonly object = new Group();
   private readonly crawlers: Crawler[] = [];
+  /** 4 人の後ろに乱雑に置いたソリ */
+  private readonly sleds: PlacedSled[] = [];
   private readonly tuning: TitleTuning;
   private clock = 0;
   private readonly at = { x: 0, y: 0, z: 0 };
@@ -66,6 +84,27 @@ export class TitleRiders {
       depthWrite: false,
     });
     const shadowGeometry = new CircleGeometry(1, 16).rotateX(-Math.PI / 2);
+    for (const def of tuning.sleds) {
+      const model = factory.create('player.sled');
+      if (def.color !== 'player') {
+        applySledTint(model, RIVAL_COLORS[def.color % RIVAL_COLORS.length] ?? 0xffffff);
+      }
+      model.traverse((o) => (o.renderOrder = SHADOW_ORDER + 1));
+      const tilt = new Group();
+      tilt.rotation.set(def.pitch, 0, def.roll, 'ZXY');
+      tilt.add(model);
+      const holder = new Group();
+      holder.add(tilt);
+      holder.updateMatrixWorld(true);
+      const box = new Box3().setFromObject(holder, true);
+      const lift = -box.min.y;
+      const center = box.getCenter(new Vector3()).setY(0);
+      const shadow = new Mesh(shadowGeometry, shadowMaterial);
+      shadow.renderOrder = SHADOW_ORDER;
+      shadow.scale.set(SLED_SHADOW_SIZE[0], 1, SLED_SHADOW_SIZE[1]);
+      this.object.add(holder, shadow);
+      this.sleds.push({ holder, shadow, lift: Number.isFinite(lift) ? lift : 0, center });
+    }
     for (let i = 0; i < n; i++) {
       const model = factory.createSkinned('player.rider');
       const rig = model ? createRiderRig(model) : null;
@@ -96,6 +135,11 @@ export class TitleRiders {
         phase: i * 1.7,
       });
     }
+  }
+
+  /** 置いたソリ（テスト用） */
+  get sledObjects(): readonly Object3D[] {
+    return this.sleds.map((s) => s.holder);
   }
 
   /** 人数（骨格付きのモデルがないときは 0） */
@@ -132,6 +176,19 @@ export class TitleRiders {
     if (!this.object.visible) return;
     this.clock += dt;
     const t = this.tuning;
+    this.sleds.forEach((sl, i) => {
+      const def = t.sleds[i];
+      if (!def) return;
+      const s = distance + def.ahead;
+      const ground = groundAt(s, def.x);
+      path.toWorld(s, def.x, ground + sl.lift, this.at);
+      sl.holder.position.set(this.at.x, this.at.y, this.at.z);
+      const yaw = -path.sample(s).heading + def.yaw;
+      sl.holder.rotation.set(0, yaw, 0);
+      const c = this.tmp.copy(sl.center).applyAxisAngle(UP, yaw);
+      sl.shadow.position.set(this.at.x + c.x, this.at.y - sl.lift + 0.02, this.at.z + c.z);
+      sl.shadow.rotation.set(0, yaw, 0);
+    });
     this.crawlers.forEach((c, i) => {
       const s = distance + (t.ahead[i] ?? 0);
       const x = t.x[i] ?? 0;

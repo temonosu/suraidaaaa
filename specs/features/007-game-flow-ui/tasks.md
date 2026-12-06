@@ -19,7 +19,7 @@ updated: 2026-12-06
 - [x] T-FLOW-08 難易度（`applyDifficulty`、tuning の `difficulty`）、難易度ごとの自己ベスト、`GameView.useStage` の作り直しの省略 (REQ-FLOW-08, REQ-FLOW-12)
 - [x] T-FLOW-09 タイトルのメニュー（ステージ→難易度）、`AppDeps.stages` (REQ-FLOW-01)
 - [x] T-FLOW-13 四つん這いの乗り手 4 人（`CRAWL`、`TitleRiders`、tuning の `title`） (REQ-FLOW-01)
-- [ ] T-FLOW-16 タイトルの 4 人の後ろに乱雑に置いたソリ（`title.sleds`、`TitleRiders`）と単体テスト (REQ-FLOW-01) — 🔒 claude@claude/gallant-davinci-larg6o
+- [x] T-FLOW-16 タイトルの 4 人の後ろに乱雑に置いたソリ（`title.sleds`、`TitleRiders`）と単体テスト (REQ-FLOW-01)
 - [x] T-FLOW-15 タイトルのカメラワーク（全体、ドアップ、望遠風、上から。`titleCamera.ts`、tuning の `title.shots`）と単体テスト (REQ-FLOW-01)
 
 ## テスト
@@ -82,4 +82,10 @@ updated: 2026-12-06
 - 全体 4.5 秒 → ドアップ 3.5 秒 → 望遠風 4.5 秒 → 上から 4 秒 を繰り返す（切り替えはカット、撮り方の中はゆっくり動く）。タイトルに入るたびに全体から
 - 撮り方は `titleCamera.ts`（純粋）と tuning の `title.shots`。開発ビルドでは `__app.view.titleClock` を変えると撮り方を選んで見られる
 - 手動検証が必要: 実機で、切り替えの間合い、ドアップの寄り方、望遠風の画角
+
+### 2026-12-06 claude@claude/gallant-davinci-larg6o（タイトルのソリ）
+- 完了: T-FLOW-16（REQ-FLOW-01。オーナーの指示「タイトル画面に人物の後ろ側にソリを乱雑に配置して。普通に置いてる物、倒れている物があるように」）
+- 4 人の後ろ（前方 8.3〜11.8m）に、プレイヤーの赤（普通に置く）、シアン（横倒し）、ライム（逆さま）、ピンク（普通に置く・斜め）。色はライバルが走るときと同じティント
+- 倒れたものも、回したあとの形の一番低い所を地面に着ける（単体テスト）。値は tuning の `title.sleds`
+- 手動検証が必要: 実機で、ソリの散らかり具合と、全体・望遠風での見え方
 
