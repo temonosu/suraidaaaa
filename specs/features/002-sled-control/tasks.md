@@ -20,6 +20,7 @@ updated: 2026-12-05
 - [x] T-SLED-09 急旋回の見た目（振り出しのばね、ヨーとロール、雪しぶき）と音（008 の雪を削る音、しぶきの音） (REQ-SLED-22)
 - [x] T-SLED-13 `ModelFactory.createSkinned` と `RiderView`（骨格付きの乗り手、なければ仮アセット）、座席、テクスチャの縮小 (REQ-SLED-23)
 - [x] T-SLED-14 `riderPose`（姿勢、重み、反動のばね、骨の回転）と `GameView` からの状態・イベントの受け渡し、`rider` の調整値 (REQ-SLED-24, REQ-SLED-25, REQ-SLED-26, REQ-SLED-27)
+- [ ] T-SLED-17 乗り手の顔の骨の重みを、読み込んだあと `Head` だけに付け直す（`fixFaceWeights`）と単体テスト (REQ-SLED-23) — 🔒 claude@claude/gallant-davinci-larg6o
 - [x] T-SLED-16 ニアミスの回避の姿勢（`DODGE_RIGHT`、重み `dodge`、`kickRider` の nearMiss、`rider.dodge*` の調整値）と単体テスト (REQ-SLED-25, REQ-SLED-28)
 
 ## テスト
