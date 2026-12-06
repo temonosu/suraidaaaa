@@ -22,7 +22,7 @@ updated: 2026-12-06
 - [x] T-FEEL-18 ニアミス判定を「直前（0.35 秒以内）の衝突進路からの横回避」へ変更（`feel.nearMissDodgeTime`、`Entity.threatened`、`GameSim.collide`） (REQ-FEEL-01)
 - [x] T-FEEL-20 ニアミスのスムーズスロー（`slowTimeScale`）と 3D 残像（`Afterimage`）の実装と単体テスト (REQ-FEEL-02, REQ-FEEL-11)
 - [x] T-FEEL-21 ニアミス発火タイミングを「通過後」から「ぶつかる手前の十分な回避入力の瞬間」へ変更（`canClearBeforeHit`、`Entity.nearMissed`、敵 NPC 同期、単体テスト） (REQ-FEEL-01, REQ-RIVAL-05)
-- [ ] T-FEEL-22 ニアミスのあと同じ障害物に衝突したら、そのニアミスの得点・回数・ゲージを取り消す（`entity.nearMissPoints`、`entity.nearMissGauge`、`hitObstacle`、単体テスト） (REQ-FEEL-01) — 🔒 claude@claude/gallant-davinci-larg6o
+- [x] T-FEEL-22 ニアミスのあと同じ障害物に衝突したら、そのニアミスの得点・回数・ゲージを取り消す（`entity.nearMissPoints`、`entity.nearMissGauge`、`hitObstacle`、単体テスト） (REQ-FEEL-01)
 
 ## テスト
 - [x] T-FEEL-10 scoring と GameSim の演出まわりの単体テスト (REQ-FEEL-01〜08)
@@ -143,3 +143,9 @@ updated: 2026-12-06
   - 3D 残像：`vfx.afterimageInterval`（0.035）、`vfx.afterimageLife`（0.32）、`vfx.afterimageOpacity`（0.45）、`vfx.afterimageColor`（0x22c8ff）
 - 残像のプール数を固定の 8 から「寿命のあいだに置く数＋1」（今の値で 11）に変えた。8 だと寿命 0.32 秒のあいだに 9 体置くため、いちばん古い残像が消えきる直前に使い回されていた。見た目の差はほぼない
 - 品質ゲート通過。E2E は 3D 残像が起動時の準備（warmUp）とプレイ中のシェーダー作成に関わるため実行
+
+### 2026-12-06 claude@claude/gallant-davinci-larg6o（T-FEEL-22）
+- 完了: T-FEEL-22（REQ-FEEL-01）。オーナーの指示「2でおねがい」による
+- ニアミスを手前で出すようにした（T-FEEL-21）ため、避けたあとで切り返して同じ障害物にぶつかると、ニアミスと衝突の両方が起きていた。ニアミスで加えた得点と実際に増えたゲージを `Entity.nearMissPoints`・`nearMissGauge` に記録し、`hitObstacle` の衝突（ブースト中の破壊ではないとき）で取り消す
+- 最大コンボ、スロー、画面効果、`nearMiss` イベントは取り消さない（出た演出は戻せない）。敵 NPC との接触では取り消さない
+- 手動検証が必要: 実機で、避けてから戻ってぶつかったとき、スコアの表示が NICE! の分だけ減ること

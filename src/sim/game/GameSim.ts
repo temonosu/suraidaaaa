@@ -500,7 +500,9 @@ export class GameSim {
             if (clearedEarly || clearedPassing) {
               e.nearMissed = true;
               const side: -1 | 1 = sled.targetX >= e.x ? -1 : 1;
-              this.triggerNearMiss(e.id, side);
+              const given = this.triggerNearMiss(e.id, side);
+              e.nearMissPoints = given.points;
+              e.nearMissGauge = given.gauge;
             }
           }
           if (rear > e.d + fp.halfD) {
@@ -590,15 +592,26 @@ export class GameSim {
       this.surgeHold = 0;
       breakCombo(this.score);
       this.score.crashes += 1;
+      // 手前で出したニアミスのあとで同じ障害物にぶつかったら、そのニアミスを取り消す（REQ-FEEL-01）
+      if (e.nearMissed) {
+        this.score.points = Math.max(this.score.points - e.nearMissPoints, 0);
+        this.score.nearMisses = Math.max(this.score.nearMisses - 1, 0);
+        this.boostGauge = Math.max(this.boostGauge - e.nearMissGauge, 0);
+        e.nearMissPoints = 0;
+        e.nearMissGauge = 0;
+      }
       this.events.push({ type: 'crash', entityId: e.id, speedBefore });
     }
   }
 
-  private triggerNearMiss(entityId: number, side?: -1 | 1): void {
+  /** ニアミスを発動し、加えた得点と実際に増えたゲージを返す（取り消し用。REQ-FEEL-01） */
+  private triggerNearMiss(entityId: number, side?: -1 | 1): { points: number; gauge: number } {
     const { feel, score } = this.t;
     const points = addComboScore(this.score, score.nearMiss, score);
     this.score.nearMisses += 1;
+    const gaugeBefore = this.boostGauge;
     this.addGauge(feel.nearMissGauge);
+    const gauge = this.boostGauge - gaugeBefore;
     if (this.slowTimer <= 0 && this.slowCooldown <= 0) {
       this.slowTimer = feel.slowDuration;
       this.timeScale = slowTimeScale(this.slowTimer, feel);
@@ -611,6 +624,7 @@ export class GameSim {
         ? { type: 'nearMiss', entityId, points }
         : { type: 'nearMiss', entityId, points, side },
     );
+    return { points, gauge };
   }
 
   /** 敵 NPC を進め、プレイヤーとの接触および直前回避ニアミスを判定する（REQ-RIVAL-02〜05） */

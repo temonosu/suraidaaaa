@@ -23,6 +23,10 @@ export interface Entity {
   threatened: boolean;
   /** ニアミス（NICE!）を発火済み（REQ-FEEL-01） */
   nearMissed: boolean;
+  /** そのニアミスで加えた得点。あとで同じ障害物に衝突したら取り消す（REQ-FEEL-01） */
+  nearMissPoints: number;
+  /** そのニアミスで実際に増えたブーストゲージ（取り消し用） */
+  nearMissGauge: number;
   /** 横を通過中の最小の隙間（m）。空中で通過したら -1（ニアミスの対象外） */
   minGap: number;
   /** ソリの後方へ抜けた */
@@ -48,6 +52,8 @@ export function createEntity(
     hitTime: 0,
     threatened: false,
     nearMissed: false,
+    nearMissPoints: 0,
+    nearMissGauge: 0,
     minGap: Infinity,
     passed: false,
   };

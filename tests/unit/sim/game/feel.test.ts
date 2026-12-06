@@ -49,6 +49,21 @@ describe('ニアミス', () => {
     ).toBe(true);
   });
 
+  it('[REQ-FEEL-01] ニアミスのあと同じ障害物に戻ってぶつかると、そのニアミスの得点・回数・ゲージが取り消される', () => {
+    // 右へフリックして手前でニアミスが出たあと、左へ切り返して同じ障害物（d=30, x=0）にぶつかる
+    const sim = makeSim([['obstacle', TRASH, 0, 30]]);
+    let nearMissSeen = false;
+    for (let i = 0; i < 90; i++) {
+      sim.step({ steer: 0, flick: i === 27 ? 1 : i === 33 ? -1 : 0 }, DT);
+      if (sim.events.some((e) => e.type === 'nearMiss')) nearMissSeen = true;
+    }
+    expect(nearMissSeen).toBe(true);
+    expect(sim.score.crashes).toBe(1);
+    expect(sim.score.nearMisses).toBe(0);
+    expect(sim.score.points).toBe(0);
+    expect(sim.boostGauge).toBeCloseTo(0);
+  });
+
   it('[REQ-FEEL-01] 最初から横をスレスレで通過・早すぎる回避・衝突・空中ではニアミスにならない', () => {
     // 最初から横をスレスレ（隙間 0.3m）で直進しても、衝突進路にいなければニアミスにならない
     const straightClose = makeSim([['obstacle', TRASH, 1.3, 30]]);
