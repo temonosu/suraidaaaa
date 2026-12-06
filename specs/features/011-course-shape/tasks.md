@@ -19,6 +19,7 @@ updated: 2026-12-04
 - [x] T-COURSE-08 陸橋と立体交差：`lifts`・`liftAt`、地面と背景を周りの高さに、擁壁・欄干・くぐり口・橋・横切る道、区間の横道をなくす、stage1 に3か所 (REQ-COURSE-11)
 - [x] T-COURSE-09 道の分岐と合流：`forks`・`forkSpreadAt`、ソリの範囲と道への追従（GameSim）、左右の道の配置（generateStage）、道路の幅・分離帯・背景・近くの路面・カメラ、stage1 に2か所 (REQ-COURSE-12)
 - [x] T-COURSE-16 stage1.json の course を 0.7 倍（相似）に縮め、陸橋を平らな所に置き直し、試走で基準タイムとランクのしきい値を合わせ直す。ステージ1の起伏のテストを合わせる (REQ-COURSE-08)
+- [ ] T-COURSE-17 分岐と合流で、ソリの跡と近くの路面のずらし量を通った所で固定する（合流で道の中央をまたいでも後ろの跡がずれない）。敵 NPC の跡を NPC の所のずらし量で描き込む。単体テスト (REQ-COURSE-12) — 🔒 claude@claude/gallant-davinci-larg6o
 
 ## テスト
 - [x] T-COURSE-10 course と GameSim の坂の単体テスト (REQ-COURSE-01〜04, REQ-COURSE-08, NFR-COURSE-01)
