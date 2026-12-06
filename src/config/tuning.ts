@@ -182,11 +182,21 @@ export interface TitleTuning {
   /** 体の上下の揺れ（m、Hz） */
   bobAmp: number;
   bobFreq: number;
-  /** タイトルのカメラ：ソリの原点からの前方の距離と高さ（m）、見る点の前方の距離と高さ（m） */
-  cameraAhead: number;
-  cameraHeight: number;
-  lookAhead: number;
-  lookHeight: number;
+  /** タイトルのカメラワーク（順に切り替える） */
+  shots: TitleShotTuning[];
+}
+
+/** タイトルのカメラの撮り方 1 つ（007 design）。位置は [ソリの原点からの前方 m, 横 m, 道からの高さ m] */
+export interface TitleShotTuning {
+  name: string;
+  /** この撮り方を使う時間（s） */
+  duration: number;
+  /** 縦の視野角（度） */
+  fov: number;
+  eye: Vec3Tuple;
+  eyeEnd: Vec3Tuple;
+  look: Vec3Tuple;
+  lookEnd: Vec3Tuple;
 }
 
 export interface CourseTuning {
@@ -936,10 +946,48 @@ export const tuning: Tuning = {
     yaw: 2.75,
     bobAmp: 0.02,
     bobFreq: 0.8,
-    cameraAhead: -2,
-    cameraHeight: 2.0,
-    lookAhead: 5,
-    lookHeight: 0.2,
+    shots: [
+      // 全体：後ろの少し高い所から 4 人を斜めに見下ろし、少し寄る
+      {
+        name: '全体',
+        duration: 4.5,
+        fov: 62,
+        eye: [-2, 0, 2.0],
+        eyeEnd: [-1.2, 0, 1.8],
+        look: [5, 0, 0.2],
+        lookEnd: [5, 0, 0.2],
+      },
+      // ドアップ：手前の 1 人の顔の正面、低い所から大写しにして、ゆっくり寄る
+      {
+        name: 'ドアップ',
+        duration: 3.5,
+        fov: 30,
+        eye: [1.3, 0.25, 0.42],
+        eyeEnd: [1.6, 0.36, 0.4],
+        look: [2.3, 0.66, 0.44],
+        lookEnd: [2.3, 0.66, 0.44],
+      },
+      // 望遠風：正面のずっと先の低い所から、狭い画角で列を圧縮して見せる。見る点を横へ流す
+      {
+        name: '望遠風',
+        duration: 4.5,
+        fov: 10,
+        eye: [-22, -1.2, 0.5],
+        eyeEnd: [-22, 1.2, 0.5],
+        look: [4.8, -0.5, 0.25],
+        lookEnd: [4.8, 0.5, 0.25],
+      },
+      // 上から：真上近くから見下ろし、ゆっくり上がる
+      {
+        name: '上から',
+        duration: 4,
+        fov: 45,
+        eye: [4.0, 0, 10],
+        eyeEnd: [4.0, 0, 12],
+        look: [4.5, 0, 0],
+        lookEnd: [4.5, 0, 0],
+      },
+    ],
   },
   rival: {
     count: 3,

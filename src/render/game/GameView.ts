@@ -10,7 +10,7 @@ import {
   type Material,
   type WebGLRenderer,
 } from 'three';
-import type { Tuning } from '../../config/tuning.ts';
+import type { Tuning, Vec3Tuple } from '../../config/tuning.ts';
 import type { GameEvent } from '../../sim/game/events.ts';
 import type { GameSim } from '../../sim/game/GameSim.ts';
 import {
@@ -61,6 +61,7 @@ import { EntityView } from './EntityView.ts';
 import { RivalView } from './RivalView.ts';
 import { Scenery } from './Scenery.ts';
 import { SledView } from './SledView.ts';
+import { titleCameraPose } from './titleCamera.ts';
 import { TitleRiders } from './TitleRiders.ts';
 
 /** スタートの後ろと、ゴールの先に描く道の長さ（m） */
@@ -92,6 +93,8 @@ export class GameView {
   /** タイトルの四つん這いの乗り手 4 人（007 REQ-FLOW-01） */
   private readonly titleRiders: TitleRiders;
   private titleMode = false;
+  /** タイトルに入ってからの時間（s）。カメラワークに使う */
+  private titleClock = 0;
   private readonly afterimage: Afterimage;
   private readonly spray = new SnowSpray();
   private readonly lines = new SpeedLines();
@@ -289,6 +292,7 @@ export class GameView {
   /** 新しいプレイ（GameSim）に切り替える。配置物を作り直し、カメラを戻す */
   /** タイトルでは四つん這いの乗り手 4 人を出し、ソリ（プレイヤーとライバル）を隠す（007 REQ-FLOW-01） */
   setTitleMode(on: boolean): void {
+    if (on && !this.titleMode) this.titleClock = 0;
     this.titleMode = on;
     this.titleRiders.setVisible(on);
     this.sled.setVisible(!on);
@@ -676,14 +680,26 @@ export class GameView {
     );
     this.follow.update(tgt, frameDt);
     const cam = this.follow.camera;
-    // タイトルでは、低い所から四つん這いの乗り手 4 人を映す（007 REQ-FLOW-01）
+    // タイトルでは、四つん這いの乗り手 4 人を撮り方を切り替えながら映す（007 REQ-FLOW-01）
     if (this.titleMode) {
-      const t = this.tuning.title;
-      const eye = path.toWorld(distance + t.cameraAhead, 0, t.cameraHeight, this.world);
+      this.titleClock += frameDt;
+      const pose = titleCameraPose(this.tuning.title.shots, this.titleClock);
+      const at = (p: Vec3Tuple): { x: number; y: number; z: number } =>
+        path.toWorld(
+          distance + p[0],
+          p[1],
+          p[2] + this.reliefAt(distance + p[0], p[1]),
+          this.world,
+        );
+      const eye = at(pose.eye);
       cam.position.set(eye.x, eye.y, eye.z);
-      const look = path.toWorld(distance + t.lookAhead, 0, t.lookHeight, this.world);
+      const look = at(pose.look);
       cam.up.set(0, 1, 0);
       cam.lookAt(look.x, look.y, look.z);
+      if (Math.abs(cam.fov - pose.fov) > 0.01) {
+        cam.fov = pose.fov;
+        cam.updateProjectionMatrix();
+      }
     }
     this.lines.update(
       speedLineIntensity(speed, boosting || sim.surging),

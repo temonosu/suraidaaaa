@@ -19,7 +19,7 @@ updated: 2026-12-06
 - [x] T-FLOW-08 難易度（`applyDifficulty`、tuning の `difficulty`）、難易度ごとの自己ベスト、`GameView.useStage` の作り直しの省略 (REQ-FLOW-08, REQ-FLOW-12)
 - [x] T-FLOW-09 タイトルのメニュー（ステージ→難易度）、`AppDeps.stages` (REQ-FLOW-01)
 - [x] T-FLOW-13 四つん這いの乗り手 4 人（`CRAWL`、`TitleRiders`、tuning の `title`） (REQ-FLOW-01)
-- [ ] T-FLOW-15 タイトルのカメラワーク（全体、ドアップ、望遠風、上から。`titleCamera.ts`、tuning の `title.shots`）と単体テスト (REQ-FLOW-01) — 🔒 claude@claude/gallant-davinci-larg6o
+- [x] T-FLOW-15 タイトルのカメラワーク（全体、ドアップ、望遠風、上から。`titleCamera.ts`、tuning の `title.shots`）と単体テスト (REQ-FLOW-01)
 
 ## テスト
 - [x] T-FLOW-10 flow、finalScore、storage の単体テスト (REQ-FLOW-02, REQ-FLOW-04, REQ-FLOW-05, REQ-FLOW-07, REQ-FLOW-08, REQ-FLOW-09)
@@ -75,4 +75,10 @@ updated: 2026-12-06
 - 難易度：むずかしいは障害物の確率 ×1.3、1 列の最大数 +1、列の間隔 ×0.85、巡航速度 ×1.08（基準タイムは ÷1.08）。自己ベストは難易度ごと（ふつうはこれまでのキーのまま）
 - E2E：ゲームの流れ・ワイプ・音などは通った。`smoke.spec.ts` の「画面サイズが変わると、描画サイズが追従する」（mobile-portrait）は時間切れで失敗するが、今回の変更を外した元のコードでも同じく失敗する（この変更とは別の問題）
 - 手動検証が必要: 実機でボタンの反応、タイトルの 4 人の見た目、むずかしいの手応えとランクのしきい値
+
+### 2026-12-06 claude@claude/gallant-davinci-larg6o（タイトルのカメラワーク）
+- 完了: T-FLOW-15（REQ-FLOW-01。オーナーの指示「タイトルのカメラワーク複数作る。ドアップ、望遠風。上から」）
+- 全体 4.5 秒 → ドアップ 3.5 秒 → 望遠風 4.5 秒 → 上から 4 秒 を繰り返す（切り替えはカット、撮り方の中はゆっくり動く）。タイトルに入るたびに全体から
+- 撮り方は `titleCamera.ts`（純粋）と tuning の `title.shots`。開発ビルドでは `__app.view.titleClock` を変えると撮り方を選んで見られる
+- 手動検証が必要: 実機で、切り替えの間合い、ドアップの寄り方、望遠風の画角
 
