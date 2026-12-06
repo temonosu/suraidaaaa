@@ -13,13 +13,13 @@ import {
 
 describe('ゴール演出（専用カメラ・順位モーション・背景演出）', () => {
   it('[REQ-FLOW-04] ゴール専用カメラは後方から斜め前へ回り込み、順位に応じた画角になる', () => {
-    const start = goalCameraPose(0, 1, 4, 60);
+    const start = goalCameraPose(0, 1, 4, 60, tuning.goal);
     expect(start.eye[0]).toBeLessThan(0); // 最初は後方
     expect(start.fov).toBeCloseTo(60, 5);
 
-    const win = goalCameraPose(1.5, 1, 4, 60);
-    const good = goalCameraPose(1.5, 2, 4, 60);
-    const defeat = goalCameraPose(1.5, 4, 4, 60);
+    const win = goalCameraPose(1.5, 1, 4, 60, tuning.goal);
+    const good = goalCameraPose(1.5, 2, 4, 60, tuning.goal);
+    const defeat = goalCameraPose(1.5, 4, 4, 60, tuning.goal);
 
     // すべてソリの前方斜めへ回り込んでいる
     expect(win.eye[0]).toBeGreaterThan(2);
@@ -77,8 +77,8 @@ describe('ゴール演出（専用カメラ・順位モーション・背景演�
   });
 
   it('[REQ-FLOW-04] ゴール背景演出の紙吹雪は順位に応じた量が発生し、時間経過と clear で消える', () => {
-    const fxWin = new GoalFx();
-    const fxDefeat = new GoalFx();
+    const fxWin = new GoalFx(tuning.goal);
+    const fxDefeat = new GoalFx(tuning.goal);
     const origin = { x: 0, y: 0, z: -100 };
 
     fxWin.trigger('win', origin, 0);

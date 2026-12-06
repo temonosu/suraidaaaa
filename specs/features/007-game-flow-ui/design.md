@@ -21,6 +21,7 @@ UI はすべて `#ui` の中の DOM で作る。`#ui` は `pointer-events: none`
 | REQ-FLOW-12 | `sim/stage/difficulty.ts` の `applyDifficulty`、tuning の `difficulty` |
 | REQ-FLOW-03 | `ui/Hud.ts` |
 | REQ-FLOW-04 | `GameSim` の `finished`、`finishTime`（ゴールの前後区間をソリの前端が越えたとき） |
+| REQ-FLOW-04 | ゴール演出：`render/camera/goalCamera.ts`（カメラワーク）、`riderPose.ts` の `goalMoodFor`・`CHEER`・`GOAL_GOOD`・`GOAL_DEFEAT`（乗り手）、`render/fx/GoalFx.ts`（紙吹雪）、`GameView`（つなぎ込み） |
 | REQ-FLOW-05 | `sim/scoring/finalScore.ts` |
 | REQ-FLOW-06 | `ui/screens.ts` の `ResultScreen` |
 | REQ-FLOW-08 | `ui/storage.ts`（`localStorage` を try/catch で包む） |
@@ -79,6 +80,13 @@ export function nextFlow(s: FlowState, e: FlowEvent, t: FlowTuning): FlowState; 
     - 描き込むのは、タイトルに入ったとき・道や置き場所が変わったとき・動的圧雪が消されたときだけ（毎フレームは描かない）。カウントダウンで動的圧雪を消すので、プレイには残らない。
   - タイトルの間だけ表示し、プレイヤーとライバルのソリ（乗り手を含む）は隠す。カウントダウンに入ったら元に戻す。
   - マテリアルはプレイヤーの乗り手と共有し、光源も同じなので、新しいシェーダーは作らない。
+
+## ゴール演出（REQ-FLOW-04）
+- 順位の種類：`goalMoodFor(place, totalRacers)`。1 位は `win`、最下位（2 人以上のとき）は `defeat`、ほかは `good`
+- カメラ（`goalCameraPose`。純粋）：ゴールからの実時間で、ソリの真後ろ（距離 `goal.camera.startRadius`）から、順位ごとの斜め前（`goal.<種類>.angle`、`radius`、`height`）へ `swingTime` かけて円弧で回り込み、視野角も順位ごとの値へ移す。回り込んだ後は `swayDelay` 後から左右にゆっくり揺らす。リザルト画面の裏でも続ける。座標はソリの原点からの [前方, 横, 高さ]（道に沿う）
+- 乗り手：`win` は両手を上げる `CHEER` と体の揺れ、`good` は片手を上げる `GOAL_GOOD` とうなずき、`defeat` は前へうなだれる `GOAL_DEFEAT` と首振り。重みは走る姿勢と同じばねで移る
+- 紙吹雪（`GoalFx`）：`Points` 1 つのリングバッファ（`goal.confetti.max` 粒）。ゴールの瞬間に `burst` 粒を噴き上げ、`showerTime` の間は上から `showerRate` 粒/s 降らせる。重力・空気抵抗・ひらひら揺れで動かし、寿命で消す。始めるとき（リトライ）に消す。乱数は見た目だけなので sim の乱数を使わない
+- 1 位のときだけ、日の光を `goal.winSunScale` 倍に強める（始めるときに戻す）
 
 ## ボタン（REQ-FLOW-10）
 - `ui/tapButton.ts` の `tapButton(label, onPress)` で作る `<button>`。
@@ -193,6 +201,32 @@ URL に `?stage=test` を付けると、長さ 150m の短いステージ（`src
 
 値は縦画面（390×844）の画面写真で、4 人や顔が上のタイトルの文字と下のメニューの間に来るように決めた（ドアップは見る点を顔より少し上にして、顔を画面の中ほどに下げる）。
 
+## 調整値（tuning の `goal` セクション。REQ-FLOW-04）
+| キー | 初期値 | 単位 | 説明 |
+|---|---|---|---|
+| `goal.camera.swingTime` | 1.35 | s | 真後ろから斜め前へ回り込み終わるまで |
+| `goal.camera.startRadius` / `startHeight` | 5.5 / 2.3 | m | 回り込む前のカメラの、ソリからの距離と高さ |
+| `goal.camera.startLookAhead` / `startLookY` | 8.0 / 0.9 | m | 回り込む前に見る点（前方、高さ） |
+| `goal.camera.lookAhead` | 0.15 | m | 回り込んだ後に見る点の前方 |
+| `goal.camera.swayDelay` / `swaySpeed` / `swayAmp` / `swayRamp` | 1.2 / 0.85 / 0.16 / 0.8 | s / rad/s / rad / s | 回り込んだ後の左右の揺れ |
+| `goal.winSunScale` | 1.28 | 倍 | 1 位のときの日の光の強さ |
+| `goal.confetti.max` | 180 | 粒 | 同時に出せる紙吹雪の数 |
+| `goal.confetti.size` / `opacity` | 0.24 / 0.95 | m / — | 粒の大きさと不透明度 |
+| `goal.confetti.gravity` / `maxFall` / `drag` | 5.5 / 2.4 / 1.4 | m/s² / m/s / 1/s | 重力、落ちる速さの上限、空気抵抗 |
+| `goal.confetti.flutterSpeed` / `flutterAmp` | 5.5 / 0.9 | rad/s / m/s | ひらひら揺れ |
+| `goal.confetti.life` | [2.0, 1.8] | s | 寿命（最小、乱数で足す幅） |
+| `goal.confetti.burstArea` | [7.0, 6.0, 1.5, 0.6, 1.8] | m | 噴き上げる粒の出る範囲（横幅、前後の幅、前後の中心、高さの最小、高さの幅） |
+| `goal.confetti.burstSpread` | [5.5, 4.5] | m/s | 噴き上げる粒の横・前後の速さの幅 |
+| `goal.confetti.showerArea` | [8.5, 8.0, 1.6, 4.2, 2.5] | m | 降らせる粒の出る範囲（並びは burstArea と同じ） |
+| `goal.confetti.showerSpread` / `showerFall` | [1.6, 1.4] / 0.4 | m/s | 降らせる粒の横・前後の速さの幅、落ちる初速 |
+
+順位ごと（`goal.win`・`goal.good`・`goal.defeat`。angle は rad で 0 が真正面・右が正、fov は度）
+| 種類 | angle | radius（m） | height（m） | lookY（m） | fov | burst（粒） | burstUp（m/s） | showerTime（s） | showerRate（粒/s） | colors |
+|---|---|---|---|---|---|---|---|---|---|---|
+| win（1 位） | 0.52 | 3.8 | 1.12 | 0.88 | 44 | 140 | [5.5, 5.0] | 8 | 28 | 金、シアン、ピンク、白 |
+| good（途中） | 0.56 | 4.3 | 1.52 | 0.82 | 50 | 95 | [4.0, 3.5] | 4 | 14 | シアン、ライム、白 |
+| defeat（最下位） | 0.62 | 5.2 | 2.25 | 0.65 | 55 | 22 | [1.8, 1.5] | 0 | 0 | 淡いブルーグレー、白銀 |
+
 ## テスト方針
 | REQ | 種類 | 内容 |
 |---|---|---|
@@ -200,7 +234,7 @@ URL に `?stage=test` を付けると、長さ 150m の短いステージ（`src
 | REQ-FLOW-02 | unit, e2e | 3秒で playing に遷移。カウントダウン中は入力無効 |
 | REQ-FLOW-03 | e2e | HUD の各要素が表示され、時間が進む |
 | REQ-FLOW-11 | unit, e2e | `wipeCameraPose`（ソリの前方・道の向き・高さ、上り坂ではカメラも坂に沿って上がり傾く、頭を見る、速く滑ってもソリの前の同じ位置にいる、坂の向きの変化はなめらかに追う）、ビューポートの上下の変換／タイトルでは隠れ、プレイ中は左上に出て HUD の上段と重ならない。プレイ中に新しいシェーダーを作らない（既存の flow の E2E） |
-| REQ-FLOW-04 | unit, e2e | ゴールでタイムが確定し、操作が無効になる |
+| REQ-FLOW-04 | unit, e2e | ゴールでタイムが確定し、操作が無効になる。ゴールのカメラは真後ろから斜め前へ回り込み、1 位ほど低く寄る。順位で乗り手の姿勢（喜ぶ・片手・うなだれ）が変わる。紙吹雪は順位で量が変わり、clear で消える（goalCelebration） |
 | REQ-FLOW-05 | unit | スコアの計算とランクの境界 |
 | REQ-FLOW-06 | e2e | テスト用ステージでリザルトまで進み、内訳が表示される |
 | REQ-FLOW-07 | unit, e2e | 「リトライ」か右スワイプでリトライ、「タイトルへ」か左スワイプでタイトル |

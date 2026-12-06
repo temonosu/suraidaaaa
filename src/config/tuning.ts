@@ -171,6 +171,76 @@ export interface DifficultyTuning {
   };
 }
 
+/** ゴール演出の、順位ごとの値（007 design「ゴール演出」） */
+export interface GoalMoodTuning {
+  /** 回り込んだ後のカメラ。angle は rad（0 が真正面、右が正）、radius・height・lookY は m、fov は度 */
+  angle: number;
+  radius: number;
+  height: number;
+  lookY: number;
+  fov: number;
+  /** ゴールの瞬間に噴き上げる紙吹雪の粒数 */
+  burst: number;
+  /** 噴き上げる上向きの速さ（m/s。最小と、乱数で足す幅） */
+  burstUp: [number, number];
+  /** ゴール後に上から降らせ続ける時間（s）と、1 秒あたりの粒数 */
+  showerTime: number;
+  showerRate: number;
+  /** 紙吹雪の色（RGB 0..1） */
+  colors: Vec3Tuple[];
+}
+
+/** 007 design: ゴール演出（REQ-FLOW-04） */
+export interface GoalTuning {
+  /** 1 位・2 位から最下位の手前まで・最下位 */
+  win: GoalMoodTuning;
+  good: GoalMoodTuning;
+  defeat: GoalMoodTuning;
+  camera: {
+    /** 真後ろから回り込み終わるまで（s） */
+    swingTime: number;
+    /** 回り込む前のカメラ（m。ソリからの距離、高さ、前を見る距離、見る高さ） */
+    startRadius: number;
+    startHeight: number;
+    startLookAhead: number;
+    startLookY: number;
+    /** 回り込んだ後に見る、ソリの原点から前方の距離（m） */
+    lookAhead: number;
+    /** 回り込んだ後の左右の揺れ（始めるまで s、角速度 rad/s、振れ幅 rad、強まるまで s） */
+    swayDelay: number;
+    swaySpeed: number;
+    swayAmp: number;
+    swayRamp: number;
+  };
+  /** 1 位のときの、日の光の強さの倍率 */
+  winSunScale: number;
+  confetti: {
+    /** 同時に出せる粒の数（リングバッファの大きさ） */
+    max: number;
+    /** 粒の大きさ（m）、不透明度 */
+    size: number;
+    opacity: number;
+    /** 重力（m/s²）、落ちる速さの上限（m/s）、空気抵抗（1/s） */
+    gravity: number;
+    maxFall: number;
+    drag: number;
+    /** ひらひら揺れる速さ（rad/s）と、揺れの速さ（m/s） */
+    flutterSpeed: number;
+    flutterAmp: number;
+    /** 粒の寿命（s。最小と、乱数で足す幅） */
+    life: [number, number];
+    /** 噴き上げる粒の出る範囲（m。横幅、前後の幅、前後の中心のずれ、高さの最小、高さの幅） */
+    burstArea: [number, number, number, number, number];
+    /** 噴き上げる粒の横・前後の速さの幅（m/s） */
+    burstSpread: [number, number];
+    /** 降らせる粒の出る範囲（m。並びは burstArea と同じ） */
+    showerArea: [number, number, number, number, number];
+    /** 降らせる粒の横・前後の速さの幅と、落ちる初速（m/s） */
+    showerSpread: [number, number];
+    showerFall: number;
+  };
+}
+
 /** 007 design: タイトルの四つん這いの乗り手 4 人（REQ-FLOW-01） */
 export interface TitleTuning {
   /** ソリの原点から前方への距離（m。奥・左から順に 4 人分） */
@@ -613,6 +683,8 @@ export interface Tuning {
   difficulty: DifficultyTuning;
   /** 007 design: タイトルの乗り手（REQ-FLOW-01） */
   title: TitleTuning;
+  /** 007 design: ゴール演出（REQ-FLOW-04） */
+  goal: GoalTuning;
   /** 013 design: 敵 NPC（ライバルソリ） */
   rival: RivalTuning;
   /** 001 design: デモシーン（ゲーム画面では使わない） */
@@ -1018,6 +1090,85 @@ export const tuning: Tuning = {
         lookEnd: [4.5, 0, 0],
       },
     ],
+  },
+  goal: {
+    win: {
+      angle: 0.52,
+      radius: 3.8,
+      height: 1.12,
+      lookY: 0.88,
+      fov: 44,
+      burst: 140,
+      burstUp: [5.5, 5.0],
+      showerTime: 8,
+      showerRate: 28,
+      colors: [
+        [1.0, 0.84, 0.22],
+        [0.24, 0.91, 1.0],
+        [1.0, 0.37, 0.66],
+        [1.0, 1.0, 1.0],
+      ],
+    },
+    good: {
+      angle: 0.56,
+      radius: 4.3,
+      height: 1.52,
+      lookY: 0.82,
+      fov: 50,
+      burst: 95,
+      burstUp: [4.0, 3.5],
+      showerTime: 4,
+      showerRate: 14,
+      colors: [
+        [0.24, 0.91, 1.0],
+        [0.48, 0.94, 0.34],
+        [1.0, 1.0, 1.0],
+      ],
+    },
+    defeat: {
+      angle: 0.62,
+      radius: 5.2,
+      height: 2.25,
+      lookY: 0.65,
+      fov: 55,
+      burst: 22,
+      burstUp: [1.8, 1.5],
+      showerTime: 0,
+      showerRate: 0,
+      colors: [
+        [0.66, 0.73, 0.84],
+        [0.85, 0.9, 0.96],
+      ],
+    },
+    camera: {
+      swingTime: 1.35,
+      startRadius: 5.5,
+      startHeight: 2.3,
+      startLookAhead: 8.0,
+      startLookY: 0.9,
+      lookAhead: 0.15,
+      swayDelay: 1.2,
+      swaySpeed: 0.85,
+      swayAmp: 0.16,
+      swayRamp: 0.8,
+    },
+    winSunScale: 1.28,
+    confetti: {
+      max: 180,
+      size: 0.24,
+      opacity: 0.95,
+      gravity: 5.5,
+      maxFall: 2.4,
+      drag: 1.4,
+      flutterSpeed: 5.5,
+      flutterAmp: 0.9,
+      life: [2.0, 1.8],
+      burstArea: [7.0, 6.0, 1.5, 0.6, 1.8],
+      burstSpread: [5.5, 4.5],
+      showerArea: [8.5, 8.0, 1.6, 4.2, 2.5],
+      showerSpread: [1.6, 1.4],
+      showerFall: 0.4,
+    },
   },
   rival: {
     count: 3,

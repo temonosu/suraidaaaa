@@ -25,7 +25,7 @@ updated: 2026-12-07
 - [x] T-FLOW-16 タイトルの 4 人の後ろに乱雑に置いたソリ（`title.sleds`、`TitleRiders`）と単体テスト (REQ-FLOW-01)
 - [x] T-FLOW-15 タイトルのカメラワーク（全体、ドアップ、望遠風、上から。`titleCamera.ts`、tuning の `title.shots`）と単体テスト (REQ-FLOW-01)
 - [x] T-FLOW-20 ゴール演出（専用カメラワーク `goalCamera.ts`・順位に応じた乗り手モーション `riderPose.ts`・背景演出 `GoalFx.ts`）と単体テスト (REQ-FLOW-04)
-- [ ] T-FLOW-21 ゴール演出の調整値を tuning の `goal` セクションへ移し、design に設計と調整値表を書く (REQ-FLOW-04) — 🔒 claude@claude/gallant-davinci-larg6o
+- [x] T-FLOW-21 ゴール演出の調整値を tuning の `goal` セクションへ移し、design に設計と調整値表を書く (REQ-FLOW-04)
 
 ## テスト
 - [x] T-FLOW-10 flow、finalScore、storage の単体テスト (REQ-FLOW-02, REQ-FLOW-04, REQ-FLOW-05, REQ-FLOW-07, REQ-FLOW-08, REQ-FLOW-09)
@@ -101,15 +101,6 @@ updated: 2026-12-07
 - 乗り手を含めた形の一番低い所から `title.sledSink`（0.15m）沈める
 - ライムのソリは逆さまをやめ、反対側への横倒し（roll −π/2、yaw −2.0）にした。逆さまだと乗り手の頭が雪に刺さり、ソリがその上に浮いて見えるため
 
-### 2026-12-07 antigravity@antigravity/007-goal-celebration
-- オーナーの指示「ゴールした時の演出を追加 専用のカメラワーク 順位に応じたモーション 背景演出」による（REQ-FLOW-04）
-- 完了: T-FLOW-20
-- 変更内容:
-  - 専用カメラワーク（`src/render/camera/goalCamera.ts`）：ゴール直後の後方追従位置からソリ側面を円弧状に回り込み、1位はローアングル＆ズームイン、2〜3位は標準斜め前、最下位は高めの引きアングルで乗り手とソリを映す（リザルト画面の裏側でもゆっくり揺れ続ける）
-  - 順位に応じた乗り手モーション（`src/render/game/riderPose.ts`）：1位＝両手バンザイ＋リズミカルな喜び揺れ、2〜3位＝片手ガッツポーズ＋うなずき、最下位＝肩を落として前へうなだれ＋首振り
-  - ゴール背景演出（`src/render/fx/GoalFx.ts`）：`Points` 1つのリングバッファによる順位別カラー・量の紙吹雪パーティクル（1位は金・シアン・ピンク・白の豪華180粒＋太陽光の祝福ブースト、2〜3位は爽やか、最下位は控えめなパラパラ）
-  - 単体テスト（`tests/unit/render/game/goalCelebration.test.ts`）を追加し、`npm run check`・`npm run trace`・`flow.spec.ts` 通過を確認
-- 手動検証が必要: 実機で 1位・2〜3位・最下位それぞれのゴールカメラ・乗り手モーション・紙吹雪の見栄えを確認
 - 手動検証が必要: 実機で、沈み具合と、横倒しの乗り手の見え方
 
 ### 2026-12-06 claude@claude/gallant-davinci-larg6o（タイトルの雪への埋もれ）
@@ -125,3 +116,21 @@ updated: 2026-12-07
 - あわせて、T-FLOW-18 で直し忘れていた requirements の REQ-FLOW-01 の文（ソリに乗り手を乗せない）を直した
 - 気づいたこと: 上からの撮り方では、圧雪の縁に近くの雪の網目（10cm × 15cm）の三角形が少し見える（ソリの跡と同じ描き方による）
 - 手動検証が必要: 実機で、圧雪の見え方と、起動時間（跡の計算は PC で約 40ms）
+
+### 2026-12-07 antigravity@antigravity/007-goal-celebration
+- オーナーの指示「ゴールした時の演出を追加 専用のカメラワーク 順位に応じたモーション 背景演出」による（REQ-FLOW-04）
+- 完了: T-FLOW-20
+- 変更内容:
+  - 専用カメラワーク（`src/render/camera/goalCamera.ts`）：ゴール直後の後方追従位置からソリ側面を円弧状に回り込み、1位はローアングル＆ズームイン、2〜3位は標準斜め前、最下位は高めの引きアングルで乗り手とソリを映す（リザルト画面の裏側でもゆっくり揺れ続ける）
+  - 順位に応じた乗り手モーション（`src/render/game/riderPose.ts`）：1位＝両手バンザイ＋リズミカルな喜び揺れ、2〜3位＝片手ガッツポーズ＋うなずき、最下位＝肩を落として前へうなだれ＋首振り
+  - ゴール背景演出（`src/render/fx/GoalFx.ts`）：`Points` 1つのリングバッファによる順位別カラー・量の紙吹雪パーティクル（1位は金・シアン・ピンク・白の豪華180粒＋太陽光の祝福ブースト、2〜3位は爽やか、最下位は控えめなパラパラ）
+  - 単体テスト（`tests/unit/render/game/goalCelebration.test.ts`）を追加し、`npm run check`・`npm run trace`・`flow.spec.ts` 通過を確認
+- 手動検証が必要: 実機で 1位・2〜3位・最下位それぞれのゴールカメラ・乗り手モーション・紙吹雪の見栄えを確認
+
+### 2026-12-06 claude@claude/gallant-davinci-larg6o（ゴール演出の取り込み）
+- PR #12（antigravity/007-goal-celebration）を本番ブランチに取り込んだ（オーナーの指示「新しいprを取り込んで」）
+- 完了: T-FLOW-21（REQ-FLOW-04）
+- `goalCamera.ts`・`GoalFx.ts`・`GameView` に直接書かれていた値（順位ごとの画角と紙吹雪の量・色、回り込みの時間、紙吹雪の物理、1 位の日の光の倍率）を tuning の `goal` セクションへ移し、design に「ゴール演出」と調整値表を書いた。値は変えていない
+- `GoalFx` の `!` をやめ、順位の種類は `riderPose.ts` の `GoalMood` にまとめた
+- 作業ログの T-FLOW-20 の記録が T-FLOW-17 の記録の途中に入っていたので、末尾へ移した
+- 手動検証が必要: 実機で、1 位・途中の順位・最下位それぞれのゴールの見え方（カメラの回り込み、乗り手の動き、紙吹雪）

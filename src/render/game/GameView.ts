@@ -99,7 +99,7 @@ export class GameView {
   /** タイトルに入ってからの時間（s）。カメラワークに使う */
   private titleClock = 0;
   private readonly afterimage: Afterimage;
-  private readonly goalFx = new GoalFx();
+  private readonly goalFx: GoalFx;
   private readonly spray = new SnowSpray();
   private readonly lines = new SpeedLines();
   private readonly sparks = new Sparks();
@@ -181,6 +181,7 @@ export class GameView {
     this.titleRiders = new TitleRiders(factory, tuning.title, tuning.snow);
     this.scene.add(this.titleRiders.object);
     this.afterimage = new Afterimage(factory, tuning.vfx);
+    this.goalFx = new GoalFx(tuning.goal);
     this.scene.add(
       ...this.sled.objects,
       this.afterimage.object,
@@ -654,7 +655,7 @@ export class GameView {
         const mood = goalMoodFor(sim.place(), sim.rivals.length + 1);
         this.goalFx.trigger(mood, this.world, here.heading);
         if (mood === 'win') {
-          this.sun.intensity = this.tuning.light.sunIntensity * 1.28;
+          this.sun.intensity = this.tuning.light.sunIntensity * this.tuning.goal.winSunScale;
         }
       } else {
         this.goalClock += frameDt;
@@ -728,6 +729,7 @@ export class GameView {
         sim.place(),
         sim.rivals.length + 1,
         this.tuning.camera.fov,
+        this.tuning.goal,
       );
       const eye = path.toWorld(
         distance + pose.eye[0],
