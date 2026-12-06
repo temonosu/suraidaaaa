@@ -8,10 +8,12 @@ import {
   Vector3,
   type Object3D,
 } from 'three';
-import type { TitleTuning } from '../../config/tuning.ts';
+import type { SnowTuning, TitleTuning } from '../../config/tuning.ts';
 import { RIVAL_COLORS } from '../../sim/rival/rival.ts';
 import type { CoursePath } from '../../sim/stage/course.ts';
 import type { ModelFactory } from '../models/ModelFactory.ts';
+import { rasterizeImprint, type Imprint, type PlacedImprint } from '../snow/imprint.ts';
+import { collectTriangles } from '../snow/imprintMesh.ts';
 import {
   applyPose,
   CRAWL,
@@ -33,6 +35,13 @@ const SHADOW_SIZE: readonly [number, number] = [0.32, 0.5];
 
 const UP = new Vector3(0, 1, 0);
 
+/** 雪に埋もれた所の跡のマスの大きさと、深さをぼかす半径（m。近くの雪の網目は 10cm × 15cm） */
+const IMPRINT_CELL = 0.02;
+const IMPRINT_BLUR = 0.1;
+
+/** 跡を作るのに使う雪の値 */
+export type TitleSnowTuning = Pick<SnowTuning, 'snowDepth' | 'rimRadius' | 'rimWidth'>;
+
 /** 置いたソリの足元の影（幅・長さの半分。m） */
 const SLED_SHADOW_SIZE: readonly [number, number] = [0.55, 0.75];
 
@@ -43,6 +52,8 @@ interface PlacedSled {
   readonly lift: number;
   /** 回したあとの形の真ん中（ソリの原点から。影を置く所） */
   readonly center: Vector3;
+  /** 雪に埋もれた所の跡（雪の値がないときは null） */
+  readonly imprint: Imprint | null;
 }
 
 interface Crawler {
@@ -53,6 +64,8 @@ interface Crawler {
   /** 地面に着く高さ（m） */
   readonly lift: number;
   readonly phase: number;
+  /** 雪に埋もれた所の跡（雪の値がないときは null） */
+  readonly imprint: Imprint | null;
 }
 
 /**
@@ -69,9 +82,14 @@ export class TitleRiders {
   private clock = 0;
   private readonly at = { x: 0, y: 0, z: 0 };
   private readonly tmp = new Vector3();
+  private readonly snow: TitleSnowTuning | null;
+  private placed: PlacedImprint[] | null = null;
+  private placedAt = Number.NaN;
 
-  constructor(factory: ModelFactory, tuning: TitleTuning) {
+  /** snow を渡すと、雪に埋もれた所の跡を作る（埋もれた所の圧雪。placedImprints） */
+  constructor(factory: ModelFactory, tuning: TitleTuning, snow?: TitleSnowTuning) {
     this.tuning = tuning;
+    this.snow = snow ?? null;
     this.object.name = 'title-riders';
     this.object.visible = false;
     const n = Math.min(tuning.ahead.length, tuning.x.length);
@@ -104,7 +122,14 @@ export class TitleRiders {
       shadow.renderOrder = SHADOW_ORDER;
       shadow.scale.set(SLED_SHADOW_SIZE[0], 1, SLED_SHADOW_SIZE[1]);
       this.object.add(holder, shadow);
-      this.sleds.push({ holder, shadow, lift: Number.isFinite(lift) ? lift : 0, center });
+      const sledLift = Number.isFinite(lift) ? lift : 0;
+      this.sleds.push({
+        holder,
+        shadow,
+        lift: sledLift,
+        center,
+        imprint: this.makeImprint(holder, -sledLift),
+      });
     }
     for (let i = 0; i < n; i++) {
       const model = factory.createSkinned('player.rider');
@@ -127,16 +152,62 @@ export class TitleRiders {
       body.add(model);
       holder.add(body);
       this.object.add(holder);
+      // 地面に着く高さから少し沈め、ひざと手を雪に埋もれさせる
+      const lift = this.groundLift(holder, body) - tuning.riderSink;
+      // 4 人は同じ形・同じ姿勢なので、跡は最初の 1 人から作って使い回す
+      const first = this.crawlers[0];
       this.crawlers.push({
         holder,
         shadow,
         rig,
         pose,
-        // 地面に着く高さから少し沈め、ひざと手を雪に埋もれさせる
-        lift: this.groundLift(holder, body) - tuning.riderSink,
+        lift,
         phase: i * 1.7,
+        imprint: first ? first.imprint : this.makeImprint(holder, -lift),
       });
     }
+  }
+
+  /** 物（原点に置いた holder）の、雪の面 groundY（holder の空間）より下に出た所の跡 */
+  private makeImprint(holder: Group, groundY: number): Imprint | null {
+    const snow = this.snow;
+    if (!snow) return null;
+    holder.updateMatrixWorld(true);
+    return rasterizeImprint(collectTriangles(holder, holder), groundY, {
+      cell: IMPRINT_CELL,
+      rimRadius: snow.rimRadius,
+      rimWidth: snow.rimWidth,
+      fullRimDepth: snow.snowDepth / 2,
+      blur: IMPRINT_BLUR,
+    });
+  }
+
+  /**
+   * スタート地点（ソリの原点の道の距離 distance）を基準にした、雪に埋もれた所の跡の置き場所。
+   * distance が変わらなければ同じ配列を返す（描き直さないため）
+   */
+  placedImprints(distance: number): readonly PlacedImprint[] {
+    if (this.placed && Math.abs(distance - this.placedAt) < 0.01) return this.placed;
+    const t = this.tuning;
+    const list: PlacedImprint[] = [];
+    this.sleds.forEach((sl, i) => {
+      const def = t.sleds[i];
+      if (def && sl.imprint) {
+        list.push({ imprint: sl.imprint, s: distance + def.ahead, x: def.x, yaw: def.yaw });
+      }
+    });
+    this.crawlers.forEach((c, i) => {
+      if (!c.imprint) return;
+      list.push({
+        imprint: c.imprint,
+        s: distance + (t.ahead[i] ?? 0),
+        x: t.x[i] ?? 0,
+        yaw: t.yaw,
+      });
+    });
+    this.placed = list;
+    this.placedAt = distance;
+    return list;
   }
 
   /** 置いたソリ（テスト用） */

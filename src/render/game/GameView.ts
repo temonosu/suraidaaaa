@@ -171,7 +171,7 @@ export class GameView {
     this.scenery = new Scenery(factory, tuning);
     this.scene.add(...this.scenery.objects);
     this.sled = new SledView(factory, tuning);
-    this.titleRiders = new TitleRiders(factory, tuning.title);
+    this.titleRiders = new TitleRiders(factory, tuning.title, tuning.snow);
     this.scene.add(this.titleRiders.object);
     this.afterimage = new Afterimage(factory, tuning.vfx);
     this.scene.add(
@@ -573,6 +573,8 @@ export class GameView {
       trackCount += 1;
     }
     this.rivalTracks.length = trackCount;
+    // タイトルの 4 人とソリの、雪に埋もれた所を押し固める（007 REQ-FLOW-01）
+    this.near.setImprints(this.titleMode ? this.titleRiders.placedImprints(distance) : null);
     this.near.update(
       path,
       distance,

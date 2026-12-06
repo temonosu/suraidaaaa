@@ -21,7 +21,7 @@ updated: 2026-12-06
 - [x] T-FLOW-13 四つん這いの乗り手 4 人（`CRAWL`、`TitleRiders`、tuning の `title`） (REQ-FLOW-01)
 - [x] T-FLOW-17 タイトルに置いたソリに乗り手を座らせ、少し雪に埋もれさせる（`title.sledSink`）と単体テスト (REQ-FLOW-01)
 - [x] T-FLOW-18 タイトルのソリから乗り手を外し（ライムは逆さまに戻す）、四つん這いの乗り手も少し雪に埋もれさせる（`title.riderSink`）と単体テスト (REQ-FLOW-01)
-- [ ] T-FLOW-19 タイトルの 4 人とソリの埋もれた所の雪を押し固める（`imprint.ts`、動的圧雪への描き込み）と単体テスト (REQ-FLOW-01) — 🔒 claude@claude/gallant-davinci-larg6o
+- [x] T-FLOW-19 タイトルの 4 人とソリの埋もれた所の雪を押し固める（`imprint.ts`、動的圧雪への描き込み）と単体テスト (REQ-FLOW-01)
 - [x] T-FLOW-16 タイトルの 4 人の後ろに乱雑に置いたソリ（`title.sleds`、`TitleRiders`）と単体テスト (REQ-FLOW-01)
 - [x] T-FLOW-15 タイトルのカメラワーク（全体、ドアップ、望遠風、上から。`titleCamera.ts`、tuning の `title.shots`）と単体テスト (REQ-FLOW-01)
 
@@ -105,3 +105,11 @@ updated: 2026-12-06
 - 置いたソリから乗り手を外した（T-FLOW-17 の乗り手は取りやめ）。ライムのソリは逆さま（roll π、yaw 2.2）に戻した
 - ソリは `title.sledSink`（0.15m）、四つん這いの乗り手は `title.riderSink`（0.06m。ひざと手が少し埋もれる）だけ沈める
 - 手動検証が必要: 実機で、乗り手のひざと手の埋もれ具合
+
+### 2026-12-06 claude@claude/gallant-davinci-larg6o（埋もれた所の圧雪）
+- 完了: T-FLOW-19（REQ-FLOW-01。オーナーの指示「埋もれた部分は雪を圧雪させること」）
+- 4 人とソリの、雪の面より下に出た形を上から見た跡（2cm 角、深さは 10cm でぼかす）を作り、周りに押し出された雪の盛り上がりを付けて、ソリの跡と同じ動的圧雪（012 REQ-SNOW-03）に描き込む（`render/snow/imprint.ts`、`imprintMesh.ts`、`SnowField.pressImprint`、`NearSnow.setImprints`）
+- 描き込むのはタイトルに入ったとき・置き場所が変わったとき・動的圧雪が消されたとき（`SnowField.generation`）だけ。カウントダウンで消える
+- あわせて、T-FLOW-18 で直し忘れていた requirements の REQ-FLOW-01 の文（ソリに乗り手を乗せない）を直した
+- 気づいたこと: 上からの撮り方では、圧雪の縁に近くの雪の網目（10cm × 15cm）の三角形が少し見える（ソリの跡と同じ描き方による）
+- 手動検証が必要: 実機で、圧雪の見え方と、起動時間（跡の計算は PC で約 40ms）

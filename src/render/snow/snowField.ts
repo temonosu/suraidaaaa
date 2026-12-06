@@ -1,4 +1,5 @@
 import type { SnowTuning } from '../../config/tuning.ts';
+import { sampleImprint, type Imprint } from './imprint.ts';
 
 /**
  * 動的圧雪の地図（REQ-SNOW-03。012 design「ソリの跡：動的圧雪」）。three・DOM に依存しない。
@@ -73,6 +74,8 @@ export class SnowField {
   readonly g: Float32Array;
   /** すべての行を送り直すとき true */
   allDirty = true;
+  /** 全部を消すたびに増える（描き込んだ跡を描き直すかの判定に使う） */
+  generation = 0;
   private readonly t: SnowFieldTuning;
   private head: number | null = null;
   private readonly playerTrail: TrailState = makeTrail();
@@ -159,6 +162,7 @@ export class SnowField {
   }
 
   clear(): void {
+    this.generation += 1;
     this.r.fill(0);
     this.g.fill(0);
     this.rowTime.fill(this.clock);
@@ -198,6 +202,7 @@ export class SnowField {
       return;
     }
     if (ahead - this.head >= this.rows) {
+      this.generation += 1;
       this.r.fill(0);
       this.g.fill(0);
       this.rowTime.fill(this.clock);
@@ -253,6 +258,51 @@ export class SnowField {
       }
     }
     this.recoverSlice();
+  }
+
+  /**
+   * 雪に埋もれた物の跡を描き込む（007 REQ-FLOW-01。design「埋もれた所の圧雪」）。
+   * 物の原点を道に沿った距離 s・横位置 x に置き、道の向きから yaw だけ回す（道の曲がりは無視する）。
+   * R は 深さ ÷ snowDepth、G は rimStrength × 跡の盛り上がり。update の後に呼ぶ
+   */
+  pressImprint(
+    imp: Imprint,
+    s: number,
+    x: number,
+    yaw: number,
+    snowDepth: number,
+    rimStrength: number,
+  ): void {
+    // 跡の先の端まで行を確保する（前へだけ進める）
+    const front = s + imp.reach;
+    if (this.head === null || Math.floor((front + AHEAD) / this.cellS) > this.head) {
+      this.ensure(front);
+    }
+    const cos = Math.cos(yaw);
+    const sin = Math.sin(yaw);
+    const inv = 1 / Math.max(snowDepth, 1e-3);
+    const sample = { depth: 0, rim: 0 };
+    const r0 = Math.floor((s - imp.reach) / this.cellS);
+    const r1 = Math.floor((s + imp.reach) / this.cellS);
+    const c0 = Math.max(0, Math.floor((x - imp.reach + this.halfWidth) / this.cellX));
+    const c1 = Math.min(this.cols - 1, Math.ceil((x + imp.reach + this.halfWidth) / this.cellX));
+    for (let abs = r0; abs <= r1; abs++) {
+      if (!this.live(abs)) continue;
+      const ring = this.ringRow(abs);
+      this.recoverRow(ring);
+      const o = ring * this.cols;
+      const ds = (abs + 0.5) * this.cellS - s;
+      let touched = false;
+      for (let c = c0; c <= c1; c++) {
+        const dx = this.colX(c) - x;
+        // 道の空間（x 右、前が −z）から物の空間へ戻す（y まわりに −yaw）
+        sampleImprint(imp, dx * cos + ds * sin, dx * sin - ds * cos, sample);
+        if (sample.depth <= 0 && sample.rim <= 0) continue;
+        this.brush(o + c, clamp01(sample.depth * inv), rimStrength * sample.rim);
+        touched = true;
+      }
+      if (touched) this.markDirty(ring);
+    }
   }
 
   private stampTrail(trail: TrailState, s: number, x: number, grounded: boolean): void {

@@ -465,14 +465,16 @@ describe('乗り手の顔の骨の重み（REQ-SLED-23）', () => {
 });
 
 describe('タイトルの乗り手とソリ（007 REQ-FLOW-01）', () => {
-  const build = async (riderSink: number): Promise<TitleRiders> => {
+  const build = async (riderSink: number, snow = false): Promise<TitleRiders> => {
     const f = createModelFactory({
       manifest: { 'player.rider': '/r.glb', 'player.sled': '/s.glb' },
       loadGltf: (url) => Promise.resolve(url === '/r.glb' ? fakeRider().root : staticGltf()),
       warn: vi.fn(),
     });
     await f.preload(['player.rider', 'player.sled']);
-    const t = new TitleRiders(f, { ...tuning.title, riderSink });
+    const t = snow
+      ? new TitleRiders(f, { ...tuning.title, riderSink }, tuning.snow)
+      : new TitleRiders(f, { ...tuning.title, riderSink });
     t.setVisible(true);
     t.update(new CoursePath({ curves: [], slopes: [] }, -100, 300, 1), 0, () => 0.3, 0);
     return t;
@@ -498,5 +500,28 @@ describe('タイトルの乗り手とソリ（007 REQ-FLOW-01）', () => {
       });
       expect(skinned).toBe(0);
     }
+  });
+
+  it('[REQ-FLOW-01] 4 人とソリの、雪に埋もれた所の跡を道の上に置く（同じ置き場所なら同じ配列）', async () => {
+    // テスト用の乗り手は箱 1 つ（手足に肉がない）なので、深く沈めて箱を雪に届かせる
+    const t = await build(0.5, true);
+    const placed = t.placedImprints(0);
+    expect(placed).toHaveLength(tuning.title.sleds.length + 4);
+    for (const p of placed) {
+      expect(p.imprint.depth.some((d) => d > 0)).toBe(true);
+      expect(p.imprint.rim.some((g) => g > 0)).toBe(true);
+    }
+    // ソリは sledSink 沈めているので、深さは sledSink まで（ぼかすので浅くなる所もある）
+    const sledMax = Math.max(...placed[0]!.imprint.depth);
+    expect(sledMax).toBeGreaterThan(0);
+    expect(sledMax).toBeLessThanOrEqual(tuning.title.sledSink + 1e-3);
+    expect(placed[0]).toMatchObject({
+      s: tuning.title.sleds[0]!.ahead,
+      x: tuning.title.sleds[0]!.x,
+    });
+    expect(t.placedImprints(0)).toBe(placed);
+    expect(t.placedImprints(5)).not.toBe(placed);
+    // 雪の値を渡さなければ跡は作らない
+    expect((await build(tuning.title.riderSink)).placedImprints(0)).toHaveLength(0);
   });
 });

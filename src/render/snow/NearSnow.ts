@@ -19,6 +19,7 @@ import type { CoursePath, PathSample } from '../../sim/stage/course.ts';
 import type { SnowUniforms } from './snowCover.ts';
 import { applySnowSurface } from './snowSurface.ts';
 import type { RoadReliefSampler } from './relief.ts';
+import type { PlacedImprint } from './imprint.ts';
 import { SnowField, type SnowTrackInput } from './snowField.ts';
 
 /**
@@ -46,6 +47,10 @@ export class NearSnow {
   private relief: RoadReliefSampler | null = null;
   private gridKey = '';
   private fieldKey = '';
+  /** 雪に埋もれた物の跡（タイトル。007 REQ-FLOW-01）と、最後に描き込んだ動的圧雪 */
+  private imprints: readonly PlacedImprint[] | null = null;
+  private stampedField: SnowField | null = null;
+  private stampedGeneration = -1;
 
   constructor(snow: SnowUniforms, t: SnowTuning, roadHalfWidth: number) {
     this.snow = snow;
@@ -168,6 +173,16 @@ export class NearSnow {
     this.start = Number.NaN;
   }
 
+  /**
+   * 雪に埋もれた物の跡（タイトルの 4 人とソリ。007 REQ-FLOW-01）。null で描かない。
+   * 同じ配列のままなら描き直さない（動的圧雪が消されたときだけ描き直す）
+   */
+  setImprints(list: readonly PlacedImprint[] | null): void {
+    if (list === this.imprints) return;
+    this.imprints = list;
+    this.stampedField = null;
+  }
+
   /** 新しいプレイで、ソリの跡を消す */
   clear(): void {
     this.field.clear();
@@ -215,6 +230,14 @@ export class NearSnow {
 
     // ソリの跡：動的圧雪に描き込んで送る（プレイヤー＋近傍の敵 NPC）
     this.field.update(dt, s, x - shift, grounded, extras);
+    const f = this.field;
+    if (this.imprints && (this.stampedField !== f || this.stampedGeneration !== f.generation)) {
+      for (const p of this.imprints) {
+        f.pressImprint(p.imprint, p.s, p.x - shift, p.yaw, this.t.snowDepth, this.t.rimStrength);
+      }
+      this.stampedField = f;
+      this.stampedGeneration = f.generation;
+    }
     this.uploadField();
     const win = this.field.window();
     this.snow.uFieldWindow.value.set(win ? win.from : 1, win ? win.to : 0);
